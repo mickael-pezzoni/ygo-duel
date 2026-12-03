@@ -1,0 +1,160 @@
+/**
+ * Implémentation de DuelEngine sur @n1xx1/ocgcore-wasm (cœur d'EDOPro compilé
+ * en WebAssembly), variante synchrone : pas de JSPI, readers synchrones.
+ */
+import {
+  OcgDuelMode,
+  OcgLocation,
+  OcgLogType,
+  OcgPosition,
+  OcgProcessResult,
+  type InitializerSync,
+  type OcgCoreSync,
+  type OcgDuelHandle,
+} from "@n1xx1/ocgcore-wasm";
+import type {
+  DuelConfig,
+  DuelEngine,
+  DuelMessage,
+  DuelResponse,
+  ProcessStatus,
+} from "./DuelEngine.ts";
+
+type CreateCore = (options: InitializerSync) => Promise<OcgCoreSync>;
+
+/**
+ * Le paquet npm généré par JSR ré-exporte le module avec `export *`, ce qui
+ * perd l'export par défaut `createCore`. On importe donc directement le
+ * fichier d'entrée réel, résolu à partir de l'emplacement du paquet.
+ */
+async function loadCreateCore(): Promise<CreateCore> {
+  const entry = new URL("./dist/index.js", import.meta.resolve("@n1xx1/ocgcore-wasm"));
+  const mod = (await import(entry.href)) as { default: CreateCore };
+  return mod.default;
+}
+
+/** Scripts de base chargés avant toute carte (comme le fait le client EDOPro). */
+const BOOTSTRAP_SCRIPTS = ["constant.lua", "utility.lua"];
+
+const LOG_TYPES = {
+  [OcgLogType.ERROR]: "error",
+  [OcgLogType.FROM_SCRIPT]: "script",
+  [OcgLogType.FOR_DEBUG]: "debug",
+  [OcgLogType.UNDEFINED]: "other",
+} as const;
+
+export class OcgcoreEngine implements DuelEngine {
+  private handle: OcgDuelHandle | null = null;
+
+  private constructor(private readonly core: OcgCoreSync) {}
+
+  /** Charge le module WASM (seule étape asynchrone), puis tout est synchrone. */
+  static async init(): Promise<OcgcoreEngine> {
+    const createCore = await loadCreateCore();
+    const core = await createCore({ sync: true });
+    return new OcgcoreEngine(core);
+  }
+
+  get version(): readonly [number, number] {
+    return this.core.getVersion();
+  }
+
+  create(config: DuelConfig): void {
+    if (this.handle) throw new Error("Un duel est déjà en cours sur ce moteur");
+
+    const team = {
+      startingLP: config.startingLP ?? 8000,
+      startingDrawCount: config.startingHand ?? 5,
+      drawCountPerTurn: config.drawPerTurn ?? 1,
+    };
+    const handle = this.core.createDuel({
+      flags: config.flags ?? OcgDuelMode.MODE_MR5,
+      seed: config.seed,
+      team1: team,
+      team2: team,
+      cardReader: config.cardReader,
+      scriptReader: config.scriptReader,
+      errorHandler: (type, text) => config.onLog?.(LOG_TYPES[type] ?? "other", text),
+    });
+    if (!handle) throw new Error("ocgcore : échec de création du duel");
+    this.handle = handle;
+
+    for (const name of BOOTSTRAP_SCRIPTS) {
+      const source = config.scriptReader(name);
+      if (source === null || !this.core.loadScript(handle, name, source)) {
+        throw new Error(`ocgcore : impossible de charger ${name}`);
+      }
+    }
+
+    // Comme dans EDOPro, c'est l'hôte qui mélange les decks avant de les donner au cœur
+    // (le cœur ne mélange pas le deck de départ). Mélange déterministe dérivé de la graine.
+    const nextRandom = splitmix64(config.seed[0] ^ config.seed[3]);
+    config.decks.forEach((deck, player) => {
+      const p = player as 0 | 1;
+      const main = config.shuffleDecks === false ? deck.main : shuffled(deck.main, nextRandom);
+      for (const code of main) {
+        this.core.duelNewCard(handle, {
+          team: p, duelist: 0, code, controller: p,
+          location: OcgLocation.DECK, sequence: 0, position: OcgPosition.FACEDOWN_DEFENSE,
+        });
+      }
+      for (const code of deck.extra) {
+        this.core.duelNewCard(handle, {
+          team: p, duelist: 0, code, controller: p,
+          location: OcgLocation.EXTRA, sequence: 0, position: OcgPosition.FACEDOWN_DEFENSE,
+        });
+      }
+    });
+
+    this.core.startDuel(handle);
+  }
+
+  process(): ProcessStatus {
+    const status = this.core.duelProcess(this.requireHandle());
+    switch (status) {
+      case OcgProcessResult.END: return "end";
+      case OcgProcessResult.WAITING: return "waiting";
+      default: return "continue";
+    }
+  }
+
+  messages(): DuelMessage[] {
+    return this.core.duelGetMessage(this.requireHandle());
+  }
+
+  respond(response: DuelResponse): void {
+    this.core.duelSetResponse(this.requireHandle(), response);
+  }
+
+  destroy(): void {
+    if (this.handle) this.core.destroyDuel(this.handle);
+    this.handle = null;
+  }
+
+  private requireHandle(): OcgDuelHandle {
+    if (!this.handle) throw new Error("Aucun duel créé (appeler create() d'abord)");
+    return this.handle;
+  }
+}
+
+/** Générateur splitmix64 (entiers 64 bits non signés). */
+function splitmix64(seed: bigint): () => bigint {
+  let state = BigInt.asUintN(64, seed);
+  return () => {
+    state = BigInt.asUintN(64, state + 0x9e3779b97f4a7c15n);
+    let z = state;
+    z = BigInt.asUintN(64, (z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n);
+    z = BigInt.asUintN(64, (z ^ (z >> 27n)) * 0x94d049bb133111ebn);
+    return z ^ (z >> 31n);
+  };
+}
+
+/** Mélange de Fisher-Yates. */
+function shuffled<T>(items: readonly T[], next: () => bigint): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Number(next() % BigInt(i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}

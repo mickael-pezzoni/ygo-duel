@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Récupère les données nécessaires au moteur dans data/ (ignoré par git) :
+#   - data/CardScripts : scripts Lua ProjectIgnis (clone superficiel, mis à jour si déjà présent)
+#   - data/cards.cdb   : base principale BabelCDB
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DATA="$ROOT/data"
+mkdir -p "$DATA"
+
+if [ -d "$DATA/CardScripts/.git" ]; then
+  echo "→ Mise à jour de CardScripts"
+  git -C "$DATA/CardScripts" pull --ff-only --depth 1
+else
+  echo "→ Clonage de CardScripts"
+  git clone --depth 1 https://github.com/ProjectIgnis/CardScripts.git "$DATA/CardScripts"
+fi
+
+echo "→ Téléchargement de cards.cdb (BabelCDB)"
+curl -fL --retry 3 -o "$DATA/cards.cdb.tmp" \
+  https://raw.githubusercontent.com/ProjectIgnis/BabelCDB/master/cards.cdb
+mv "$DATA/cards.cdb.tmp" "$DATA/cards.cdb"
+
+echo "✓ Données prêtes dans $DATA"
+du -sh "$DATA/CardScripts" "$DATA/cards.cdb"

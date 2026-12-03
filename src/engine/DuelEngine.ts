@@ -1,0 +1,63 @@
+/**
+ * Frontière du moteur de duel.
+ *
+ * Tout ce qui est au-dessus (boucle de jeu, joueurs/IA, futur front React) ne
+ * dépend que de cette interface. L'implémentation actuelle (OcgcoreEngine)
+ * tourne en synchrone dans le même thread ; plus tard elle pourra vivre dans un
+ * Web Worker (ou un process Node) derrière un proxy postMessage, car toutes les
+ * données qui traversent la frontière sont des objets simples clonables
+ * (structured clone gère les bigint).
+ */
+import type { OcgCardData, OcgMessage, OcgResponse } from "@n1xx1/ocgcore-wasm";
+
+export type DuelMessage = OcgMessage;
+export type DuelResponse = OcgResponse;
+export type CardData = OcgCardData;
+
+/** Résultat d'un pas de process(). */
+export type ProcessStatus =
+  /** Le moteur a encore du travail : rappeler process(). */
+  | "continue"
+  /** Le moteur attend une réponse (message SELECT_* / ANNOUNCE_* en fin de lot). */
+  | "waiting"
+  /** Le duel est terminé. */
+  | "end";
+
+export interface DeckList {
+  main: number[];
+  extra: number[];
+  side: number[];
+}
+
+export interface DuelConfig {
+  /** Graine Xoshiro256** (ne pas utiliser [0,0,0,0]). */
+  seed: [bigint, bigint, bigint, bigint];
+  /** decks[0] = joueur 0 (commence), decks[1] = joueur 1. */
+  decks: [DeckList, DeckList];
+  startingLP?: number;
+  startingHand?: number;
+  drawPerTurn?: number;
+  /** Mélanger les decks principaux avant le duel (défaut : true, déterministe selon la graine). */
+  shuffleDecks?: boolean;
+  /** Règles (OcgDuelMode). Par défaut : Master Rule 5. */
+  flags?: bigint;
+  /** Lecture synchrone des stats d'une carte (passcode → données), null si inconnue. */
+  cardReader: (code: number) => CardData | null;
+  /** Lecture synchrone d'un script Lua par nom ("c89631139.lua", "constant.lua"…). */
+  scriptReader: (name: string) => string | null;
+  /** Erreurs / logs émis par le moteur ou les scripts. */
+  onLog?: (type: "error" | "script" | "debug" | "other", text: string) => void;
+}
+
+export interface DuelEngine {
+  /** Crée le duel, place les decks et démarre la partie. */
+  create(config: DuelConfig): void;
+  /** Avance le moteur d'un pas. */
+  process(): ProcessStatus;
+  /** Messages produits par le dernier process() (vidés à chaque appel). */
+  messages(): DuelMessage[];
+  /** Répond à la demande en attente (après process() === "waiting"). */
+  respond(response: DuelResponse): void;
+  /** Libère la mémoire du duel. */
+  destroy(): void;
+}

@@ -1,0 +1,23 @@
+{
+  "name": "ygo-duel-poc",
+  "version": "1.0.0",
+  "description": "Phase 0 : preuve de concept du moteur ocgcore (EDOPro) en Node + TypeScript",
+  "scripts": {
+    "fetch-data": "./scripts/fetch-data.sh",
+    "duel": "tsx src/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@n1xx1/ocgcore-wasm": "npm:@jsr/n1xx1__ocgcore-wasm@^0.1.6",
+    "sql.js": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/emscripten": "^1.41.6",
+    "@types/node": "^26.6.11",
+    "@types/sql.js": "^1.16.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "type": "module"
+}
