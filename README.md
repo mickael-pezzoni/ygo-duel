@@ -21,6 +21,7 @@ npm run duel -- --seed=41             # rejouer un duel précis (déterministe)
 npm run duel -- --verbose             # affiche aussi indices, passes de chaîne automatiques…
 npm run duel -- --max-turns=200 --deck1=decks/dragons.ydk --deck2=decks/elfes.ydk
 npm run bench -- --games=100 --a=heuristic --b=random   # taux de victoire (A alterne J1/J2)
+npm run bench -- --a=heuristic --b=heuristic --deck1=decks/guerriers.ydk --deck2=decks/machines.ydk --log-errors
 npm run typecheck
 ```
 
@@ -34,6 +35,13 @@ des decks (`scripts.json`) et les decks de `decks/` (`decks.json`).
   l'IA répond aussitôt (avec une pause réglable pour suivre la partie), l'humain
   reçoit la demande et l'interface renvoie la réponse.
 - Le journal est filtré par `redactFor` : pioches et cartes posées de l'IA restent cachées.
+- Decks : 4 fournis (`decks/` : dragons et elfes simples, guerriers à pièges, machines
+  avec Fusion) + import de `.ydk` dans l'interface (fichier ou texte collé, gardés
+  dans le navigateur). Les scripts des cartes importées sont servis à la demande
+  depuis `data/CardScripts` par un middleware Vite (`vite.config.ts`).
+- Images : téléchargées une seule fois depuis la banque d'images de YGOPRODeck puis
+  gardées dans `data/pics/` (ignoré par git) ; case « Images » pour revenir aux
+  cartes dessinées. Les cartes sont placées automatiquement (case « Choisir les zones »).
 - Demandes gérées à la souris : actions de Main/Battle Phase (clic sur une carte
   en surbrillance), choix de cartes, Tributs, chaînes, zones, positions, oui/non,
   options. Les demandes rares (annonces, tris, compteurs) sont jouées automatiquement.

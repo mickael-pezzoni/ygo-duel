@@ -11,6 +11,7 @@ import { PromptPanel } from "./PromptPanel.tsx";
 import { isMonster, typeLine, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts";
+import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 
 const SPEEDS = [
   { label: "Lente", delay: 1100 },
@@ -23,6 +24,7 @@ export function App() {
   const { state, start, respond, setDelay, backToSetup } = useDuel();
   const [speed, setSpeed] = useState(1);
   const [manualZones, setManualZones] = useState(false);
+  const [pictures, setPictures] = useState(loadPicturesSetting);
   const lastOptions = useRef<StartOptions | null>(null);
 
   const launch = (options: Omit<StartOptions, "seed" | "aiDelay">) => {
@@ -32,6 +34,7 @@ export function App() {
   };
 
   return (
+    <PicturesContext.Provider value={pictures}>
     <div className="app">
       <header className="topbar">
         <h1>Duel <span>contre l'IA</span></h1>
@@ -41,6 +44,10 @@ export function App() {
               <select value={speed} onChange={(e) => { const i = Number(e.target.value); setSpeed(i); setDelay(SPEEDS[i]!.delay); }}>
                 {SPEEDS.map((s, i) => <option key={i} value={i}>{s.label}</option>)}
               </select>
+            </label>
+            <label>
+              <input type="checkbox" checked={pictures} onChange={(e) => { setPictures(e.target.checked); savePicturesSetting(e.target.checked); }} />
+              Images
             </label>
             <label title="Sinon les cartes sont placées automatiquement, du centre vers les bords">
               <input type="checkbox" checked={manualZones} onChange={(e) => setManualZones(e.target.checked)} />
@@ -64,6 +71,7 @@ export function App() {
         />
       )}
     </div>
+    </PicturesContext.Provider>
   );
 }
 
@@ -362,10 +370,23 @@ function PhaseStrip({ phase, turn, myTurn }: { phase: number; turn: number; myTu
 }
 
 function LpBox({ label, lp, active, hand }: { label: string; lp: number; active: boolean; hand?: number }) {
+  // Variation de LP affichée quelques secondes (« −1900 » en rouge, « +1000 » en vert).
+  const prev = useRef(lp);
+  const [delta, setDelta] = useState<{ value: number; id: number } | null>(null);
+  useEffect(() => {
+    if (lp !== prev.current) setDelta({ value: lp - prev.current, id: Date.now() });
+    prev.current = lp;
+  }, [lp]);
+  useEffect(() => {
+    if (!delta) return;
+    const t = setTimeout(() => setDelta(null), 1800);
+    return () => clearTimeout(t);
+  }, [delta]);
   return (
-    <div className={`lp ${active ? "lp--active" : ""}`}>
+    <div className={`lp ${active ? "lp--active" : ""} ${delta ? (delta.value < 0 ? "lp--hit" : "lp--heal") : ""}`}>
       <span className="lp__label">{label}{hand !== undefined && <small> · {hand} en main</small>}</span>
       <span className="lp__value">{lp}</span>
+      {delta && <span key={delta.id} className="lp__delta">{delta.value > 0 ? "+" : "−"}{Math.abs(delta.value)}</span>}
       <div className="lp__bar"><div style={{ width: `${Math.min(100, (lp / 8000) * 100)}%` }} /></div>
     </div>
   );
@@ -373,9 +394,13 @@ function LpBox({ label, lp, active, hand }: { label: string; lp: number; active:
 
 function CardDetail({ code, cards }: { code: number | null; cards: CardIndex }) {
   const card: CardMeta | undefined = code ? cards.get(code) : undefined;
+  const pictures = usePictures();
   if (!card) return <div className="detail detail--empty">Survolez une carte pour lire son texte.</div>;
   return (
     <div className="detail">
+      {pictures && !missingPictures.has(card.code) && (
+        <img className="detail__pic" key={card.code} src={pictureUrl(card.code, "full")} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} />
+      )}
       <div className="detail__name">{card.name}</div>
       <div className="detail__type">{typeLine(card)}</div>
       {isMonster(card.type) && <div className="detail__stats">Niveau {card.level} · ATK {card.attack} / DEF {card.defense}</div>}
