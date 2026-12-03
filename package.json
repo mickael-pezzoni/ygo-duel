@@ -5,7 +5,8 @@
   "scripts": {
     "fetch-data": "./scripts/fetch-data.sh",
     "duel": "tsx src/main.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "bench": "tsx src/bench.ts"
   },
   "license": "ISC",
   "dependencies": {

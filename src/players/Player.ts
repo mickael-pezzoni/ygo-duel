@@ -4,6 +4,7 @@
  */
 import { OcgMessageType } from "@n1xx1/ocgcore-wasm";
 import type { DuelMessage, DuelResponse } from "../engine/DuelEngine.ts";
+import type { DuelView } from "../game/DuelView.ts";
 
 /** Types de messages qui attendent une réponse d'un joueur. */
 export const SELECT_MESSAGE_TYPES = [
@@ -41,7 +42,10 @@ export function isSelectRequest(message: DuelMessage): message is SelectRequest 
 export interface Player {
   readonly name: string;
   /** Appelé pour chaque message du duel (pour suivre l'état ; utile à l'IA). */
-  observe?(message: DuelMessage): void;
-  /** Choisit une réponse légale à la demande. */
-  respond(request: SelectRequest): DuelResponse;
+  observe?(message: DuelMessage, view: DuelView): void;
+  /**
+   * Choisit une réponse légale à la demande. `view` donne l'état de la partie
+   * tel que ce joueur peut le voir (information adverse cachée masquée).
+   */
+  respond(request: SelectRequest, view: DuelView): DuelResponse;
 }

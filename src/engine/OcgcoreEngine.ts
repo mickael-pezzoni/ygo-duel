@@ -8,11 +8,13 @@ import {
   OcgLogType,
   OcgPosition,
   OcgProcessResult,
+  OcgQueryFlags,
   type InitializerSync,
   type OcgCoreSync,
   type OcgDuelHandle,
 } from "@n1xx1/ocgcore-wasm";
 import type {
+  CardState,
   DuelConfig,
   DuelEngine,
   DuelMessage,
@@ -36,6 +38,15 @@ async function loadCreateCore(): Promise<CreateCore> {
 /** Scripts de base chargés avant toute carte (comme le fait le client EDOPro). */
 const BOOTSTRAP_SCRIPTS = ["constant.lua", "utility.lua"];
 
+/**
+ * Champs demandés au moteur. Pas de TYPE : le décodeur de @n1xx1/ocgcore-wasm 0.1.6
+ * ne consomme pas ce champ, ce qui décale la lecture de tout le reste. Le type est
+ * repris de la base de cartes (il ne change que pour de rares effets).
+ */
+const QUERY_FLAGS =
+  OcgQueryFlags.CODE | OcgQueryFlags.POSITION
+  | OcgQueryFlags.LEVEL | OcgQueryFlags.ATTACK | OcgQueryFlags.DEFENSE;
+
 const LOG_TYPES = {
   [OcgLogType.ERROR]: "error",
   [OcgLogType.FROM_SCRIPT]: "script",
@@ -45,6 +56,7 @@ const LOG_TYPES = {
 
 export class OcgcoreEngine implements DuelEngine {
   private handle: OcgDuelHandle | null = null;
+  private cardReader: DuelConfig["cardReader"] = () => null;
 
   private constructor(private readonly core: OcgCoreSync) {}
 
@@ -78,6 +90,7 @@ export class OcgcoreEngine implements DuelEngine {
     });
     if (!handle) throw new Error("ocgcore : échec de création du duel");
     this.handle = handle;
+    this.cardReader = config.cardReader;
 
     for (const name of BOOTSTRAP_SCRIPTS) {
       const source = config.scriptReader(name);
@@ -124,6 +137,26 @@ export class OcgcoreEngine implements DuelEngine {
 
   respond(response: DuelResponse): void {
     this.core.duelSetResponse(this.requireHandle(), response);
+  }
+
+  queryLocation(controller: 0 | 1, location: number): (CardState | null)[] {
+    const cards = this.core.duelQueryLocation(this.requireHandle(), {
+      flags: QUERY_FLAGS as OcgQueryFlags,
+      controller,
+      location: location as OcgLocation,
+    });
+    return cards.map((c) =>
+      c && c.code !== undefined
+        ? {
+            code: c.code,
+            position: c.position ?? 0,
+            type: this.cardReader(c.code)?.type ?? 0,
+            level: c.level ?? 0,
+            attack: c.attack ?? 0,
+            defense: c.defense ?? 0,
+          }
+        : null,
+    );
   }
 
   destroy(): void {

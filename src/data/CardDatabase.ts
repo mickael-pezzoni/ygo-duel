@@ -12,7 +12,12 @@ export interface CardInfo {
   desc: string;
 }
 
-export class CardDatabase {
+/** Accès en lecture aux infos de cartes (ce dont les joueurs/IA ont besoin). */
+export interface CardLookup {
+  get(code: number): CardInfo | undefined;
+}
+
+export class CardDatabase implements CardLookup {
   private constructor(private readonly cards: Map<number, CardInfo>) {}
 
   /** Construit la base à partir d'un ou plusieurs .cdb (les suivants complètent/écrasent). */

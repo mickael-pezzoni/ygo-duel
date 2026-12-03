@@ -23,6 +23,16 @@ export type ProcessStatus =
   /** Le duel est terminé. */
   | "end";
 
+/** État d'une carte tel que renvoyé par le moteur (vue omnisciente : rien n'est masqué ici). */
+export interface CardState {
+  code: number;
+  position: number;
+  type: number;
+  level: number;
+  attack: number;
+  defense: number;
+}
+
 export interface DeckList {
   main: number[];
   extra: number[];
@@ -58,6 +68,11 @@ export interface DuelEngine {
   messages(): DuelMessage[];
   /** Répond à la demande en attente (après process() === "waiting"). */
   respond(response: DuelResponse): void;
+  /**
+   * Cartes d'un joueur dans une zone (OcgLocation). L'indice du tableau est la séquence ;
+   * null = emplacement vide (zones du terrain).
+   */
+  queryLocation(controller: 0 | 1, location: number): (CardState | null)[];
   /** Libère la mémoire du duel. */
   destroy(): void;
 }
