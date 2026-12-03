@@ -4,6 +4,7 @@
  */
 import { join } from "node:path";
 import { OcgcoreEngine } from "../engine/OcgcoreEngine.ts";
+import { loadCreateCoreNode } from "../engine/nodeCore.ts";
 import type { DuelConfig, DeckList } from "../engine/DuelEngine.ts";
 import { loadCardDatabase, loadDeck, loadScripts } from "../data/loadFromDisk.ts";
 import type { CardDatabase } from "../data/CardDatabase.ts";
@@ -31,7 +32,7 @@ export async function loadResources(deckPaths: readonly [string, string]): Promi
     loadScripts(join(DATA, "CardScripts")),
     loadDeck(deckPaths[0]),
     loadDeck(deckPaths[1]),
-    OcgcoreEngine.init(),
+    loadCreateCoreNode().then((createCore) => OcgcoreEngine.init(createCore)),
   ]);
   for (const code of [...deck1.main, ...deck1.extra, ...deck2.main, ...deck2.extra]) {
     if (!cards.get(code)) throw new Error(`Carte ${code} absente de cards.cdb`);

@@ -1,0 +1,59 @@
+/** Une carte dessinée en CSS (pas d'images) : nom, type, niveau, ATK/DEF. */
+import { OcgPosition } from "@n1xx1/ocgcore-wasm";
+import type { SeenCard } from "../protocol.ts";
+import { cardKind, isMonster, type CardIndex } from "./text.ts";
+
+export interface CardViewProps {
+  card: SeenCard;
+  cards: CardIndex;
+  /** Afficher la face même si le code est connu mais la carte est verso (nos cartes posées). */
+  className?: string;
+  onClick?: () => void;
+  onHover?: (code: number | null) => void;
+}
+
+export function CardView({ card, cards, className = "", onClick, onHover }: CardViewProps) {
+  const meta = card.code ? cards.get(card.code) : undefined;
+  const faceDown = (card.position & OcgPosition.FACEDOWN) !== 0;
+  const defense = (card.position & OcgPosition.DEFENSE) !== 0;
+  const classes = ["card", defense ? "card--def" : "", className];
+
+  if (!meta) {
+    return (
+      <div className={[...classes, "card--back"].join(" ")} onClick={onClick}>
+        <div className="card__back-oval" />
+      </div>
+    );
+  }
+
+  const kind = cardKind(meta.type);
+  const monster = isMonster(meta.type);
+  // Stats courantes (moteur) si la carte est sur le terrain/en main, sinon celles de la base.
+  const atk = card.attack || card.defense || card.level ? card.attack : meta.attack;
+  const def = card.attack || card.defense || card.level ? card.defense : meta.defense;
+  const level = card.level || meta.level;
+
+  return (
+    <div
+      className={[...classes, `card--${kind}`, faceDown ? "card--set" : ""].join(" ")}
+      onClick={onClick}
+      onMouseEnter={() => onHover?.(card.code)}
+      onMouseLeave={() => onHover?.(null)}
+      title={meta.name}
+    >
+      <div className="card__name">{meta.name}</div>
+      <div className="card__art">
+        {monster ? <span className="card__level">{"★".repeat(Math.min(level, 12))}</span>
+          : <span className="card__icon">{kind === "spell" ? "MAGIE" : "PIÈGE"}</span>}
+      </div>
+      {monster && (
+        <div className="card__stats">
+          <span className={atk > meta.attack ? "up" : atk < meta.attack ? "down" : ""}>{atk}</span>
+          <span className="sep">/</span>
+          <span className={def > meta.defense ? "up" : def < meta.defense ? "down" : ""}>{def}</span>
+        </div>
+      )}
+      {faceDown && <div className="card__set-badge">posée</div>}
+    </div>
+  );
+}

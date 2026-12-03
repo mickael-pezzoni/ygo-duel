@@ -1,0 +1,98 @@
+/**
+ * Messages échangés entre l'interface (thread principal) et le worker du duel.
+ * Tout passe par structured clone (les bigint sont acceptés).
+ */
+import type { DuelResponse } from "../engine/DuelEngine.ts";
+import type { DuelResult } from "../game/DuelSession.ts";
+import type { SelectRequest } from "../players/Player.ts";
+import type { PlayerKind } from "../players/createPlayer.ts";
+
+export interface DeckInfo {
+  id: string;
+  name: string;
+  main: number[];
+  extra: number[];
+}
+
+/** Infos d'une carte utiles à l'affichage. */
+export interface CardMeta {
+  code: number;
+  name: string;
+  desc: string;
+  type: number;
+  level: number;
+  attribute: number;
+  race: number;
+  attack: number;
+  defense: number;
+  strings: string[];
+}
+
+/** Une carte telle que l'humain la voit (code 0 = cachée). */
+export interface SeenCard {
+  code: number;
+  position: number;
+  attack: number;
+  defense: number;
+  level: number;
+}
+
+export interface SideState {
+  lp: number;
+  deck: number;
+  hand: SeenCard[];
+  /** Indexé par séquence (0-4 principales, 5-6 zones Extra), null = vide. */
+  mzone: (SeenCard | null)[];
+  /** Indexé par séquence (0-4 magie/piège, 5 terrain), null = vide. */
+  szone: (SeenCard | null)[];
+  grave: SeenCard[];
+  banished: SeenCard[];
+  extra: SeenCard[];
+}
+
+export interface BoardState {
+  /** Joueur moteur contrôlé par l'humain. */
+  me: 0 | 1;
+  turn: number;
+  turnPlayer: number;
+  phase: number;
+  players: [SideState, SideState];
+}
+
+export interface LogEntry {
+  text: string;
+  kind: "turn" | "phase" | "info" | "me" | "opp" | "win";
+}
+
+export interface StartOptions {
+  myDeck: string;
+  oppDeck: string;
+  /** true : l'humain joue en premier. */
+  goFirst: boolean;
+  ai: PlayerKind;
+  seed: number;
+  /** Pause (ms) après chaque action de l'IA, pour suivre la partie. */
+  aiDelay: number;
+}
+
+export type ToWorker =
+  | { type: "start"; options: StartOptions }
+  | { type: "respond"; response: DuelResponse }
+  | { type: "setDelay"; aiDelay: number };
+
+export type FromWorker =
+  | { type: "ready"; decks: DeckInfo[]; loadMs: number }
+  | {
+      type: "update";
+      /** Cartes pas encore transmises apparues dans cette mise à jour. */
+      cards: CardMeta[];
+      board: BoardState;
+      log: LogEntry[];
+      /** Demande à laquelle l'humain doit répondre (null : l'IA joue). */
+      request: SelectRequest | null;
+      /** Dernier indice HINTMSG_* reçu par l'humain. */
+      hint: number | null;
+      retry: boolean;
+    }
+  | { type: "end"; cards: CardMeta[]; board: BoardState; log: LogEntry[]; result: DuelResult }
+  | { type: "error"; message: string };

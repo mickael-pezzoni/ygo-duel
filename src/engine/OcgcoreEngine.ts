@@ -22,18 +22,12 @@ import type {
   ProcessStatus,
 } from "./DuelEngine.ts";
 
-type CreateCore = (options: InitializerSync) => Promise<OcgCoreSync>;
-
 /**
- * Le paquet npm généré par JSR ré-exporte le module avec `export *`, ce qui
- * perd l'export par défaut `createCore`. On importe donc directement le
- * fichier d'entrée réel, résolu à partir de l'emplacement du paquet.
+ * Fonction `createCore` du paquet (export par défaut de dist/index.js). Le paquet
+ * npm généré par JSR ré-exporte le module avec `export *`, ce qui perd cet export :
+ * chaque environnement la récupère à sa façon (voir nodeCore.ts et le worker web).
  */
-async function loadCreateCore(): Promise<CreateCore> {
-  const entry = new URL("./dist/index.js", import.meta.resolve("@n1xx1/ocgcore-wasm"));
-  const mod = (await import(entry.href)) as { default: CreateCore };
-  return mod.default;
-}
+export type CreateCore = (options: InitializerSync) => Promise<OcgCoreSync>;
 
 /** Scripts de base chargés avant toute carte (comme le fait le client EDOPro). */
 const BOOTSTRAP_SCRIPTS = ["constant.lua", "utility.lua"];
@@ -61,8 +55,7 @@ export class OcgcoreEngine implements DuelEngine {
   private constructor(private readonly core: OcgCoreSync) {}
 
   /** Charge le module WASM (seule étape asynchrone), puis tout est synchrone. */
-  static async init(): Promise<OcgcoreEngine> {
-    const createCore = await loadCreateCore();
+  static async init(createCore: CreateCore): Promise<OcgcoreEngine> {
     const core = await createCore({ sync: true });
     return new OcgcoreEngine(core);
   }

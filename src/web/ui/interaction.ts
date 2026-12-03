@@ -1,0 +1,107 @@
+/**
+ * Traduit une demande du moteur en actions présentables : actions attachées à
+ * une carte du plateau (menu au clic), boutons globaux, zones cliquables.
+ */
+import {
+  OcgLocation,
+  OcgMessageType,
+  OcgResponseType,
+  SelectBattleCMDAction,
+  SelectIdleCMDAction,
+  type SelectFieldPlace,
+} from "@n1xx1/ocgcore-wasm";
+import type { DuelResponse } from "../../engine/DuelEngine.ts";
+import type { SelectRequest } from "../../players/Player.ts";
+import { freePlaces } from "../../players/fieldPlaces.ts";
+import { cardName, describeEffect, type CardIndex } from "./text.ts";
+
+export interface Action {
+  label: string;
+  response: DuelResponse;
+  /** Style du bouton. */
+  tone?: "primary" | "neutral" | "danger";
+}
+
+export interface CardRef {
+  controller: number;
+  location: number;
+  sequence: number;
+}
+
+export const refKey = (c: CardRef) => `${c.controller}:${c.location}:${c.sequence}`;
+
+/** Zones visibles sur le plateau (main, terrain) : le reste passe par des boutons. */
+export function onBoard(location: number): boolean {
+  return location === OcgLocation.HAND || location === OcgLocation.MZONE || location === OcgLocation.SZONE;
+}
+
+export interface CommandActions {
+  /** Actions par carte (clé refKey). */
+  byCard: Map<string, Action[]>;
+  /** Actions des cartes hors plateau (cimetière…) et changements de phase. */
+  global: Action[];
+}
+
+/** Actions d'une demande SELECT_IDLECMD / SELECT_BATTLECMD. */
+export function commandActions(req: SelectRequest, cards: CardIndex): CommandActions | null {
+  const byCard = new Map<string, Action[]>();
+  const global: Action[] = [];
+  const add = (card: CardRef & { code: number }, action: Action) => {
+    if (onBoard(card.location)) {
+      const key = refKey(card);
+      byCard.set(key, [...(byCard.get(key) ?? []), action]);
+    } else {
+      global.push({ ...action, label: `${action.label} : ${cardName(card.code, cards)}` });
+    }
+  };
+  const activateLabel = (c: { code: number; description: bigint }) =>
+    `Activer${c.description >> 20n ? ` — ${describeEffect(c.description, cards, "")}` : ""}`.replace(/ — $/, "");
+
+  if (req.type === OcgMessageType.SELECT_IDLECMD) {
+    const idle = (action: SelectIdleCMDAction, index: number | null): DuelResponse =>
+      ({ type: OcgResponseType.SELECT_IDLECMD, action, index });
+    req.activates.forEach((c, i) => add(c, { label: activateLabel(c), response: idle(SelectIdleCMDAction.SELECT_ACTIVATE, i), tone: "primary" }));
+    req.summons.forEach((c, i) => add(c, { label: "Invoquer", response: idle(SelectIdleCMDAction.SELECT_SUMMON, i), tone: "primary" }));
+    req.special_summons.forEach((c, i) => add(c, { label: "Invocation Spéciale", response: idle(SelectIdleCMDAction.SELECT_SPECIAL_SUMMON, i), tone: "primary" }));
+    req.monster_sets.forEach((c, i) => add(c, { label: "Poser", response: idle(SelectIdleCMDAction.SELECT_MONSTER_SET, i) }));
+    req.spell_sets.forEach((c, i) => add(c, { label: "Poser", response: idle(SelectIdleCMDAction.SELECT_SPELL_SET, i) }));
+    req.pos_changes.forEach((c, i) => add(c, { label: "Changer de position", response: idle(SelectIdleCMDAction.SELECT_POS_CHANGE, i) }));
+    if (req.to_bp) global.push({ label: "Battle Phase", response: idle(SelectIdleCMDAction.TO_BP, null), tone: "primary" });
+    if (req.to_ep) global.push({ label: "Fin du tour", response: idle(SelectIdleCMDAction.TO_EP, null) });
+    return { byCard, global };
+  }
+  if (req.type === OcgMessageType.SELECT_BATTLECMD) {
+    const battle = (action: SelectBattleCMDAction, index: number | null): DuelResponse =>
+      ({ type: OcgResponseType.SELECT_BATTLECMD, action, index });
+    req.attacks.forEach((c, i) => add(c, { label: c.can_direct ? "Attaquer (directement possible)" : "Attaquer", response: battle(SelectBattleCMDAction.SELECT_BATTLE, i), tone: "danger" }));
+    req.chains.forEach((c, i) => add(c, { label: activateLabel(c), response: battle(SelectBattleCMDAction.SELECT_CHAIN, i), tone: "primary" }));
+    if (req.to_m2) global.push({ label: "Main Phase 2", response: battle(SelectBattleCMDAction.TO_M2, null), tone: "primary" });
+    if (req.to_ep) global.push({ label: "Fin du tour", response: battle(SelectBattleCMDAction.TO_EP, null) });
+    return { byCard, global };
+  }
+  return null;
+}
+
+/** Cartes proposées par une demande de sélection, dans l'ordre des indices de réponse. */
+export function selectableCards(req: SelectRequest): (CardRef & { code: number; weight: number })[] | null {
+  switch (req.type) {
+    case OcgMessageType.SELECT_CARD:
+      return req.selects.map((c) => ({ ...c, weight: 1 }));
+    case OcgMessageType.SELECT_TRIBUTE:
+      return req.selects.map((c) => ({ ...c, weight: c.release_param }));
+    case OcgMessageType.SELECT_UNSELECT_CARD:
+      return [...req.select_cards, ...req.unselect_cards].map((c) => ({ ...c, weight: 1 }));
+    case OcgMessageType.SELECT_CHAIN:
+      return req.selects.map((c) => ({ ...c, weight: 1 }));
+    default:
+      return null;
+  }
+}
+
+/** Zones proposées par SELECT_PLACE / SELECT_DISFIELD. */
+export function selectablePlaces(req: SelectRequest): SelectFieldPlace[] | null {
+  if (req.type !== OcgMessageType.SELECT_PLACE && req.type !== OcgMessageType.SELECT_DISFIELD) return null;
+  // Zones affichées par le plateau : 5 principales + 2 Extra, 5 magie/piège + terrain.
+  return freePlaces(req.player, req.field_mask).filter((p) =>
+    p.location === OcgLocation.MZONE ? p.sequence <= 6 : p.sequence <= 5);
+}

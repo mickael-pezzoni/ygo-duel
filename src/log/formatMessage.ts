@@ -62,6 +62,7 @@ const WIN_REASONS: Record<number, string> = {
 };
 
 export const P = (player: number) => `J${player + 1}`;
+const defaultPlayerLabel = P;
 const loc = (l: number) => LOCATIONS[l] ?? `lieu ${l}`;
 const pos = (p: number) => POSITIONS[p] ?? `position ${p}`;
 const typeName = (t: number) => (ocgMessageTypeStrings.get(t as OcgMessageType) ?? `msg ${t}`).toUpperCase();
@@ -91,6 +92,12 @@ export class BoardTracker {
       const k2 = BoardTracker.key(msg.card2);
       this.field.set(k1, msg.card2.code);
       this.field.set(k2, msg.card1.code);
+    } else if (
+      (msg.type === OcgMessageType.POS_CHANGE || msg.type === OcgMessageType.FLIPSUMMONING || msg.type === OcgMessageType.CHAINING)
+      && msg.code && BoardTracker.onField(msg.location)
+    ) {
+      // Une carte verso révélée (retournement, activation) : on apprend son code.
+      this.field.set(BoardTracker.key(msg), msg.code);
     }
   }
 
@@ -100,7 +107,12 @@ export class BoardTracker {
 }
 
 export class MessageFormatter {
-  constructor(private readonly nameOf: NameOf, private readonly board: BoardTracker) {}
+  constructor(
+    private readonly nameOf: NameOf,
+    private readonly board: BoardTracker,
+    /** Nom affiché des joueurs (par défaut J1 / J2). */
+    private readonly P: (player: number) => string = defaultPlayerLabel,
+  ) {}
 
   private card(code: number): string {
     return code ? `« ${this.nameOf(code)} »` : "une carte cachée";
@@ -108,7 +120,7 @@ export class MessageFormatter {
 
   private at(c: OcgLocPos | { controller: number; location: number; sequence: number }): string {
     const code = this.board.codeAt(c);
-    const where = `${loc(c.location)} ${c.sequence + 1} de ${P(c.controller)}`;
+    const where = `${loc(c.location)} ${c.sequence + 1} de ${this.P(c.controller)}`;
     return code ? `${this.card(code)} (${where})` : where;
   }
 
@@ -116,29 +128,29 @@ export class MessageFormatter {
   format(msg: DuelMessage, verbose: boolean): string | null {
     switch (msg.type) {
       case OcgMessageType.START: return "Début du duel";
-      case OcgMessageType.NEW_TURN: return `${P(msg.player)} commence son tour`;
+      case OcgMessageType.NEW_TURN: return `${this.P(msg.player)} commence son tour`;
       case OcgMessageType.NEW_PHASE: return `── ${PHASES[msg.phase] ?? `phase ${msg.phase}`}`;
       case OcgMessageType.DRAW:
-        return `${P(msg.player)} pioche ${msg.drawn.map((d) => this.card(d.code)).join(", ")}`;
+        return `${this.P(msg.player)} pioche ${msg.drawn.map((d) => this.card(d.code)).join(", ")}`;
       case OcgMessageType.MOVE: {
         const what = this.card(msg.card);
-        if ((msg.from.location as number) === 0) return `${what} apparaît en ${loc(msg.to.location)} de ${P(msg.to.controller)}`;
+        if ((msg.from.location as number) === 0) return `${what} apparaît en ${loc(msg.to.location)} de ${this.P(msg.to.controller)}`;
         if ((msg.to.location as number) === 0) return `${what} est retirée du jeu (${loc(msg.from.location)})`;
-        return `${what} : ${loc(msg.from.location)} de ${P(msg.from.controller)} → ${loc(msg.to.location)} de ${P(msg.to.controller)}`
+        return `${what} : ${loc(msg.from.location)} de ${this.P(msg.from.controller)} → ${loc(msg.to.location)} de ${this.P(msg.to.controller)}`
           + (msg.to.location === OcgLocation.MZONE ? ` [${pos(msg.to.position)}]` : "");
       }
       case OcgMessageType.SUMMONING:
-        return `${P(msg.controller)} Invocation Normale de ${this.card(msg.code)} en ${pos(msg.position)}`;
+        return `${this.P(msg.controller)} Invocation Normale de ${this.card(msg.code)} en ${pos(msg.position)}`;
       case OcgMessageType.SPSUMMONING:
-        return `${P(msg.controller)} Invocation Spéciale de ${this.card(msg.code)} en ${pos(msg.position)}`;
+        return `${this.P(msg.controller)} Invocation Spéciale de ${this.card(msg.code)} en ${pos(msg.position)}`;
       case OcgMessageType.FLIPSUMMONING:
-        return `${P(msg.controller)} Invocation Flip de ${this.card(msg.code)}`;
+        return `${this.P(msg.controller)} Invocation Flip de ${this.card(msg.code)}`;
       case OcgMessageType.SET:
-        return `${P(msg.controller)} pose une carte en ${loc(msg.location)} ${msg.sequence + 1}`;
+        return `${this.P(msg.controller)} pose une carte en ${loc(msg.location)} ${msg.sequence + 1}`;
       case OcgMessageType.POS_CHANGE:
         return `${this.card(msg.code)} : ${pos(msg.prev_position)} → ${pos(msg.position)}`;
       case OcgMessageType.CHAINING:
-        return `${P(msg.controller)} active ${this.card(msg.code)} (maillon ${msg.chain_size})`;
+        return `${this.P(msg.controller)} active ${this.card(msg.code)} (maillon ${msg.chain_size})`;
       case OcgMessageType.CHAIN_SOLVING: return `   résolution du maillon ${msg.chain_size}`;
       case OcgMessageType.CHAIN_NEGATED: return `   maillon ${msg.chain_size} annulé`;
       case OcgMessageType.CHAIN_DISABLED: return `   effet du maillon ${msg.chain_size} annulé`;
@@ -152,20 +164,20 @@ export class MessageFormatter {
         return `   combat : ${side(msg.card)}${target}`;
       }
       case OcgMessageType.ATTACK_DISABLED: return "   attaque annulée";
-      case OcgMessageType.DAMAGE: return `${P(msg.player)} subit ${msg.amount} points de dégâts`;
-      case OcgMessageType.RECOVER: return `${P(msg.player)} gagne ${msg.amount} LP`;
-      case OcgMessageType.PAY_LPCOST: return `${P(msg.player)} paie ${msg.amount} LP`;
-      case OcgMessageType.LPUPDATE: return `${P(msg.player)} a maintenant ${msg.lp} LP`;
+      case OcgMessageType.DAMAGE: return `${this.P(msg.player)} subit ${msg.amount} points de dégâts`;
+      case OcgMessageType.RECOVER: return `${this.P(msg.player)} gagne ${msg.amount} LP`;
+      case OcgMessageType.PAY_LPCOST: return `${this.P(msg.player)} paie ${msg.amount} LP`;
+      case OcgMessageType.LPUPDATE: return `${this.P(msg.player)} a maintenant ${msg.lp} LP`;
       case OcgMessageType.EQUIP: return `${this.at(msg.card)} est équipée à ${this.at(msg.target)}`;
       case OcgMessageType.BECOME_TARGET:
         return `   cible : ${msg.cards.map((c) => this.at(c)).join(", ")}`;
-      case OcgMessageType.SHUFFLE_DECK: return `${P(msg.player)} mélange son deck`;
-      case OcgMessageType.SHUFFLE_HAND: return verbose ? `${P(msg.player)} mélange sa main` : null;
+      case OcgMessageType.SHUFFLE_DECK: return `${this.P(msg.player)} mélange son deck`;
+      case OcgMessageType.SHUFFLE_HAND: return verbose ? `${this.P(msg.player)} mélange sa main` : null;
       case OcgMessageType.WIN:
-        return `★ ${P(msg.player)} remporte le duel (${WIN_REASONS[msg.reason] ?? `raison ${msg.reason}`})`;
+        return `★ ${this.P(msg.player)} remporte le duel (${WIN_REASONS[msg.reason] ?? `raison ${msg.reason}`})`;
       case OcgMessageType.RETRY: return "⚠ réponse refusée par le moteur, nouvelle demande";
       case OcgMessageType.HINT:
-        return verbose ? `   · indice ${ocgHintString.get(msg.hint_type) ?? msg.hint_type} pour ${P(msg.player)} : ${msg.hint}` : null;
+        return verbose ? `   · indice ${ocgHintString.get(msg.hint_type) ?? msg.hint_type} pour ${this.P(msg.player)} : ${msg.hint}` : null;
       case OcgMessageType.WAITING:
       case OcgMessageType.UPDATE_DATA:
       case OcgMessageType.UPDATE_CARD:
@@ -184,7 +196,7 @@ export class MessageFormatter {
 
   /** Résume une demande de choix. */
   describeRequest(req: SelectRequest): string {
-    const who = P(req.player);
+    const who = this.P(req.player);
     switch (req.type) {
       case OcgMessageType.SELECT_IDLECMD: {
         const parts = [
@@ -263,7 +275,7 @@ export class MessageFormatter {
     }
     if (res.type === OcgResponseType.SELECT_POSITION) return `choisit ${pos(res.position)}`;
     if (res.type === OcgResponseType.SELECT_PLACE || res.type === OcgResponseType.SELECT_DISFIELD) {
-      return `choisit ${res.places.map((p) => `${loc(p.location)} ${p.sequence + 1} de ${P(p.player)}`).join(", ")}`;
+      return `choisit ${res.places.map((p) => `${loc(p.location)} ${p.sequence + 1} de ${this.P(p.player)}`).join(", ")}`;
     }
     if (res.type === OcgResponseType.SELECT_EFFECTYN || res.type === OcgResponseType.SELECT_YESNO) {
       return res.yes ? "oui" : "non";

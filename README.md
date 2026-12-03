@@ -1,7 +1,8 @@
-# ygo-duel-poc — phases 0-1
+# ygo-duel-poc — phases 0-2
 
-Duel Yu-Gi-Oh complet (règles EDOPro) en Node + TypeScript, sans interface :
-phase 0 = moteur + joueurs aléatoires ; phase 1 = IA heuristique.
+Duel Yu-Gi-Oh complet (règles EDOPro) contre une IA : phase 0 = moteur + joueurs
+aléatoires (Node) ; phase 1 = IA heuristique ; phase 2 = interface React dans le
+navigateur, moteur et IA dans un Web Worker.
 
 - Moteur : [`@n1xx1/ocgcore-wasm`](https://jsr.io/@n1xx1/ocgcore-wasm) (cœur d'EDOPro en WASM), variante **synchrone** (sans JSPI)
 - Scripts : [ProjectIgnis/CardScripts](https://github.com/ProjectIgnis/CardScripts), préchargés dans une `Map`
@@ -13,6 +14,7 @@ phase 0 = moteur + joueurs aléatoires ; phase 1 = IA heuristique.
 nvm use 22            # Node ≥ 22
 npm install
 npm run fetch-data    # clone CardScripts + télécharge cards.cdb dans data/ (ignoré par git)
+npm run dev           # prépare public/data/ puis lance l'interface : http://localhost:5173
 npm run duel                          # graine aléatoire, J1 heuristique contre J2 aléatoire
 npm run duel -- --p1=heuristic --p2=heuristic
 npm run duel -- --seed=41             # rejouer un duel précis (déterministe)
@@ -21,6 +23,20 @@ npm run duel -- --max-turns=200 --deck1=decks/dragons.ydk --deck2=decks/elfes.yd
 npm run bench -- --games=100 --a=heuristic --b=random   # taux de victoire (A alterne J1/J2)
 npm run typecheck
 ```
+
+## Interface web (phase 2)
+
+`npm run dev` lance Vite. `npm run build-web-data` (appelé automatiquement) copie
+dans `public/data/` la base `cards.cdb`, les scripts Lua de base + ceux des cartes
+des decks (`scripts.json`) et les decks de `decks/` (`decks.json`).
+
+- Le worker (`src/web/worker/duelWorker.ts`) fait tourner `DuelSession` pas à pas :
+  l'IA répond aussitôt (avec une pause réglable pour suivre la partie), l'humain
+  reçoit la demande et l'interface renvoie la réponse.
+- Le journal est filtré par `redactFor` : pioches et cartes posées de l'IA restent cachées.
+- Demandes gérées à la souris : actions de Main/Battle Phase (clic sur une carte
+  en surbrillance), choix de cartes, Tributs, chaînes, zones, positions, oui/non,
+  options. Les demandes rares (annonces, tris, compteurs) sont jouées automatiquement.
 
 ## IA heuristique (phase 1)
 
@@ -49,6 +65,10 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 | `src/players/heuristic/` | `HeuristicPlayer` + `CardKnowledge` (catégories d'effets, sacrifices) |
 | `src/players/createPlayer.ts` | Fabrique `random` / `heuristic` |
 | `src/game/` | `runDuel` (boucle de duel, limite de tours, RETRY) et `DuelView` (LP, phase, terrain masqué) |
+| `src/game/DuelSession.ts` | Duel pas à pas (`advance` → demande ou fin, `respond`) ; `runDuel` est bâti dessus |
+| `src/game/redact.ts` | Masquage des messages pour un joueur (information cachée) |
+| `src/web/` | Interface React (`ui/`), worker du duel (`worker/`), protocole worker ↔ interface |
+| `scripts/build-web-data.ts` | Prépare `public/data/` pour le navigateur |
 | `src/cli/setup.ts` | Chargement des ressources et configuration commune aux CLI |
 | `src/players/RandomPlayer.ts` | Réponses aléatoires légales pour tous les `SELECT_*` / `ANNOUNCE_*` |
 | `src/data/` | `CardDatabase` (sql.js), `ScriptStore` (Map), parseur `.ydk`, chargement disque (Node) |
@@ -57,5 +77,5 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 | `src/bench.ts` | Banc d'essai : N duels, taux de victoire par siège |
 | `decks/*.ydk` | Deux decks de 40 cartes (30 monstres normaux + 10 magies simples) |
 
-Seuls `src/data/loadFromDisk.ts`, `src/cli/`, `src/main.ts` et `src/bench.ts` dépendent de Node ; le reste est
-prévu pour être déplacé tel quel dans un Web Worker.
+Seuls `src/data/loadFromDisk.ts`, `src/engine/nodeCore.ts`, `src/cli/`, `src/main.ts`, `src/bench.ts`
+et `scripts/` dépendent de Node ; le moteur, les joueurs et la boucle de duel tournent tels quels dans le worker.

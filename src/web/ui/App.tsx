@@ -1,0 +1,294 @@
+/** Application : écran de préparation, puis duel (plateau + panneau latéral). */
+import { OcgLocation, OcgMessageType, OcgResponseType, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { DuelResponse } from "../../engine/DuelEngine.ts";
+import type { PlayerKind } from "../../players/createPlayer.ts";
+import type { BoardState, CardMeta, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
+import { Board, type PileKind } from "./Board.tsx";
+import { CardView } from "./CardView.tsx";
+import { commandActions, refKey, selectableCards, selectablePlaces, type Action, type CardRef } from "./interaction.ts";
+import { PromptPanel } from "./PromptPanel.tsx";
+import { PHASE_NAMES, isMonster, typeLine, type CardIndex } from "./text.ts";
+import { useDuel } from "./useDuel.ts";
+
+const SPEEDS = [
+  { label: "Lente", delay: 1100 },
+  { label: "Normale", delay: 550 },
+  { label: "Rapide", delay: 150 },
+  { label: "Instantanée", delay: 0 },
+];
+
+export function App() {
+  const { state, start, respond, setDelay, backToSetup } = useDuel();
+  const [speed, setSpeed] = useState(1);
+  const lastOptions = useRef<StartOptions | null>(null);
+
+  const launch = (options: Omit<StartOptions, "seed" | "aiDelay">) => {
+    const full = { ...options, seed: Math.floor(Math.random() * 2 ** 31), aiDelay: SPEEDS[speed]!.delay };
+    lastOptions.current = full;
+    start(full);
+  };
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <h1>Duel <span>contre l'IA</span></h1>
+        {(state.status === "playing" || state.status === "ended") && (
+          <div className="topbar__tools">
+            <label>Vitesse de l'IA
+              <select value={speed} onChange={(e) => { const i = Number(e.target.value); setSpeed(i); setDelay(SPEEDS[i]!.delay); }}>
+                {SPEEDS.map((s, i) => <option key={i} value={i}>{s.label}</option>)}
+              </select>
+            </label>
+            <button className="btn" onClick={backToSetup}>Nouveau duel</button>
+          </div>
+        )}
+      </header>
+
+      {state.status === "loading" && <div className="center"><span className="spinner" /> Chargement du moteur et des cartes…</div>}
+      {state.status === "error" && <div className="center error">⚠ {state.error}</div>}
+      {state.status === "setup" && <Setup decks={state.decks} loadMs={state.loadMs} onStart={launch} />}
+      {(state.status === "playing" || state.status === "ended") && (
+        <Duel
+          state={state}
+          respond={respond}
+          onReplay={() => lastOptions.current && launch(lastOptions.current)}
+          onSetup={backToSetup}
+        />
+      )}
+    </div>
+  );
+}
+
+function Setup({ decks, loadMs, onStart }: {
+  decks: DeckInfo[];
+  loadMs: number;
+  onStart(options: Omit<StartOptions, "seed" | "aiDelay">): void;
+}) {
+  const [myDeck, setMyDeck] = useState(decks[0]?.id ?? "");
+  const [oppDeck, setOppDeck] = useState(decks[1]?.id ?? decks[0]?.id ?? "");
+  const [first, setFirst] = useState<"yes" | "no" | "random">("random");
+  const [ai, setAi] = useState<PlayerKind>("heuristic");
+  return (
+    <div className="setup">
+      <h2>Préparer le duel</h2>
+      <div className="setup__grid">
+        <label>Votre deck
+          <select value={myDeck} onChange={(e) => setMyDeck(e.target.value)}>
+            {decks.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length} cartes)</option>)}
+          </select>
+        </label>
+        <label>Deck de l'IA
+          <select value={oppDeck} onChange={(e) => setOppDeck(e.target.value)}>
+            {decks.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length} cartes)</option>)}
+          </select>
+        </label>
+        <label>Qui commence ?
+          <select value={first} onChange={(e) => setFirst(e.target.value as typeof first)}>
+            <option value="random">Tirage au sort</option>
+            <option value="yes">Moi</option>
+            <option value="no">L'IA</option>
+          </select>
+        </label>
+        <label>Niveau de l'IA
+          <select value={ai} onChange={(e) => setAi(e.target.value as PlayerKind)}>
+            <option value="heuristic">Heuristique</option>
+            <option value="random">Aléatoire (débutant)</option>
+          </select>
+        </label>
+      </div>
+      <button className="btn btn--primary btn--big" onClick={() => onStart({
+        myDeck, oppDeck, ai, goFirst: first === "random" ? Math.random() < 0.5 : first === "yes",
+      })}>Lancer le duel</button>
+      <p className="setup__note">Moteur ocgcore (EDOPro) chargé en {loadMs} ms · règles Master Rule 5</p>
+    </div>
+  );
+}
+
+function Duel({ state, respond, onReplay, onSetup }: {
+  state: ReturnType<typeof useDuel>["state"];
+  respond(response: DuelResponse): void;
+  onReplay(): void;
+  onSetup(): void;
+}) {
+  const { board, request, cards } = state;
+  const [hover, setHover] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [places, setPlaces] = useState<SelectFieldPlace[]>([]);
+  const [pile, setPile] = useState<{ player: 0 | 1; kind: PileKind } | null>(null);
+
+  // Nouvelle demande : on repart de zéro.
+  useEffect(() => { setOpenMenu(null); setSelected([]); setPlaces([]); }, [state.requestId]);
+
+  const commands = useMemo(() => (request ? commandActions(request, cards) : null), [request, cards]);
+  const options = useMemo(() => (request ? selectableCards(request) : null), [request]);
+  const freePlaces = useMemo(() => (request ? selectablePlaces(request) : null), [request]);
+
+  const selectable = useMemo(() => {
+    const m = new Map<string, "selectable" | "selected">();
+    options?.forEach((c, i) => {
+      const picked = request?.type === OcgMessageType.SELECT_UNSELECT_CARD
+        ? i >= request.select_cards.length : selected.includes(i);
+      m.set(refKey(c), picked ? "selected" : "selectable");
+    });
+    return m;
+  }, [options, selected, request]);
+
+  const placeMap = useMemo(() => {
+    const m = new Map<string, "free" | "chosen">();
+    freePlaces?.forEach((p) => m.set(refKey({ controller: p.player, location: p.location, sequence: p.sequence }),
+      places.some((q) => q.player === p.player && q.location === p.location && q.sequence === p.sequence) ? "chosen" : "free"));
+    return m;
+  }, [freePlaces, places]);
+
+  const send = (response: DuelResponse) => { setOpenMenu(null); respond(response); };
+
+  const toggle = (i: number) => {
+    if (!request) return;
+    if (request.type === OcgMessageType.SELECT_UNSELECT_CARD) return send({ type: OcgResponseType.SELECT_UNSELECT_CARD, index: i });
+    if (request.type === OcgMessageType.SELECT_CHAIN) return send({ type: OcgResponseType.SELECT_CHAIN, index: i });
+    const max = request.type === OcgMessageType.SELECT_CARD || request.type === OcgMessageType.SELECT_TRIBUTE ? request.max : 1;
+    setSelected((s) => s.includes(i) ? s.filter((x) => x !== i) : max === 1 ? [i] : s.length < max ? [...s, i] : s);
+  };
+
+  const pickPlace = (place: SelectFieldPlace) => {
+    if (!request || (request.type !== OcgMessageType.SELECT_PLACE && request.type !== OcgMessageType.SELECT_DISFIELD)) return;
+    const same = (q: SelectFieldPlace) => q.player === place.player && q.location === place.location && q.sequence === place.sequence;
+    const next = places.some(same) ? places.filter((q) => !same(q)) : [...places, place];
+    if (next.length >= request.count) {
+      const type = request.type === OcgMessageType.SELECT_PLACE ? OcgResponseType.SELECT_PLACE : OcgResponseType.SELECT_DISFIELD;
+      send({ type, places: next.slice(0, request.count) } as DuelResponse);
+    } else setPlaces(next);
+  };
+
+  const autoPlace = () => {
+    if (!request || !freePlaces || (request.type !== OcgMessageType.SELECT_PLACE && request.type !== OcgMessageType.SELECT_DISFIELD)) return;
+    // Zones du joueur d'abord (ou de l'adversaire pour rendre une zone inutilisable), du centre vers les bords.
+    const mineFirst = request.type === OcgMessageType.SELECT_PLACE;
+    const sorted = [...freePlaces].sort((a, b) =>
+      (Number((a.player === request.player) !== mineFirst) - Number((b.player === request.player) !== mineFirst))
+      || Math.abs(a.sequence - 2) - Math.abs(b.sequence - 2));
+    const type = request.type === OcgMessageType.SELECT_PLACE ? OcgResponseType.SELECT_PLACE : OcgResponseType.SELECT_DISFIELD;
+    send({ type, places: sorted.slice(0, request.count) } as DuelResponse);
+  };
+
+  const onCard = (ref: CardRef) => {
+    const key = refKey(ref);
+    const idx = options?.findIndex((c) => refKey(c) === key) ?? -1;
+    if (idx >= 0) return toggle(idx);
+    if (commands?.byCard.get(key)?.length) setOpenMenu((m) => (m === key ? null : key));
+    else setOpenMenu(null);
+    // Clic sur une carte connue : on fige son détail.
+    const side = board?.players[ref.controller as 0 | 1];
+    const card = ref.location === OcgLocation.HAND ? side?.hand[ref.sequence]
+      : ref.location === OcgLocation.MZONE ? side?.mzone[ref.sequence] : side?.szone[ref.sequence];
+    if (card?.code) setPinned(card.code);
+  };
+
+  if (!board) return <div className="center"><span className="spinner" /> Mélange des decks…</div>;
+
+  const shown = hover ?? pinned;
+  const me = board.me;
+  const opp = (1 - me) as 0 | 1;
+  const myTurn = board.turnPlayer === me;
+
+  return (
+    <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}>
+      <main className="duel__board">
+        <Board
+          board={board} cards={cards} actions={commands?.byCard ?? new Map()} selectable={selectable} places={placeMap}
+          openMenu={openMenu} onCard={onCard}
+          onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
+          onAction={(a: Action) => send(a.response)} onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
+        />
+      </main>
+      <aside className="duel__side">
+        <div className="scores">
+          <LpBox label="IA" lp={board.players[opp].lp} active={!myTurn} />
+          <div className="turninfo">
+            <div>Tour {board.turn}</div>
+            <div className="turninfo__phase">{PHASE_NAMES[board.phase] ?? ""}</div>
+          </div>
+          <LpBox label="Vous" lp={board.players[me].lp} active={myTurn} />
+        </div>
+        {state.status === "playing" && (
+          <PromptPanel
+            request={request} hint={state.hint} retry={state.retry} cards={cards}
+            globalActions={commands?.global ?? []} selected={selected} placesChosen={places.length}
+            onToggle={toggle} onRespond={send} onAutoPlace={autoPlace} onHover={setHover}
+          />
+        )}
+        <CardDetail code={shown} cards={cards} />
+        <Log entries={state.log} />
+      </aside>
+
+      {pile && <PileModal board={board} pile={pile} cards={cards} onClose={() => setPile(null)} onHover={setHover} />}
+      {state.status === "ended" && state.result && (
+        <div className="overlay">
+          <div className="overlay__box">
+            <h2>{state.result.winner === null ? "Match nul" : state.result.winner === me ? "Victoire !" : "Défaite"}</h2>
+            <p>Tour {state.result.turns} · LP {state.result.lp[me]} contre {state.result.lp[opp]}</p>
+            <div className="prompt__buttons">
+              <button className="btn btn--primary" onClick={onReplay}>Rejouer</button>
+              <button className="btn" onClick={onSetup}>Changer de decks</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LpBox({ label, lp, active }: { label: string; lp: number; active: boolean }) {
+  return (
+    <div className={`lp ${active ? "lp--active" : ""}`}>
+      <span className="lp__label">{label}</span>
+      <span className="lp__value">{lp}</span>
+      <div className="lp__bar"><div style={{ width: `${Math.min(100, (lp / 8000) * 100)}%` }} /></div>
+    </div>
+  );
+}
+
+function CardDetail({ code, cards }: { code: number | null; cards: CardIndex }) {
+  const card: CardMeta | undefined = code ? cards.get(code) : undefined;
+  if (!card) return <div className="detail detail--empty">Survolez une carte pour lire son texte.</div>;
+  return (
+    <div className="detail">
+      <div className="detail__name">{card.name}</div>
+      <div className="detail__type">{typeLine(card)}</div>
+      {isMonster(card.type) && <div className="detail__stats">Niveau {card.level} · ATK {card.attack} / DEF {card.defense}</div>}
+      <p className="detail__desc">{card.desc}</p>
+    </div>
+  );
+}
+
+function Log({ entries }: { entries: LogEntry[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [entries]);
+  return (
+    <div className="log" ref={ref}>
+      {entries.map((e, i) => <div key={i} className={`log__line log__line--${e.kind}`}>{e.text}</div>)}
+    </div>
+  );
+}
+
+function PileModal({ board, pile, cards, onClose, onHover }: {
+  board: BoardState; pile: { player: 0 | 1; kind: PileKind }; cards: CardIndex; onClose(): void; onHover(code: number | null): void;
+}) {
+  const side = board.players[pile.player];
+  const list = pile.kind === "grave" ? side.grave : pile.kind === "banished" ? side.banished : side.extra;
+  const title = { grave: "Cimetière", banished: "Cartes bannies", extra: "Extra Deck" }[pile.kind];
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="overlay__box overlay__box--wide" onClick={(e) => e.stopPropagation()}>
+        <h2>{title} {pile.player === board.me ? "(vous)" : "(IA)"}</h2>
+        <div className="pilegrid">
+          {[...list].reverse().map((c, i) => <CardView key={i} card={{ ...c, position: 1 }} cards={cards} onHover={onHover} />)}
+        </div>
+        <button className="btn" onClick={onClose}>Fermer</button>
+      </div>
+    </div>
+  );
+}

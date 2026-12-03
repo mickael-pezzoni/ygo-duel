@@ -1,0 +1,275 @@
+/**
+ * Web Worker : moteur ocgcore + IA. L'interface lui envoie les réponses de
+ * l'humain ; il renvoie l'état du plateau vu par l'humain, le journal (masqué)
+ * et la prochaine demande à traiter.
+ */
+import * as ocg from "@n1xx1/ocgcore-wasm";
+import { OcgLocation, OcgMessageType } from "@n1xx1/ocgcore-wasm";
+import sqlWasmUrl from "sql.js/dist/sql-wasm.wasm?url";
+import { CardDatabase } from "../../data/CardDatabase.ts";
+import { ScriptStore } from "../../data/ScriptStore.ts";
+import type { DuelMessage } from "../../engine/DuelEngine.ts";
+import { OcgcoreEngine, type CreateCore } from "../../engine/OcgcoreEngine.ts";
+import { DuelSession } from "../../game/DuelSession.ts";
+import type { DuelView } from "../../game/DuelView.ts";
+import { redactFor } from "../../game/redact.ts";
+import { BoardTracker, MessageFormatter } from "../../log/formatMessage.ts";
+import { createPlayer } from "../../players/createPlayer.ts";
+import { CardKnowledge } from "../../players/heuristic/CardKnowledge.ts";
+import type { Player, SelectRequest } from "../../players/Player.ts";
+import { RandomPlayer } from "../../players/RandomPlayer.ts";
+import { createRng } from "../../players/rng.ts";
+import type { BoardState, CardMeta, DeckInfo, FromWorker, LogEntry, SeenCard, SideState, StartOptions, ToWorker } from "../protocol.ts";
+import { HUMAN_REQUEST_TYPES } from "../requests.ts";
+
+const BASE = `${import.meta.env.BASE_URL}data/`;
+
+interface Resources {
+  cards: CardDatabase;
+  scripts: ScriptStore;
+  knowledge: CardKnowledge;
+  engine: OcgcoreEngine;
+  decks: DeckInfo[];
+}
+
+interface Game {
+  id: number;
+  options: StartOptions;
+  me: 0 | 1;
+  session: DuelSession;
+  ai: Player;
+  /** Joue à la place de l'humain les demandes que l'interface ne sait pas encore afficher. */
+  autopilot: Player;
+  log: LogEntry[];
+  sentCards: Set<number>;
+  formatter: MessageFormatter;
+  board: BoardTracker;
+}
+
+let resources: Resources | null = null;
+let game: Game | null = null;
+let gameCounter = 0;
+
+const post = (msg: FromWorker) => postMessage(msg);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function load(): Promise<Resources> {
+  const t0 = performance.now();
+  const fetchOk = async (name: string) => {
+    const res = await fetch(BASE + name);
+    if (!res.ok) throw new Error(`${name} introuvable (${res.status}) : lancer \`npm run build-web-data\``);
+    return res;
+  };
+  const createCore = (ocg as unknown as { default: CreateCore }).default;
+  const [cdb, scriptMap, decks, engine] = await Promise.all([
+    fetchOk("cards.cdb").then((r) => r.arrayBuffer()),
+    fetchOk("scripts.json").then((r) => r.json() as Promise<Record<string, string>>),
+    fetchOk("decks.json").then((r) => r.json() as Promise<DeckInfo[]>),
+    OcgcoreEngine.init(createCore),
+  ]);
+  const cards = await CardDatabase.fromBuffers([new Uint8Array(cdb)], { locateFile: () => sqlWasmUrl });
+  const scripts = new ScriptStore();
+  for (const [name, source] of Object.entries(scriptMap)) scripts.add(name, source);
+  const knowledge = new CardKnowledge(cards, scripts.scriptReader, () => [...cards.all()].map((c) => c.data));
+  post({ type: "ready", decks, loadMs: Math.round(performance.now() - t0) });
+  return { cards, scripts, knowledge, engine, decks };
+}
+
+const ready = load().then((r) => (resources = r)).catch((err: Error) => {
+  post({ type: "error", message: `Chargement impossible : ${err.message}` });
+  throw err;
+});
+
+self.onmessage = async (event: MessageEvent<ToWorker>) => {
+  const msg = event.data;
+  try {
+    await ready;
+    if (msg.type === "start") start(msg.options);
+    else if (msg.type === "setDelay") { if (game) game.options.aiDelay = msg.aiDelay; }
+    else if (msg.type === "respond") {
+      if (!game?.session.request) return;
+      game.session.respond(msg.response);
+      void run(game);
+    }
+  } catch (err) {
+    post({ type: "error", message: (err as Error).message });
+  }
+};
+
+function start(options: StartOptions) {
+  const res = resources!;
+  game?.session.close();
+  const deckOf = (id: string) => {
+    const deck = res.decks.find((d) => d.id === id);
+    if (!deck) throw new Error(`Deck inconnu : ${id}`);
+    return { main: deck.main, extra: deck.extra, side: [] };
+  };
+  // Le joueur 0 du moteur commence toujours.
+  const me: 0 | 1 = options.goFirst ? 0 : 1;
+  const decks = me === 0
+    ? [deckOf(options.myDeck), deckOf(options.oppDeck)] as const
+    : [deckOf(options.oppDeck), deckOf(options.myDeck)] as const;
+
+  const rng = createRng(options.seed);
+  const u64 = () => (BigInt(Math.floor(rng() * 2 ** 32)) << 32n) | BigInt(Math.floor(rng() * 2 ** 32)) | 1n;
+  const label = (p: number) => (p === me ? "Joueur" : "IA");
+  const board = new BoardTracker();
+  const g: Game = {
+    id: ++gameCounter,
+    options,
+    me,
+    ai: createPlayer(options.ai, options.seed ^ 0x2222, res.knowledge),
+    autopilot: new RandomPlayer({ name: "auto", rng: createRng(options.seed ^ 0x3333), catalog: () => res.knowledge.catalog() }),
+    log: [],
+    sentCards: new Set(),
+    board,
+    formatter: new MessageFormatter((code) => res.cards.name(code), board, label),
+    session: null as unknown as DuelSession,
+  };
+  g.session = new DuelSession(res.engine, {
+    seed: [u64(), u64(), u64(), u64()],
+    decks: [decks[0], decks[1]],
+    cardReader: res.cards.cardReader,
+    scriptReader: res.scripts.scriptReader,
+    onLog: (type, text) => console.warn(`[ocgcore ${type}] ${text}`),
+  }, {
+    onMessage: (m, view) => onMessage(g, m, view),
+  });
+  game = g;
+  void run(g);
+}
+
+function onMessage(g: Game, raw: DuelMessage, view: DuelView) {
+  g.ai.observe?.(raw, view);
+  const msg = redactFor(g.me, raw);
+  g.board.observe(msg);
+  if (msg.type === OcgMessageType.NEW_TURN) {
+    g.log.push({ kind: "turn", text: `Tour ${view.turn} — ${msg.player === g.me ? "à vous" : "à l'IA"}` });
+    return;
+  }
+  // Main → terrain : la ligne d'invocation / de pose / d'activation qui suit suffit.
+  if (msg.type === OcgMessageType.MOVE && msg.from.location === OcgLocation.HAND
+    && (msg.to.location === OcgLocation.MZONE || msg.to.location === OcgLocation.SZONE)) return;
+  if (msg.type === OcgMessageType.DRAW && msg.player !== g.me) {
+    const n = msg.drawn.length;
+    g.log.push({ kind: "opp", text: `IA pioche ${n > 1 ? `${n} cartes` : "une carte"}` });
+    return;
+  }
+  const text = g.formatter.format(msg, false);
+  if (text === null) return;
+  const kind: LogEntry["kind"] = msg.type === OcgMessageType.NEW_PHASE ? "phase"
+    : msg.type === OcgMessageType.WIN ? "win"
+    : "player" in msg && typeof msg.player === "number" ? (msg.player === g.me ? "me" : "opp")
+    : "controller" in msg && typeof msg.controller === "number" ? (msg.controller === g.me ? "me" : "opp")
+    : "info";
+  g.log.push({ kind, text: text.replace(/^── /, "") });
+}
+
+/** Fait avancer le duel : l'IA joue (avec une pause par action), puis on rend la main à l'humain. */
+async function run(g: Game) {
+  while (game === g) {
+    const step = g.session.advance();
+    if (step.kind === "end") {
+      post({ type: "end", ...flush(g), result: step.result });
+      g.session.close();
+      return;
+    }
+    const req = step.request;
+    if (req.player !== g.me) {
+      g.ai.observe?.(req, g.session.view);
+      g.session.respond(g.ai.respond(req, g.session.view));
+      // Pause seulement si l'action de l'IA a produit quelque chose de visible.
+      if (g.log.length && g.options.aiDelay > 0 && !isSilent(req)) {
+        post({ type: "update", ...flush(g), request: null, hint: null, retry: false });
+        await sleep(g.options.aiDelay);
+      }
+      continue;
+    }
+    if (isAutoPass(req)) {
+      g.session.respond({ type: ocg.OcgResponseType.SELECT_CHAIN, index: null });
+      continue;
+    }
+    if (!HUMAN_REQUEST_TYPES.has(req.type)) {
+      g.session.respond(g.autopilot.respond(req, g.session.view));
+      g.log.push({ kind: "info", text: "(choix automatique : demande pas encore gérée par l'interface)" });
+      continue;
+    }
+    post({ type: "update", ...flush(g), request: req, hint: g.session.view.lastSelectHint(g.me), retry: step.retry });
+    return;
+  }
+}
+
+/** Fenêtre de chaîne sans aucune carte activable : on passe sans demander. */
+function isAutoPass(req: SelectRequest): boolean {
+  return req.type === OcgMessageType.SELECT_CHAIN && req.selects.length === 0 && !req.forced;
+}
+
+function isSilent(req: SelectRequest): boolean {
+  return req.type === OcgMessageType.SELECT_CHAIN && req.selects.length === 0;
+}
+
+/** Journal accumulé + état du plateau + cartes nouvellement visibles. */
+function flush(g: Game): { cards: CardMeta[]; board: BoardState; log: LogEntry[] } {
+  const board = snapshot(g);
+  const log = g.log;
+  g.log = [];
+  const codes = new Set<number>();
+  for (const side of board.players) {
+    for (const zone of [side.hand, side.mzone, side.szone, side.grave, side.banished, side.extra]) {
+      for (const c of zone) if (c?.code) codes.add(c.code);
+    }
+  }
+  const req = g.session.request;
+  if (req && req.player === g.me) collectCodes(req, codes);
+  const cards: CardMeta[] = [];
+  for (const code of codes) {
+    if (g.sentCards.has(code)) continue;
+    g.sentCards.add(code);
+    const info = resources!.cards.get(code);
+    if (!info) continue;
+    const d = info.data;
+    cards.push({
+      code, name: info.name, desc: info.desc, strings: info.strings, type: d.type ?? 0, level: d.level ?? 0,
+      attribute: d.attribute ?? 0, race: Number(d.race ?? 0n), attack: d.attack ?? 0, defense: d.defense ?? 0,
+    });
+  }
+  return { cards, board, log };
+}
+
+/** Codes de cartes mentionnés dans une demande (et ceux des descriptions d'effets). */
+function collectCodes(value: unknown, out: Set<number>) {
+  if (Array.isArray(value)) { for (const v of value) collectCodes(v, out); return; }
+  if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) {
+      if (k === "code" && typeof v === "number" && v) out.add(v);
+      else if (k === "description" && typeof v === "bigint" && v >> 20n) out.add(Number(v >> 20n));
+      else if (k === "options" && Array.isArray(v)) for (const o of v) if (typeof o === "bigint" && o >> 20n) out.add(Number(o >> 20n));
+      else collectCodes(v, out);
+    }
+  }
+}
+
+function snapshot(g: Game): BoardState {
+  const view = g.session.view;
+  const side = (p: 0 | 1): SideState => {
+    const seen = (loc: number) => view.cards(g.me, p, loc);
+    const toSeen = (c: { known: boolean; code: number; position: number; attack: number; defense: number; level: number }): SeenCard =>
+      ({ code: c.known ? c.code : 0, position: c.position, attack: c.attack, defense: c.defense, level: c.level });
+    const bySeq = (loc: number, size: number) => {
+      const out: (SeenCard | null)[] = Array.from({ length: size }, () => null);
+      for (const c of seen(loc)) out[c.sequence] = toSeen(c);
+      return out;
+    };
+    return {
+      lp: view.lp(p),
+      deck: seen(OcgLocation.DECK).length,
+      hand: seen(OcgLocation.HAND).map(toSeen),
+      mzone: bySeq(OcgLocation.MZONE, 7),
+      szone: bySeq(OcgLocation.SZONE, 8),
+      grave: seen(OcgLocation.GRAVE).map(toSeen),
+      banished: seen(OcgLocation.REMOVED).map(toSeen),
+      extra: seen(OcgLocation.EXTRA).map(toSeen),
+    };
+  };
+  return { me: g.me, turn: view.turn, turnPlayer: view.turnPlayer, phase: view.phase, players: [side(0), side(1)] };
+}

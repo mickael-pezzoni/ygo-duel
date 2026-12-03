@@ -2,7 +2,7 @@
  * Lecture d'une base .cdb (format EDOPro / BabelCDB) avec sql.js.
  * sql.js fonctionne aussi dans le navigateur : seule la source des octets change.
  */
-import initSqlJs from "sql.js";
+import initSqlJs, { type SqlJsConfig } from "sql.js";
 import { OcgType } from "@n1xx1/ocgcore-wasm";
 import type { CardData } from "../engine/DuelEngine.ts";
 
@@ -10,6 +10,8 @@ export interface CardInfo {
   data: CardData;
   name: string;
   desc: string;
+  /** Textes str1…str16 (descriptions d'effets : description = code × 16 + index). */
+  strings: string[];
 }
 
 /** Accès en lecture aux infos de cartes (ce dont les joueurs/IA ont besoin). */
@@ -21,8 +23,8 @@ export class CardDatabase implements CardLookup {
   private constructor(private readonly cards: Map<number, CardInfo>) {}
 
   /** Construit la base à partir d'un ou plusieurs .cdb (les suivants complètent/écrasent). */
-  static async fromBuffers(buffers: Uint8Array[]): Promise<CardDatabase> {
-    const SQL = await initSqlJs();
+  static async fromBuffers(buffers: Uint8Array[], sqlConfig?: SqlJsConfig): Promise<CardDatabase> {
+    const SQL = await initSqlJs(sqlConfig);
     const cards = new Map<number, CardInfo>();
     for (const buffer of buffers) {
       const db = new SQL.Database(buffer);
@@ -30,13 +32,16 @@ export class CardDatabase implements CardLookup {
         // setcode et race peuvent dépasser 2^53 : on les lit en texte pour les convertir en bigint.
         const rows = db.exec(`
           SELECT d.id, d.alias, CAST(d.setcode AS TEXT), d.type, d.atk, d.def, d.level,
-                 CAST(d.race AS TEXT), d.attribute, t.name, t.desc
+                 CAST(d.race AS TEXT), d.attribute, t.name, t.desc,
+                 t.str1, t.str2, t.str3, t.str4, t.str5, t.str6, t.str7, t.str8,
+                 t.str9, t.str10, t.str11, t.str12, t.str13, t.str14, t.str15, t.str16
           FROM datas d JOIN texts t ON t.id = d.id`);
         for (const row of rows[0]?.values ?? []) {
-          const [id, alias, setcode, type, atk, def, level, race, attribute, name, desc] = row as [
-            number, number, string, number, number, number, number, string, number, string, string,
+          const [id, alias, setcode, type, atk, def, level, race, attribute, name, desc, ...strs] = row as [
+            number, number, string, number, number, number, number, string, number, string, string, ...(string | null)[]
           ];
-          cards.set(id, { data: toCardData(id, alias, setcode, type, atk, def, level, race, attribute), name, desc });
+          const strings = strs.map((t) => t ?? "");
+          cards.set(id, { data: toCardData(id, alias, setcode, type, atk, def, level, race, attribute), name, desc, strings });
         }
       } finally {
         db.close();
