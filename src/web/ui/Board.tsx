@@ -26,8 +26,6 @@ export interface BoardProps {
   onAction(action: Action): void;
   onPile(player: 0 | 1, pile: PileKind): void;
   onHover(code: number | null): void;
-  /** Affiché entre le terrain et notre main (barre d'action). */
-  actionBar?: ReactNode;
 }
 
 export function Board(props: BoardProps) {
@@ -42,7 +40,6 @@ export function Board(props: BoardProps) {
         <ExtraMonsterRow {...props} />
         <FieldHalf {...props} player={me} side={board.players[me]} />
       </div>
-      {props.actionBar}
       <HandRow {...props} player={me} side={board.players[me]} />
     </div>
   );
@@ -72,7 +69,11 @@ function FieldHalf(props: SideProps) {
   const { side, player, mirrored } = props;
   const order = [0, 1, 2, 3, 4];
   const zone = (location: number, sequence: number) => {
-    const card = (location === OcgLocation.MZONE ? side.mzone : side.szone)[sequence] ?? null;
+    let card = (location === OcgLocation.MZONE ? side.mzone : side.szone)[sequence] ?? null;
+    // Les Magies/Pièges posées restent verticales (le moteur les dit « en défense »).
+    if (card && location === OcgLocation.SZONE) {
+      card = { ...card, position: card.position & OcgPosition.FACEDOWN ? OcgPosition.FACEDOWN_ATTACK : OcgPosition.FACEUP_ATTACK };
+    }
     return <Slot key={`${location}-${sequence}`} {...props} at={{ controller: player, location, sequence }} card={card} zone />;
   };
   const top = side.grave.at(-1);

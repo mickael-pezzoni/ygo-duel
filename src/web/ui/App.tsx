@@ -1,6 +1,6 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, CardMeta, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
@@ -184,6 +184,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   const [selected, setSelected] = useState<number[]>([]);
   const [places, setPlaces] = useState<SelectFieldPlace[]>([]);
   const [pile, setPile] = useState<{ player: 0 | 1; kind: PileKind } | null>(null);
+  const boardRef = useCardSize();
 
   // Nouvelle demande : on repart de zéro.
   useEffect(() => { setOpenMenu(null); setSelected([]); setPlaces([]); }, [state.requestId]);
@@ -283,16 +284,16 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
         <PhaseStrip phase={board.phase} turn={board.turn} myTurn={myTurn} />
         <LpBox label="Vous" lp={board.players[me].lp} active={myTurn} />
       </div>
-      <main className="duel__board">
+      <main className="duel__board" ref={boardRef}>
         <Board
           board={board} cards={cards} actions={commands?.byCard ?? new Map()} selectable={selectable} places={placeMap}
           openMenu={openMenu} onCard={onCard}
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
           onAction={(a: Action) => send(a.response)} onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
-          actionBar={<div className="actionbar">{prompt}</div>}
         />
       </main>
       <aside className="duel__side">
+        <div className="actionbar">{prompt}</div>
         <CardDetail code={shown} cards={cards} />
         <h4 className="side__title">Journal</h4>
         <Log entries={state.log} />
@@ -402,4 +403,32 @@ function PileModal({ board, pile, cards, onClose, onHover }: {
       </div>
     </div>
   );
+}
+
+/**
+ * Taille des cartes du plateau : la plus grande qui fait tenir la main adverse,
+ * les 5 rangées de zones et votre main dans l'espace disponible.
+ * Fixe --cw / --ch sur le conteneur (les deux, --ch étant dérivé à la racine).
+ */
+function useCardSize() {
+  const observer = useRef<ResizeObserver | null>(null);
+  // Ref « callback » : le plateau n'apparaît qu'une fois le premier état reçu.
+  return useCallback((el: HTMLElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const fit = () => {
+      if (window.innerWidth <= 1100) { el.style.removeProperty("--cw"); el.style.removeProperty("--ch"); return; }
+      const { clientWidth: w, clientHeight: h } = el;
+      // Hauteur ≈ 6,7 hauteurs de carte (main adverse réduite + 5 rangées + votre main) + marges ;
+      // largeur = 8 colonnes de zones (une zone fait une hauteur de carte, pour la position de défense).
+      const ch = Math.min((h - 96) / 6.7, (w - 120) / 8);
+      const cw = Math.max(40, Math.min(150, ch / 1.46));
+      el.style.setProperty("--cw", `${cw.toFixed(1)}px`);
+      el.style.setProperty("--ch", `${(cw * 1.46).toFixed(1)}px`);
+    };
+    observer.current = new ResizeObserver(fit);
+    observer.current.observe(el);
+    fit();
+  }, []);
 }
