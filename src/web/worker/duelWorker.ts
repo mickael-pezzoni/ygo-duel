@@ -13,7 +13,7 @@ import { OcgcoreEngine, type CreateCore } from "../../engine/OcgcoreEngine.ts";
 import { DuelSession } from "../../game/DuelSession.ts";
 import type { DuelView } from "../../game/DuelView.ts";
 import { redactFor } from "../../game/redact.ts";
-import { BoardTracker, MessageFormatter } from "../../log/formatMessage.ts";
+import { WebLog } from "./webLog.ts";
 import { createPlayer } from "../../players/createPlayer.ts";
 import { CardKnowledge } from "../../players/heuristic/CardKnowledge.ts";
 import type { Player, SelectRequest } from "../../players/Player.ts";
@@ -42,8 +42,7 @@ interface Game {
   autopilot: Player;
   log: LogEntry[];
   sentCards: Set<number>;
-  formatter: MessageFormatter;
-  board: BoardTracker;
+  journal: WebLog;
 }
 
 let resources: Resources | null = null;
@@ -112,8 +111,6 @@ function start(options: StartOptions) {
 
   const rng = createRng(options.seed);
   const u64 = () => (BigInt(Math.floor(rng() * 2 ** 32)) << 32n) | BigInt(Math.floor(rng() * 2 ** 32)) | 1n;
-  const label = (p: number) => (p === me ? "Joueur" : "IA");
-  const board = new BoardTracker();
   const g: Game = {
     id: ++gameCounter,
     options,
@@ -122,8 +119,7 @@ function start(options: StartOptions) {
     autopilot: new RandomPlayer({ name: "auto", rng: createRng(options.seed ^ 0x3333), catalog: () => res.knowledge.catalog() }),
     log: [],
     sentCards: new Set(),
-    board,
-    formatter: new MessageFormatter((code) => res.cards.name(code), board, label),
+    journal: new WebLog(me, (code) => res.cards.name(code)),
     session: null as unknown as DuelSession,
   };
   g.session = new DuelSession(res.engine, {
@@ -141,28 +137,8 @@ function start(options: StartOptions) {
 
 function onMessage(g: Game, raw: DuelMessage, view: DuelView) {
   g.ai.observe?.(raw, view);
-  const msg = redactFor(g.me, raw);
-  g.board.observe(msg);
-  if (msg.type === OcgMessageType.NEW_TURN) {
-    g.log.push({ kind: "turn", text: `Tour ${view.turn} — ${msg.player === g.me ? "à vous" : "à l'IA"}` });
-    return;
-  }
-  // Main → terrain : la ligne d'invocation / de pose / d'activation qui suit suffit.
-  if (msg.type === OcgMessageType.MOVE && msg.from.location === OcgLocation.HAND
-    && (msg.to.location === OcgLocation.MZONE || msg.to.location === OcgLocation.SZONE)) return;
-  if (msg.type === OcgMessageType.DRAW && msg.player !== g.me) {
-    const n = msg.drawn.length;
-    g.log.push({ kind: "opp", text: `IA pioche ${n > 1 ? `${n} cartes` : "une carte"}` });
-    return;
-  }
-  const text = g.formatter.format(msg, false);
-  if (text === null) return;
-  const kind: LogEntry["kind"] = msg.type === OcgMessageType.NEW_PHASE ? "phase"
-    : msg.type === OcgMessageType.WIN ? "win"
-    : "player" in msg && typeof msg.player === "number" ? (msg.player === g.me ? "me" : "opp")
-    : "controller" in msg && typeof msg.controller === "number" ? (msg.controller === g.me ? "me" : "opp")
-    : "info";
-  g.log.push({ kind, text: text.replace(/^── /, "") });
+  const entry = g.journal.entry(redactFor(g.me, raw), view.turn);
+  if (entry) g.log.push(entry);
 }
 
 /** Fait avancer le duel : l'IA joue (avec une pause par action), puis on rend la main à l'humain. */

@@ -61,7 +61,7 @@ export interface BoardState {
 
 export interface LogEntry {
   text: string;
-  kind: "turn" | "phase" | "info" | "me" | "opp" | "win";
+  kind: "turn" | "info" | "me" | "opp" | "damage" | "heal" | "win";
 }
 
 export interface StartOptions {

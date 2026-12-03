@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { OcgLocation, OcgMessageType, OcgResponseType, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
+import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { PlayerKind } from "../../players/createPlayer.ts";
@@ -8,7 +8,7 @@ import { Board, type PileKind } from "./Board.tsx";
 import { CardView } from "./CardView.tsx";
 import { commandActions, refKey, selectableCards, selectablePlaces, type Action, type CardRef } from "./interaction.ts";
 import { PromptPanel } from "./PromptPanel.tsx";
-import { PHASE_NAMES, isMonster, typeLine, type CardIndex } from "./text.ts";
+import { isMonster, typeLine, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 
 const SPEEDS = [
@@ -194,33 +194,33 @@ function Duel({ state, respond, onReplay, onSetup }: {
   const opp = (1 - me) as 0 | 1;
   const myTurn = board.turnPlayer === me;
 
+  const prompt = state.status === "playing" ? (
+    <PromptPanel
+      request={request} hint={state.hint} retry={state.retry} cards={cards}
+      globalActions={commands?.global ?? []} selected={selected} placesChosen={places.length}
+      onToggle={toggle} onRespond={send} onAutoPlace={autoPlace} onHover={setHover}
+    />
+  ) : null;
+
   return (
     <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}>
+      <div className="rail">
+        <LpBox label="IA" lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length} />
+        <PhaseStrip phase={board.phase} turn={board.turn} myTurn={myTurn} />
+        <LpBox label="Vous" lp={board.players[me].lp} active={myTurn} />
+      </div>
       <main className="duel__board">
         <Board
           board={board} cards={cards} actions={commands?.byCard ?? new Map()} selectable={selectable} places={placeMap}
           openMenu={openMenu} onCard={onCard}
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
           onAction={(a: Action) => send(a.response)} onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
+          actionBar={<div className="actionbar">{prompt}</div>}
         />
       </main>
       <aside className="duel__side">
-        <div className="scores">
-          <LpBox label="IA" lp={board.players[opp].lp} active={!myTurn} />
-          <div className="turninfo">
-            <div>Tour {board.turn}</div>
-            <div className="turninfo__phase">{PHASE_NAMES[board.phase] ?? ""}</div>
-          </div>
-          <LpBox label="Vous" lp={board.players[me].lp} active={myTurn} />
-        </div>
-        {state.status === "playing" && (
-          <PromptPanel
-            request={request} hint={state.hint} retry={state.retry} cards={cards}
-            globalActions={commands?.global ?? []} selected={selected} placesChosen={places.length}
-            onToggle={toggle} onRespond={send} onAutoPlace={autoPlace} onHover={setHover}
-          />
-        )}
         <CardDetail code={shown} cards={cards} />
+        <h4 className="side__title">Journal</h4>
         <Log entries={state.log} />
       </aside>
 
@@ -241,10 +241,30 @@ function Duel({ state, respond, onReplay, onSetup }: {
   );
 }
 
-function LpBox({ label, lp, active }: { label: string; lp: number; active: boolean }) {
+const PHASES: [number[], string, string][] = [
+  [[OcgPhase.DRAW], "DP", "Draw"],
+  [[OcgPhase.STANDBY], "SP", "Standby"],
+  [[OcgPhase.MAIN1], "M1", "Main 1"],
+  [[OcgPhase.BATTLE_START, OcgPhase.BATTLE_STEP, OcgPhase.DAMAGE, OcgPhase.DAMAGE_CAL, OcgPhase.BATTLE], "BP", "Battle"],
+  [[OcgPhase.MAIN2], "M2", "Main 2"],
+  [[OcgPhase.END], "EP", "End"],
+];
+
+function PhaseStrip({ phase, turn, myTurn }: { phase: number; turn: number; myTurn: boolean }) {
+  return (
+    <div className={`phases ${myTurn ? "phases--me" : "phases--opp"}`}>
+      <div className="phases__turn">Tour {turn}<b>{myTurn ? "Votre tour" : "Tour de l'IA"}</b></div>
+      {PHASES.map(([ids, short, long]) => (
+        <div key={short} className={`phases__item ${ids.includes(phase) ? "is-current" : ""}`} title={long}>{short}</div>
+      ))}
+    </div>
+  );
+}
+
+function LpBox({ label, lp, active, hand }: { label: string; lp: number; active: boolean; hand?: number }) {
   return (
     <div className={`lp ${active ? "lp--active" : ""}`}>
-      <span className="lp__label">{label}</span>
+      <span className="lp__label">{label}{hand !== undefined && <small> · {hand} en main</small>}</span>
       <span className="lp__value">{lp}</span>
       <div className="lp__bar"><div style={{ width: `${Math.min(100, (lp / 8000) * 100)}%` }} /></div>
     </div>
