@@ -104,6 +104,13 @@ export class WebLog {
           const taker = msg.to.controller === this.me ? "Vous prenez" : "L'IA prend";
           return { kind: this.kind(msg.to.controller), text: `${taker} le contrôle de ${this.card(msg.card)}` };
         }
+        if (msg.to.location & OcgLocation.OVERLAY) {
+          return (msg.from.location & OcgLocation.OVERLAY) ? null
+            : { kind: "info", text: `${this.card(msg.card)} devient Matériel Xyz` };
+        }
+        if (msg.from.location & OcgLocation.OVERLAY) {
+          return { kind: "info", text: `Matériel Xyz ${this.card(msg.card)} détaché` };
+        }
         // On ne raconte que les sorties du terrain (destructions, renvois…) et les ajouts en main visibles.
         const fromField = msg.from.location === OcgLocation.MZONE || msg.from.location === OcgLocation.SZONE;
         if (fromField && msg.to.location !== OcgLocation.MZONE && msg.to.location !== OcgLocation.SZONE) {
@@ -119,6 +126,16 @@ export class WebLog {
         }
         return null;
       }
+      case OcgMessageType.TOSS_COIN: {
+        const r = msg.results.map((h) => (h ? "Face" : "Pile")).join(", ");
+        return { kind: "info", text: `${this.who(msg.player)} ${msg.player === this.me ? "lancez" : "lance"} une pièce : ${r}` };
+      }
+      case OcgMessageType.TOSS_DICE:
+        return { kind: "info", text: `${this.who(msg.player)} ${msg.player === this.me ? "lancez" : "lance"} un dé : ${msg.results.join(", ")}` };
+      case OcgMessageType.ADD_COUNTER:
+        return { kind: "info", text: `${msg.count} compteur${msg.count > 1 ? "s" : ""} sur ${this.at(msg)}` };
+      case OcgMessageType.REMOVE_COUNTER:
+        return { kind: "info", text: `${msg.count} compteur${msg.count > 1 ? "s" : ""} retiré${msg.count > 1 ? "s" : ""} de ${this.at(msg)}` };
       case OcgMessageType.WIN:
         return { kind: "win", text: msg.player === this.me ? "Vous remportez le duel !" : "L'IA remporte le duel." };
       default:

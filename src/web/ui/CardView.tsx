@@ -44,6 +44,18 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
       <span className={def > meta.defense ? "up" : def < meta.defense ? "down" : ""}>{def}</span>
     </div>
   );
+  const materials = card.materials ?? [];
+  const badges = (materials.length > 0 || !!card.counters) && (
+    <div className="card__badges">
+      {materials.length > 0 && (
+        <span className="card__badge card__badge--xyz"
+          title={`Matériels Xyz : ${materials.map((m) => cards.get(m)?.name ?? "?").join(", ")}`}>
+          ◈{materials.length}
+        </span>
+      )}
+      {!!card.counters && <span className="card__badge card__badge--counter" title="Compteurs">●{card.counters}</span>}
+    </div>
+  );
 
   if (pictures && !broken && !missingPictures.has(card.code)) {
     return (
@@ -57,6 +69,8 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
         <img src={pictureUrl(card.code)} alt={meta.name} loading="lazy" draggable={false}
           onError={() => { missingPictures.add(card.code); setBroken(true); }} />
         {statsBar}
+      {badges}
+        {badges}
         {faceDown && <div className="card__set-badge">posée</div>}
       </div>
     );
@@ -76,6 +90,7 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
           : <span className="card__icon">{kind === "spell" ? "MAGIE" : "PIÈGE"}</span>}
       </div>
       {statsBar}
+      {badges}
       {faceDown && <div className="card__set-badge">posée</div>}
     </div>
   );

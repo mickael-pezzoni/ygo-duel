@@ -93,6 +93,8 @@ export function selectableCards(req: SelectRequest): (CardRef & { code: number; 
       return [...req.select_cards, ...req.unselect_cards].map((c) => ({ ...c, weight: 1 }));
     case OcgMessageType.SELECT_CHAIN:
       return req.selects.map((c) => ({ ...c, weight: 1 }));
+    case OcgMessageType.SELECT_SUM:
+      return req.selects.map((c) => ({ ...c, weight: 1 }));
     default:
       return null;
   }

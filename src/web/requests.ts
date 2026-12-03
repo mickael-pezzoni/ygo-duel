@@ -1,6 +1,6 @@
 /**
  * Demandes du moteur que l'interface sait présenter à l'humain. Les autres
- * (annonces, tris, compteurs…) sont jouées automatiquement par le worker.
+ * (ordre des cartes / de la chaîne) sont jouées automatiquement par le worker.
  */
 import { OcgMessageType } from "@n1xx1/ocgcore-wasm";
 
@@ -17,4 +17,11 @@ export const HUMAN_REQUEST_TYPES: ReadonlySet<number> = new Set<number>([
   OcgMessageType.SELECT_POSITION,
   OcgMessageType.SELECT_TRIBUTE,
   OcgMessageType.SELECT_UNSELECT_CARD,
+  OcgMessageType.SELECT_SUM,
+  OcgMessageType.SELECT_COUNTER,
+  OcgMessageType.ANNOUNCE_CARD,
+  OcgMessageType.ANNOUNCE_NUMBER,
+  OcgMessageType.ANNOUNCE_RACE,
+  OcgMessageType.ANNOUNCE_ATTRIB,
+  OcgMessageType.ROCK_PAPER_SCISSORS,
 ]);

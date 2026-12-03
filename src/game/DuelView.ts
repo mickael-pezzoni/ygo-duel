@@ -18,6 +18,8 @@ export interface VisibleCard {
   level: number;
   attack: number;
   defense: number;
+  materials: number[];
+  counters: number;
 }
 
 export class DuelView {
@@ -75,7 +77,7 @@ export class DuelView {
       const hidden = controller !== viewer
         && (location === OcgLocation.HAND || location === OcgLocation.DECK || (c.position & OcgPosition.FACEDOWN) !== 0);
       out.push(hidden
-        ? { controller, location, sequence, known: false, code: 0, position: c.position, type: 0, level: 0, attack: 0, defense: 0 }
+        ? { controller, location, sequence, known: false, code: 0, position: c.position, type: 0, level: 0, attack: 0, defense: 0, materials: [], counters: 0 }
         : { controller, location, sequence, known: true, ...c });
     });
     return out;

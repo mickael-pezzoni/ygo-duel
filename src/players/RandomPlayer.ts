@@ -17,6 +17,7 @@ import type { CardData, DuelResponse } from "../engine/DuelEngine.ts";
 import type { Player, SelectRequest } from "./Player.ts";
 import { type Rng, pick, sample, shuffle } from "./rng.ts";
 import { freePlaces } from "./fieldPlaces.ts";
+import { type SumRequest, solveSum } from "./sumSelect.ts";
 
 export interface RandomPlayerOptions {
   name: string;
@@ -171,30 +172,7 @@ function randInt(rng: Rng, min: number, max: number): number {
   return min + Math.floor(rng() * (max - min + 1));
 }
 
-type SumRequest = Extract<SelectRequest, { type: OcgMessageType.SELECT_SUM }>;
-
-/**
- * Cherche (au hasard) un sous-ensemble dont la somme atteint la cible.
- * Chaque carte peut compter pour deux valeurs (16 bits bas / 16 bits hauts).
- * select_max = 0 : somme exacte ; sinon somme >= cible.
- */
+/** Sélection au hasard valide pour le moteur (voir sumSelect.ts). */
 function selectSum(rng: Rng, req: SumRequest): number[] {
-  const values = (amount: number) => [amount & 0xffff, amount >>> 16].filter((v, i) => v > 0 || i === 0);
-  const mustTotal = req.selects_must.reduce((s, c) => s + (c.amount & 0xffff), 0);
-  const target = req.amount - mustTotal;
-  const order = shuffle(rng, indices(req.selects.length));
-  const exact = req.select_max === 0;
-
-  const search = (k: number, sum: number, picked: number[]): number[] | null => {
-    const ok = exact ? sum === target : sum >= target;
-    if (ok && picked.length >= req.min) return picked;
-    if (k >= order.length || picked.length >= req.max || (exact && sum > target)) return null;
-    const i = order[k]!;
-    for (const v of values(req.selects[i]!.amount)) {
-      const found = search(k + 1, sum + v, [...picked, i]);
-      if (found) return found;
-    }
-    return search(k + 1, sum, picked);
-  };
-  return search(0, 0, []) ?? [];
+  return solveSum(req, shuffle(rng, indices(req.selects.length))) ?? [];
 }

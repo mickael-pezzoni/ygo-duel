@@ -11,7 +11,7 @@ import { ScriptStore } from "../../data/ScriptStore.ts";
 import type { DuelMessage } from "../../engine/DuelEngine.ts";
 import { OcgcoreEngine, type CreateCore } from "../../engine/OcgcoreEngine.ts";
 import { DuelSession } from "../../game/DuelSession.ts";
-import type { DuelView } from "../../game/DuelView.ts";
+import type { DuelView, VisibleCard } from "../../game/DuelView.ts";
 import { redactFor } from "../../game/redact.ts";
 import { WebLog } from "./webLog.ts";
 import { createPlayer } from "../../players/createPlayer.ts";
@@ -231,7 +231,8 @@ async function run(g: Game) {
       g.log.push({ kind: "info", text: "(choix automatique : demande pas encore gérée par l'interface)" });
       continue;
     }
-    post({ type: "update", ...flush(g), request: req, hint: g.session.view.lastSelectHint(g.me), retry: step.retry });
+    const choices = req.type === OcgMessageType.ANNOUNCE_CARD ? announceChoices(req.opcodes) : undefined;
+    post({ type: "update", ...flush(g), request: req, hint: g.session.view.lastSelectHint(g.me), retry: step.retry, choices });
     return;
   }
 }
@@ -253,7 +254,10 @@ function flush(g: Game): { cards: CardMeta[]; board: BoardState; log: LogEntry[]
   const codes = new Set<number>();
   for (const side of board.players) {
     for (const zone of [side.hand, side.mzone, side.szone, side.grave, side.banished, side.extra]) {
-      for (const c of zone) if (c?.code) codes.add(c.code);
+      for (const c of zone) {
+        if (c?.code) codes.add(c.code);
+        for (const m of c?.materials ?? []) codes.add(m);
+      }
     }
   }
   const req = g.session.request;
@@ -285,8 +289,12 @@ function snapshot(g: Game): BoardState {
   const view = g.session.view;
   const side = (p: 0 | 1): SideState => {
     const seen = (loc: number) => view.cards(g.me, p, loc);
-    const toSeen = (c: { known: boolean; code: number; position: number; attack: number; defense: number; level: number }): SeenCard =>
-      ({ code: c.known ? c.code : 0, position: c.position, attack: c.attack, defense: c.defense, level: c.level });
+    const toSeen = (c: VisibleCard): SeenCard => {
+      const s: SeenCard = { code: c.known ? c.code : 0, position: c.position, attack: c.attack, defense: c.defense, level: c.level };
+      if (c.materials.length) s.materials = c.materials;
+      if (c.counters) s.counters = c.counters;
+      return s;
+    };
     const bySeq = (loc: number, size: number) => {
       const out: (SeenCard | null)[] = Array.from({ length: size }, () => null);
       for (const c of seen(loc)) out[c.sequence] = toSeen(c);
@@ -304,6 +312,15 @@ function snapshot(g: Game): BoardState {
     };
   };
   return { me: g.me, turn: view.turn, turnPlayer: view.turnPlayer, phase: view.phase, players: [side(0), side(1)] };
+}
+
+/** Cartes déclarables pour ANNOUNCE_CARD (une par nom : variantes d'illustration exclues). */
+function announceChoices(opcodes: ocg.OcgOpCode[]): { code: number; name: string }[] {
+  const out: { code: number; name: string }[] = [];
+  for (const info of resources!.cards.all()) {
+    if (!info.data.alias && ocg.cardMatchesOpcode(info.data, opcodes)) out.push({ code: info.data.code, name: info.name });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function cardMeta(code: number): CardMeta | null {

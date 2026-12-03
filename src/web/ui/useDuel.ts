@@ -20,6 +20,8 @@ export interface DuelState {
   request: SelectRequest | null;
   hint: number | null;
   retry: boolean;
+  /** ANNOUNCE_CARD : noms déclarables. */
+  choices: { code: number; name: string }[];
   result: DuelResult | null;
   /** Catalogue de toutes les cartes (chargé à la première ouverture de l'éditeur). */
   catalog: CatalogCard[] | null;
@@ -29,7 +31,7 @@ export interface DuelState {
 
 const initial: DuelState = {
   status: "loading", error: null, setupError: null, loadMs: 0, decks: [], cards: new Map(), board: null, log: [],
-  request: null, hint: null, retry: false, result: null, requestId: 0, catalog: null,
+  request: null, hint: null, retry: false, choices: [], result: null, requestId: 0, catalog: null,
 };
 
 const LOG_LIMIT = 400;
@@ -67,7 +69,7 @@ export function useDuel() {
               return { ...s, cards, log, board: msg.board, request: null, status: "ended", result: msg.result };
             }
             return {
-              ...s, cards, log, board: msg.board, request: msg.request, hint: msg.hint, retry: msg.retry,
+              ...s, cards, log, board: msg.board, request: msg.request, hint: msg.hint, retry: msg.retry, choices: msg.choices ?? [],
               requestId: msg.request ? s.requestId + 1 : s.requestId,
             };
           }

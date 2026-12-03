@@ -66,7 +66,7 @@ export class HeuristicPlayer implements Player {
   constructor(options: HeuristicPlayerOptions) {
     this.name = options.name;
     this.cards = options.knowledge;
-    this.fallback = new RandomPlayer({ name: `${options.name} (repli)`, rng: options.rng });
+    this.fallback = new RandomPlayer({ name: `${options.name} (repli)`, rng: options.rng, catalog: () => options.knowledge.catalog() });
   }
 
   observe(msg: DuelMessage, view: DuelView): void {
@@ -369,8 +369,8 @@ class Board {
     const data = controller === this.me || c.location === OcgLocation.GRAVE ? this.cards.data(c.code) : undefined;
     return data
       ? { controller, location: c.location, sequence: c.sequence, known: true, code: c.code,
-          position: 0, type: data.type, level: data.level, attack: data.attack, defense: data.defense }
+          position: 0, type: data.type, level: data.level, attack: data.attack, defense: data.defense, materials: [], counters: 0 }
       : { controller, location: c.location, sequence: c.sequence, known: false, code: 0,
-          position: 0, type: 0, level: 0, attack: 0, defense: 0 };
+          position: 0, type: 0, level: 0, attack: 0, defense: 0, materials: [], counters: 0 };
   }
 }

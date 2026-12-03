@@ -215,7 +215,8 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
     if (!request) return;
     if (request.type === OcgMessageType.SELECT_UNSELECT_CARD) return send({ type: OcgResponseType.SELECT_UNSELECT_CARD, index: i });
     if (request.type === OcgMessageType.SELECT_CHAIN) return send({ type: OcgResponseType.SELECT_CHAIN, index: i });
-    const max = request.type === OcgMessageType.SELECT_CARD || request.type === OcgMessageType.SELECT_TRIBUTE ? request.max : 1;
+    const max = request.type === OcgMessageType.SELECT_CARD || request.type === OcgMessageType.SELECT_TRIBUTE ? request.max
+      : request.type === OcgMessageType.SELECT_SUM ? Infinity : 1;
     setSelected((s) => s.includes(i) ? s.filter((x) => x !== i) : max === 1 ? [i] : s.length < max ? [...s, i] : s);
   };
 
@@ -270,7 +271,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   const prompt = state.status === "playing" ? (
     <PromptPanel
       request={request} hint={state.hint} retry={state.retry} cards={cards}
-      globalActions={commands?.global ?? []} selected={selected} placesChosen={places.length}
+      globalActions={commands?.global ?? []} choices={state.choices} requestId={state.requestId} selected={selected} placesChosen={places.length}
       onToggle={toggle} onRespond={send} onAutoPlace={autoPlace} onHover={setHover}
     />
   ) : null;

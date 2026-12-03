@@ -31,6 +31,10 @@ export interface CardState {
   level: number;
   attack: number;
   defense: number;
+  /** Matériels Xyz attachés (codes). */
+  materials: number[];
+  /** Nombre total de compteurs posés sur la carte. */
+  counters: number;
 }
 
 export interface DeckList {

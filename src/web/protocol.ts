@@ -48,6 +48,10 @@ export interface SeenCard {
   attack: number;
   defense: number;
   level: number;
+  /** Matériels Xyz (codes). */
+  materials?: number[];
+  /** Nombre de compteurs posés. */
+  counters?: number;
 }
 
 export interface SideState {
@@ -115,6 +119,8 @@ export type FromWorker =
       /** Dernier indice HINTMSG_* reçu par l'humain. */
       hint: number | null;
       retry: boolean;
+      /** ANNOUNCE_CARD : noms de cartes déclarables. */
+      choices?: { code: number; name: string }[];
     }
   | { type: "end"; cards: CardMeta[]; board: BoardState; log: LogEntry[]; result: DuelResult }
   | { type: "catalog"; cards: CatalogCard[] }

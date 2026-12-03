@@ -6,6 +6,7 @@ import {
   OcgDuelMode,
   OcgLocation,
   OcgLogType,
+  OcgMessageType,
   OcgPosition,
   OcgProcessResult,
   OcgQueryFlags,
@@ -39,7 +40,8 @@ const BOOTSTRAP_SCRIPTS = ["constant.lua", "utility.lua"];
  */
 const QUERY_FLAGS =
   OcgQueryFlags.CODE | OcgQueryFlags.POSITION
-  | OcgQueryFlags.LEVEL | OcgQueryFlags.ATTACK | OcgQueryFlags.DEFENSE;
+  | OcgQueryFlags.LEVEL | OcgQueryFlags.ATTACK | OcgQueryFlags.DEFENSE
+  | OcgQueryFlags.OVERLAY_CARD | OcgQueryFlags.COUNTERS;
 
 const LOG_TYPES = {
   [OcgLogType.ERROR]: "error",
@@ -125,7 +127,7 @@ export class OcgcoreEngine implements DuelEngine {
   }
 
   messages(): DuelMessage[] {
-    return this.core.duelGetMessage(this.requireHandle());
+    return this.core.duelGetMessage(this.requireHandle()).map(markOverlay);
   }
 
   respond(response: DuelResponse): void {
@@ -147,6 +149,8 @@ export class OcgcoreEngine implements DuelEngine {
             level: c.level ?? 0,
             attack: c.attack ?? 0,
             defense: c.defense ?? 0,
+            materials: c.overlayCards ?? [],
+            counters: Object.values(c.counters ?? {}).reduce((s, n) => s + n, 0),
           }
         : null,
     );
@@ -183,4 +187,18 @@ function shuffled<T>(items: readonly T[], next: () => bigint): T[] {
     [out[i], out[j]] = [out[j]!, out[i]!];
   }
   return out;
+}
+
+/**
+ * Le wrapper retire le bit OVERLAY des positions de matériels Xyz (il ne reste
+ * que l'emplacement du monstre Xyz, plus `overlay_sequence`) : un matériel
+ * attaché ressemble alors à une carte qui arrive dans la zone du monstre, ou
+ * dans l'Extra Deck si le Xyz n'est pas encore invoqué. On remet le bit pour
+ * que les consommateurs (journal, suivi du terrain, masquage) les distinguent.
+ */
+function markOverlay(msg: DuelMessage): DuelMessage {
+  if (msg.type !== OcgMessageType.MOVE) return msg;
+  const fix = <T extends { location: number; overlay_sequence?: number }>(l: T): T =>
+    l.overlay_sequence !== undefined ? { ...l, location: l.location | OcgLocation.OVERLAY } : l;
+  return { ...msg, from: fix(msg.from), to: fix(msg.to) };
 }
