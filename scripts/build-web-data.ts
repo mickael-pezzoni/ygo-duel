@@ -4,6 +4,9 @@
  *   - scripts.json    scripts Lua de base (racine de CardScripts) + scripts des cartes des decks
  *   - decks.json      decks de decks/*.ydk
  *
+ * Les autres scripts (decks importés) sont servis à la demande sous /data/scripts/
+ * par le serveur Vite (voir vite.config.ts).
+ *
  *   npm run build-web-data     (après npm run fetch-data)
  */
 import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";

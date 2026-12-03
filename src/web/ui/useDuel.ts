@@ -10,6 +10,8 @@ export type DuelStatus = "loading" | "setup" | "playing" | "ended" | "error";
 export interface DuelState {
   status: DuelStatus;
   error: string | null;
+  /** Problème au lancement (deck invalide…), affiché sur l'écran de préparation. */
+  setupError: string | null;
   loadMs: number;
   decks: DeckInfo[];
   cards: ReadonlyMap<number, CardMeta>;
@@ -24,7 +26,7 @@ export interface DuelState {
 }
 
 const initial: DuelState = {
-  status: "loading", error: null, loadMs: 0, decks: [], cards: new Map(), board: null, log: [],
+  status: "loading", error: null, setupError: null, loadMs: 0, decks: [], cards: new Map(), board: null, log: [],
   request: null, hint: null, retry: false, result: null, requestId: 0,
 };
 
@@ -45,6 +47,8 @@ export function useDuel() {
             return { ...s, status: "setup", decks: msg.decks, loadMs: msg.loadMs };
           case "error":
             return { ...s, status: "error", error: msg.message };
+          case "startError":
+            return { ...s, status: "setup", setupError: msg.message };
           case "update":
           case "end": {
             const cards = msg.cards.length ? new Map(s.cards) : s.cards;
@@ -68,7 +72,7 @@ export function useDuel() {
   const send = (msg: ToWorker) => workerRef.current?.postMessage(msg);
 
   const start = useCallback((options: StartOptions) => {
-    setState((s) => ({ ...s, status: "playing", board: null, log: [], request: null, result: null, retry: false }));
+    setState((s) => ({ ...s, status: "playing", setupError: null, board: null, log: [], request: null, result: null, retry: false }));
     send({ type: "start", options });
   }, []);
 

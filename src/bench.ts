@@ -3,6 +3,7 @@
  * jouant à tour de rôle en premier (J1, deck 1) et en second (J2, deck 2).
  *
  *   npm run bench -- [--games=100] [--a=heuristic] [--b=random] [--seed=1] [--max-turns=50]
+ *                    [--deck1=decks/…ydk] [--deck2=…] [--log-errors]
  */
 import { parseArgs } from "node:util";
 import { runDuel, type DuelResult } from "./game/runDuel.ts";
@@ -16,6 +17,10 @@ const { values: args } = parseArgs({
     b: { type: "string", default: "random" },
     seed: { type: "string", default: "1" },
     "max-turns": { type: "string", default: "50" },
+    deck1: { type: "string", default: DEFAULT_DECKS[0] },
+    deck2: { type: "string", default: DEFAULT_DECKS[1] },
+    /** Affiche les erreurs Lua / moteur (graine incluse). */
+    "log-errors": { type: "boolean", default: false },
   },
 });
 for (const kind of [args.a, args.b]) {
@@ -27,7 +32,8 @@ const games = Number(args.games);
 const firstSeed = Number(args.seed);
 const maxTurns = Number(args["max-turns"]);
 
-const res = await loadResources(DEFAULT_DECKS);
+const res = await loadResources([args.deck1, args.deck2]);
+let engineErrors = 0;
 console.log(`${games} duels : ${a} (A) contre ${b} (B), limite ${maxTurns} tours, graines ${firstSeed}…${firstSeed + games - 1}\n`);
 
 type Seat = "J1" | "J2";
@@ -45,7 +51,11 @@ for (let g = 0; g < games; g++) {
   const players = [createPlayer(kinds[0]!, seed ^ 0x1111, res.knowledge), createPlayer(kinds[1]!, seed ^ 0x2222, res.knowledge)] as const;
   let result: DuelResult;
   try {
-    result = runDuel(res.engine, duelConfig(res, seed), players, { maxTurns });
+    result = runDuel(res.engine, duelConfig(res, seed, (type, text) => {
+      if (type !== "error") return;
+      engineErrors++;
+      if (args["log-errors"]) console.log(`graine ${seed} : [ocgcore ${type}] ${text}`);
+    }), players, { maxTurns });
   } catch (err) {
     stats.errors++;
     console.log(`graine ${seed} : erreur — ${(err as Error).message}`);
@@ -80,3 +90,4 @@ console.log(`  sans vainqueur : ${stats.draws} (${pct(stats.draws, played)})${st
 console.log(`  durée moyenne : ${avgTurns.toFixed(1)} tours`);
 console.log(`  réponses refusées (RETRY) : ${stats.retries}`);
 if (stats.errors) console.log(`  erreurs : ${stats.errors}`);
+console.log(`  erreurs moteur/Lua : ${engineErrors}`);

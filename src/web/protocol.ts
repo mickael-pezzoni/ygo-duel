@@ -64,9 +64,16 @@ export interface LogEntry {
   kind: "turn" | "info" | "me" | "opp" | "damage" | "heal" | "win";
 }
 
+/** Deck choisi pour un duel (fourni ou importé par l'utilisateur). */
+export interface DeckChoice {
+  name: string;
+  main: number[];
+  extra: number[];
+}
+
 export interface StartOptions {
-  myDeck: string;
-  oppDeck: string;
+  myDeck: DeckChoice;
+  oppDeck: DeckChoice;
   /** true : l'humain joue en premier. */
   goFirst: boolean;
   ai: PlayerKind;
@@ -95,4 +102,6 @@ export type FromWorker =
       retry: boolean;
     }
   | { type: "end"; cards: CardMeta[]; board: BoardState; log: LogEntry[]; result: DuelResult }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  /** Le duel n'a pas pu démarrer (deck invalide…) : on reste sur l'écran de préparation. */
+  | { type: "startError"; message: string };

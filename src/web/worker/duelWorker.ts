@@ -19,7 +19,7 @@ import { CardKnowledge } from "../../players/heuristic/CardKnowledge.ts";
 import type { Player, SelectRequest } from "../../players/Player.ts";
 import { RandomPlayer } from "../../players/RandomPlayer.ts";
 import { createRng } from "../../players/rng.ts";
-import type { BoardState, CardMeta, DeckInfo, FromWorker, LogEntry, SeenCard, SideState, StartOptions, ToWorker } from "../protocol.ts";
+import type { BoardState, CardMeta, DeckChoice, DeckInfo, FromWorker, LogEntry, SeenCard, SideState, StartOptions, ToWorker } from "../protocol.ts";
 import { HUMAN_REQUEST_TYPES } from "../requests.ts";
 
 const BASE = `${import.meta.env.BASE_URL}data/`;
@@ -83,7 +83,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
   const msg = event.data;
   try {
     await ready;
-    if (msg.type === "start") start(msg.options);
+    if (msg.type === "start") await prepareAndStart(msg.options);
     else if (msg.type === "setDelay") { if (game) game.options.aiDelay = msg.aiDelay; }
     else if (msg.type === "respond") {
       if (!game?.session.request) return;
@@ -95,14 +95,73 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
   }
 };
 
+/** Vérifie les decks et récupère les scripts manquants avant de lancer le duel. */
+async function prepareAndStart(options: StartOptions) {
+  const res = resources!;
+  const problems: string[] = [];
+  for (const deck of [options.myDeck, options.oppDeck]) {
+    const unknown = [...new Set([...deck.main, ...deck.extra])].filter((code) => !res.cards.get(code));
+    if (unknown.length) problems.push(`« ${deck.name} » : cartes inconnues ${unknown.slice(0, 8).join(", ")}${unknown.length > 8 ? "…" : ""}`);
+    if (deck.main.length === 0) problems.push(`« ${deck.name} » : Main Deck vide`);
+  }
+  if (problems.length) {
+    post({ type: "startError", message: problems.join(" ; ") });
+    return;
+  }
+  await ensureScripts([...options.myDeck.main, ...options.myDeck.extra, ...options.oppDeck.main, ...options.oppDeck.extra]);
+  start(options);
+}
+
+/**
+ * Télécharge les scripts de cartes absents de scripts.json (decks importés),
+ * ainsi que ceux qu'ils chargent eux-mêmes (Duel.LoadCardScript("c….lua")).
+ */
+async function ensureScripts(codes: number[]) {
+  const res = resources!;
+  const queue = new Set<number>();
+  const want = (code: number) => {
+    if (!code || res.scripts.has(`c${code}.lua`) || missingScripts.has(code)) return;
+    queue.add(code);
+    const alias = res.cards.get(code)?.data.alias;
+    if (alias) want(alias);
+  };
+  codes.forEach(want);
+  while (queue.size) {
+    const batch = [...queue];
+    queue.clear();
+    await Promise.all(batch.map(async (code) => {
+      const source = await fetchScript(`c${code}.lua`);
+      if (source === null) { missingScripts.add(code); return; }
+      res.scripts.add(`c${code}.lua`, source);
+      for (const m of source.matchAll(/c(\d+)\.lua/g)) want(Number(m[1]));
+      for (const m of source.matchAll(/LoadCardScriptAlias\((\d+)\)/g)) want(Number(m[1]));
+    }));
+  }
+}
+
+/** Codes sans script (monstres normaux…) : inutile de les redemander. */
+const missingScripts = new Set<number>();
+
+async function fetchScript(name: string): Promise<string | null> {
+  for (const dir of ["official", "pre-release"]) {
+    try {
+      const r = await fetch(`${BASE}scripts/${dir}/${name}`);
+      if (!r.ok) continue;
+      const text = await r.text();
+      // Le serveur de dev renvoie index.html pour un fichier absent.
+      if (text.trimStart().startsWith("<")) continue;
+      return text;
+    } catch {
+      // réseau : on essaie le dossier suivant
+    }
+  }
+  return null;
+}
+
 function start(options: StartOptions) {
   const res = resources!;
   game?.session.close();
-  const deckOf = (id: string) => {
-    const deck = res.decks.find((d) => d.id === id);
-    if (!deck) throw new Error(`Deck inconnu : ${id}`);
-    return { main: deck.main, extra: deck.extra, side: [] };
-  };
+  const deckOf = (deck: DeckChoice) => ({ main: deck.main, extra: deck.extra, side: [] });
   // Le joueur 0 du moteur commence toujours.
   const me: 0 | 1 = options.goFirst ? 0 : 1;
   const decks = me === 0

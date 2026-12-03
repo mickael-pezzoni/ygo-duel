@@ -16,7 +16,7 @@ import {
   SelectIdleCMDAction,
   ocgPositionParse,
 } from "@n1xx1/ocgcore-wasm";
-import type { DuelResponse } from "../../engine/DuelEngine.ts";
+import type { DuelMessage, DuelResponse } from "../../engine/DuelEngine.ts";
 import type { DuelView, VisibleCard } from "../../game/DuelView.ts";
 import type { Player, SelectRequest } from "../Player.ts";
 import { RandomPlayer } from "../RandomPlayer.ts";
@@ -60,11 +60,29 @@ export class HeuristicPlayer implements Player {
   private readonly fallback: RandomPlayer;
   /** Cible prévue au moment de déclarer une attaque (utilisée au choix de cible). */
   private plannedTarget: { controller: number; sequence: number } | null = null;
+  /** Attaque en cours (déclarée, pas encore résolue) : ATK de l'attaquant et son contrôleur. */
+  private pendingAttack: { controller: number; attack: number; direct: boolean } | null = null;
 
   constructor(options: HeuristicPlayerOptions) {
     this.name = options.name;
     this.cards = options.knowledge;
     this.fallback = new RandomPlayer({ name: `${options.name} (repli)`, rng: options.rng });
+  }
+
+  observe(msg: DuelMessage, view: DuelView): void {
+    switch (msg.type) {
+      case OcgMessageType.ATTACK: {
+        const attacker = view.cardAt(msg.card.controller === 0 ? 1 : 0, msg.card.controller, msg.card.location, msg.card.sequence);
+        this.pendingAttack = { controller: msg.card.controller, attack: attacker?.attack ?? 0, direct: !msg.target };
+        break;
+      }
+      case OcgMessageType.BATTLE:
+      case OcgMessageType.ATTACK_DISABLED:
+      case OcgMessageType.NEW_PHASE:
+      case OcgMessageType.DAMAGE_STEP_END:
+        this.pendingAttack = null;
+        break;
+    }
   }
 
   respond(req: SelectRequest, view: DuelView): DuelResponse {
@@ -141,6 +159,8 @@ export class HeuristicPlayer implements Player {
       return b.oppField.length > 0 ? 80 : -1;
     }
     if (has(Category.CONTROL)) return b.oppMonsters.length > 0 ? 75 : -1;
+    // Le moteur ne propose une Fusion que si elle est possible : c'est presque toujours un gros monstre.
+    if (has(Category.FUSION_SUMMON)) return b.myMonsters.length < 5 ? 85 : -1;
     if (has(Category.SPECIAL_SUMMON)) {
       const best = Math.max(0, ...b.graveMonsters.map((m) => m.attack));
       return best >= 1000 && b.myMonsters.length < 5 ? 65 + best / 1000 : -1;
@@ -264,7 +284,14 @@ export class HeuristicPlayer implements Player {
 
   private chain(req: Req<OcgMessageType.SELECT_CHAIN>, b: Board): DuelResponse {
     if (req.selects.length === 0) return { type: OcgResponseType.SELECT_CHAIN, index: null };
-    const scored = req.selects.map((c, i) => ({ i, s: this.scoreActivation(c, b) })).sort((x, y) => y.s - x.s);
+    const attack = this.pendingAttack;
+    const underAttack = attack !== null && attack.controller !== req.player && (attack.direct ? attack.attack >= 1000 : attack.attack >= 1500);
+    const scored = req.selects.map((c, i) => {
+      let s = this.scoreActivation(c, b);
+      // Pièges de réaction (Negate Attack, Mirror Force…) : à garder pour une attaque qui fait mal.
+      if (this.cards.respondsToAttack(c.code)) s = underAttack ? Math.max(s, 70) : Math.min(s, 20);
+      return { i, s };
+    }).sort((x, y) => y.s - x.s);
     const best = scored[0]!;
     const index = req.forced || best.s >= 40 ? best.i : null;
     return { type: OcgResponseType.SELECT_CHAIN, index };

@@ -12,6 +12,10 @@ export class ScriptStore {
     if (!this.scripts.has(key)) this.scripts.set(key, source);
   }
 
+  has(name: string): boolean {
+    return this.scripts.has(baseName(name));
+  }
+
   get size(): number {
     return this.scripts.size;
   }

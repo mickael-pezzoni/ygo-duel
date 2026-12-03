@@ -28,6 +28,7 @@ export const Category = {
   ATKCHANGE: 0x200000,
   DEFCHANGE: 0x400000,
   NEGATE: 0x10000000,
+  FUSION_SUMMON: 0x40000000,
 } as const;
 
 const CATEGORY_BY_NAME: Record<string, number> = Object.fromEntries(
@@ -47,6 +48,7 @@ export const MASS_REMOVAL: Record<number, { zone: "monsters" | "spells"; sides: 
 
 export class CardKnowledge {
   private readonly categoryCache = new Map<number, number>();
+  private readonly attackResponseCache = new Map<number, boolean>();
 
   constructor(
     private readonly cards: CardLookup,
@@ -72,9 +74,21 @@ export class CardKnowledge {
       for (const call of source.matchAll(/SetCategory\(([^)]*)\)/g)) {
         for (const name of call[1]!.matchAll(/CATEGORY_[A-Z_]+/g)) cats |= CATEGORY_BY_NAME[name[0]] ?? 0;
       }
+      // Effets construits par les procédures génériques (proc_fusion_spell.lua, proc_ritual.lua…).
+      if (/Fusion\.(RegisterSummonEff|CreateSummonEff)/.test(source)) cats |= Category.SPECIAL_SUMMON | Category.FUSION_SUMMON;
       this.categoryCache.set(code, cats);
     }
     return cats;
+  }
+
+  /** La carte s'active en réponse à une déclaration d'attaque (Negate Attack, Mirror Force…). */
+  respondsToAttack(code: number): boolean {
+    let yes = this.attackResponseCache.get(code);
+    if (yes === undefined) {
+      yes = /EVENT_ATTACK_ANNOUNCE|EVENT_BE_BATTLE_TARGET/.test(this.scriptReader(`c${code}.lua`) ?? "");
+      this.attackResponseCache.set(code, yes);
+    }
+    return yes;
   }
 
   has(code: number, category: number): boolean {

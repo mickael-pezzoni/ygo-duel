@@ -59,13 +59,31 @@ select {
 
 /* ---------- Préparation ---------- */
 .setup {
-  margin: auto; width: min(560px, calc(100% - 32px)); background: var(--panel); border: 1px solid var(--line);
+  margin: auto; max-height: calc(100vh - 80px); overflow: auto; width: min(560px, calc(100% - 32px)); background: var(--panel); border: 1px solid var(--line);
   border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 18px; align-items: flex-start;
 }
 .setup h2 { margin: 0; }
 .setup__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: 100%; }
 .setup__grid label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 13px; }
 .setup__note { margin: 0; color: var(--muted); font-size: 12px; }
+.setup__error { margin: 0; color: var(--bad); font-size: 13px; }
+.warn { color: var(--warn); }
+.import { width: 100%; border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.import[open] { gap: 10px; }
+.import summary { cursor: pointer; color: var(--accent); }
+.import > * + * { margin-top: 10px; }
+.import__file input { display: none; }
+.import__file { display: inline-block; }
+.import__paste { display: flex; flex-direction: column; gap: 6px; }
+.import__paste input, .import__paste textarea {
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; color: var(--text); font: inherit;
+}
+.import__paste textarea { font-family: ui-monospace, monospace; font-size: 12px; resize: vertical; }
+.import__paste .btn { align-self: flex-start; }
+.import__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.import__list li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: var(--panel-2); border-radius: 6px; }
+.import__list li span { flex: 1; }
+.import__list small { color: var(--muted); }
 
 /* ---------- Duel ---------- */
 .duel { flex: 1; min-height: 0; display: grid; grid-template-columns: 150px 1fr 310px; }

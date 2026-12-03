@@ -10,6 +10,7 @@ import { commandActions, refKey, selectableCards, selectablePlaces, type Action,
 import { PromptPanel } from "./PromptPanel.tsx";
 import { isMonster, typeLine, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
+import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts";
 
 const SPEEDS = [
   { label: "Lente", delay: 1100 },
@@ -21,6 +22,7 @@ const SPEEDS = [
 export function App() {
   const { state, start, respond, setDelay, backToSetup } = useDuel();
   const [speed, setSpeed] = useState(1);
+  const [manualZones, setManualZones] = useState(false);
   const lastOptions = useRef<StartOptions | null>(null);
 
   const launch = (options: Omit<StartOptions, "seed" | "aiDelay">) => {
@@ -40,6 +42,10 @@ export function App() {
                 {SPEEDS.map((s, i) => <option key={i} value={i}>{s.label}</option>)}
               </select>
             </label>
+            <label title="Sinon les cartes sont placées automatiquement, du centre vers les bords">
+              <input type="checkbox" checked={manualZones} onChange={(e) => setManualZones(e.target.checked)} />
+              Choisir les zones
+            </label>
             <button className="btn" onClick={backToSetup}>Nouveau duel</button>
           </div>
         )}
@@ -47,9 +53,10 @@ export function App() {
 
       {state.status === "loading" && <div className="center"><span className="spinner" /> Chargement du moteur et des cartes…</div>}
       {state.status === "error" && <div className="center error">⚠ {state.error}</div>}
-      {state.status === "setup" && <Setup decks={state.decks} loadMs={state.loadMs} onStart={launch} />}
+      {state.status === "setup" && <Setup decks={state.decks} loadMs={state.loadMs} error={state.setupError} onStart={launch} />}
       {(state.status === "playing" || state.status === "ended") && (
         <Duel
+          manualZones={manualZones}
           state={state}
           respond={respond}
           onReplay={() => lastOptions.current && launch(lastOptions.current)}
@@ -60,28 +67,86 @@ export function App() {
   );
 }
 
-function Setup({ decks, loadMs, onStart }: {
+function Setup({ decks: builtIn, loadMs, error, onStart }: {
   decks: DeckInfo[];
   loadMs: number;
+  error: string | null;
   onStart(options: Omit<StartOptions, "seed" | "aiDelay">): void;
 }) {
-  const [myDeck, setMyDeck] = useState(decks[0]?.id ?? "");
-  const [oppDeck, setOppDeck] = useState(decks[1]?.id ?? decks[0]?.id ?? "");
+  const [custom, setCustom] = useState<DeckInfo[]>(loadCustomDecks);
+  const all = [...builtIn, ...custom];
+  const [myDeck, setMyDeck] = useState(builtIn[0]?.id ?? "");
+  const [oppDeck, setOppDeck] = useState(builtIn[1]?.id ?? builtIn[0]?.id ?? "");
   const [first, setFirst] = useState<"yes" | "no" | "random">("random");
   const [ai, setAi] = useState<PlayerKind>("heuristic");
+  const [pasteName, setPasteName] = useState("");
+  const [pasteText, setPasteText] = useState("");
+  const [importMsg, setImportMsg] = useState<string | null>(null);
+
+  const addDecks = (added: DeckInfo[]) => {
+    const next = [...custom, ...added];
+    setCustom(next);
+    saveCustomDecks(next);
+    if (added[0]) setMyDeck(added[0].id);
+    setImportMsg(added.map((d) => `« ${d.name} » ajouté (${d.main.length} cartes${d.extra.length ? ` + ${d.extra.length} Extra` : ""})`).join(" · "));
+  };
+  const removeDeck = (id: string) => {
+    const next = custom.filter((d) => d.id !== id);
+    setCustom(next);
+    saveCustomDecks(next);
+    if (myDeck === id) setMyDeck(builtIn[0]?.id ?? "");
+    if (oppDeck === id) setOppDeck(builtIn[0]?.id ?? "");
+  };
+  const importFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const added: DeckInfo[] = [];
+    const rejected: string[] = [];
+    for (const file of Array.from(files)) {
+      const deck = deckFromYdk(file.name.replace(/\.ydk$/i, ""), await file.text());
+      if (deck) added.push(deck); else rejected.push(file.name);
+    }
+    if (added.length) addDecks(added);
+    if (rejected.length) setImportMsg(`Aucune carte trouvée dans : ${rejected.join(", ")}`);
+  };
+  const importPaste = () => {
+    const deck = deckFromYdk(pasteName.trim() || "Deck collé", pasteText);
+    if (!deck) { setImportMsg("Aucune carte trouvée : collez le contenu d'un fichier .ydk (une carte par ligne)."); return; }
+    addDecks([deck]);
+    setPasteText("");
+    setPasteName("");
+  };
+  const toChoice = (id: string) => {
+    const d = all.find((x) => x.id === id) ?? all[0]!;
+    return { name: d.name, main: d.main, extra: d.extra };
+  };
+  const deckOptions = (
+    <>
+      <optgroup label="Decks fournis">
+        {builtIn.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length})</option>)}
+      </optgroup>
+      {custom.length > 0 && (
+        <optgroup label="Mes decks">
+          {custom.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length})</option>)}
+        </optgroup>
+      )}
+    </>
+  );
+  const sizeWarning = (id: string) => {
+    const n = all.find((d) => d.id === id)?.main.length ?? 40;
+    return n < 40 || n > 60 ? <small className="warn">{n} cartes (un deck fait 40 à 60 cartes)</small> : null;
+  };
+
   return (
     <div className="setup">
       <h2>Préparer le duel</h2>
       <div className="setup__grid">
         <label>Votre deck
-          <select value={myDeck} onChange={(e) => setMyDeck(e.target.value)}>
-            {decks.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length} cartes)</option>)}
-          </select>
+          <select value={myDeck} onChange={(e) => setMyDeck(e.target.value)}>{deckOptions}</select>
+          {sizeWarning(myDeck)}
         </label>
         <label>Deck de l'IA
-          <select value={oppDeck} onChange={(e) => setOppDeck(e.target.value)}>
-            {decks.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length} cartes)</option>)}
-          </select>
+          <select value={oppDeck} onChange={(e) => setOppDeck(e.target.value)}>{deckOptions}</select>
+          {sizeWarning(oppDeck)}
         </label>
         <label>Qui commence ?
           <select value={first} onChange={(e) => setFirst(e.target.value as typeof first)}>
@@ -97,15 +162,43 @@ function Setup({ decks, loadMs, onStart }: {
           </select>
         </label>
       </div>
+      {error && <p className="setup__error">⚠ {error}</p>}
       <button className="btn btn--primary btn--big" onClick={() => onStart({
-        myDeck, oppDeck, ai, goFirst: first === "random" ? Math.random() < 0.5 : first === "yes",
+        myDeck: toChoice(myDeck), oppDeck: toChoice(oppDeck), ai,
+        goFirst: first === "random" ? Math.random() < 0.5 : first === "yes",
       })}>Lancer le duel</button>
+
+      <details className="import">
+        <summary>Importer un deck (.ydk)</summary>
+        <p className="setup__note">Format EDOPro / YGOPro, exportable depuis la plupart des éditeurs de decks (ygoprodeck…).</p>
+        <label className="btn import__file">
+          Choisir des fichiers .ydk…
+          <input type="file" accept=".ydk,text/plain" multiple onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
+        </label>
+        <div className="import__paste">
+          <input type="text" placeholder="Nom du deck" value={pasteName} onChange={(e) => setPasteName(e.target.value)} />
+          <textarea placeholder={"#main\n89631139\n89631139\n…\n#extra\n…"} rows={4} value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
+          <button className="btn" onClick={importPaste} disabled={!pasteText.trim()}>Ajouter le deck collé</button>
+        </div>
+        {importMsg && <p className="setup__note">{importMsg}</p>}
+        {custom.length > 0 && (
+          <ul className="import__list">
+            {custom.map((d) => (
+              <li key={d.id}>
+                <span>{d.name}</span><small>{d.main.length} cartes{d.extra.length ? ` + ${d.extra.length} Extra` : ""}</small>
+                <button className="btn btn--small" onClick={() => removeDeck(d.id)}>Supprimer</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
       <p className="setup__note">Moteur ocgcore (EDOPro) chargé en {loadMs} ms · règles Master Rule 5</p>
     </div>
   );
 }
 
-function Duel({ state, respond, onReplay, onSetup }: {
+function Duel({ state, respond, onReplay, onSetup, manualZones }: {
+  manualZones: boolean;
   state: ReturnType<typeof useDuel>["state"];
   respond(response: DuelResponse): void;
   onReplay(): void;
@@ -173,6 +266,13 @@ function Duel({ state, respond, onReplay, onSetup }: {
     const type = request.type === OcgMessageType.SELECT_PLACE ? OcgResponseType.SELECT_PLACE : OcgResponseType.SELECT_DISFIELD;
     send({ type, places: sorted.slice(0, request.count) } as DuelResponse);
   };
+
+  // Placement automatique de nos propres cartes (les choix de zone adverse restent manuels).
+  useEffect(() => {
+    if (manualZones || request?.type !== OcgMessageType.SELECT_PLACE || !freePlaces?.length) return;
+    if (freePlaces.every((p) => p.player === request.player)) autoPlace();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.requestId, manualZones]);
 
   const onCard = (ref: CardRef) => {
     const key = refKey(ref);
