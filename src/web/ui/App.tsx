@@ -10,7 +10,8 @@ import { commandActions, refKey, selectableCards, selectablePlaces, type Action,
 import { PromptPanel } from "./PromptPanel.tsx";
 import { isMonster, typeLine, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
-import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts";
+import { loadCustomDecks } from "./customDecks.ts";
+import { DeckBuilder } from "./DeckBuilder.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 
 const SPEEDS = [
@@ -21,7 +22,8 @@ const SPEEDS = [
 ];
 
 export function App() {
-  const { state, start, respond, setDelay, backToSetup } = useDuel();
+  const { state, start, respond, setDelay, backToSetup, requestCatalog, requestCards } = useDuel();
+  const [view, setView] = useState<"play" | "decks">("play");
   const [speed, setSpeed] = useState(1);
   const [manualZones, setManualZones] = useState(false);
   const [pictures, setPictures] = useState(loadPicturesSetting);
@@ -37,8 +39,18 @@ export function App() {
     <PicturesContext.Provider value={pictures}>
     <div className="app">
       <header className="topbar">
-        <h1>Duel <span>contre l'IA</span></h1>
-        {(state.status === "playing" || state.status === "ended") && (
+        <div className="topbar__left">
+          <h1>Duel <span>contre l'IA</span></h1>
+          {state.status !== "loading" && state.status !== "error" && (
+            <nav className="tabs">
+              <button className={view === "play" ? "is-current" : ""} onClick={() => setView("play")}>
+                {state.status === "playing" ? "Duel en cours" : "Jouer"}
+              </button>
+              <button className={view === "decks" ? "is-current" : ""} onClick={() => setView("decks")}>Mes decks</button>
+            </nav>
+          )}
+        </div>
+        {view === "play" && (state.status === "playing" || state.status === "ended") && (
           <div className="topbar__tools">
             <label>Vitesse de l'IA
               <select value={speed} onChange={(e) => { const i = Number(e.target.value); setSpeed(i); setDelay(SPEEDS[i]!.delay); }}>
@@ -60,8 +72,15 @@ export function App() {
 
       {state.status === "loading" && <div className="center"><span className="spinner" /> Chargement du moteur et des cartes…</div>}
       {state.status === "error" && <div className="center error">⚠ {state.error}</div>}
-      {state.status === "setup" && <Setup decks={state.decks} loadMs={state.loadMs} error={state.setupError} onStart={launch} />}
-      {(state.status === "playing" || state.status === "ended") && (
+      {view === "decks" && state.status !== "loading" && state.status !== "error" && (
+        <DeckBuilder builtIn={state.decks} catalog={state.catalog} cards={state.cards}
+          requestCatalog={requestCatalog} requestCards={requestCards}
+          onPlay={() => { setView("play"); if (state.status === "ended") backToSetup(); }} />
+      )}
+      {view === "play" && state.status === "setup" && (
+        <Setup decks={state.decks} loadMs={state.loadMs} error={state.setupError} onStart={launch} onManageDecks={() => setView("decks")} />
+      )}
+      {view === "play" && (state.status === "playing" || state.status === "ended") && (
         <Duel
           manualZones={manualZones}
           state={state}
@@ -75,61 +94,27 @@ export function App() {
   );
 }
 
-function Setup({ decks: builtIn, loadMs, error, onStart }: {
+function Setup({ decks: builtIn, loadMs, error, onStart, onManageDecks }: {
   decks: DeckInfo[];
   loadMs: number;
   error: string | null;
+  onManageDecks(): void;
   onStart(options: Omit<StartOptions, "seed" | "aiDelay">): void;
 }) {
-  const [custom, setCustom] = useState<DeckInfo[]>(loadCustomDecks);
+  const [custom] = useState<DeckInfo[]>(loadCustomDecks);
   const all = [...builtIn, ...custom];
-  const [myDeck, setMyDeck] = useState(builtIn[0]?.id ?? "");
+  const [myDeck, setMyDeck] = useState(custom.at(-1)?.id ?? builtIn[0]?.id ?? "");
   const [oppDeck, setOppDeck] = useState(builtIn[1]?.id ?? builtIn[0]?.id ?? "");
   const [first, setFirst] = useState<"yes" | "no" | "random">("random");
   const [ai, setAi] = useState<PlayerKind>("heuristic");
-  const [pasteName, setPasteName] = useState("");
-  const [pasteText, setPasteText] = useState("");
-  const [importMsg, setImportMsg] = useState<string | null>(null);
 
-  const addDecks = (added: DeckInfo[]) => {
-    const next = [...custom, ...added];
-    setCustom(next);
-    saveCustomDecks(next);
-    if (added[0]) setMyDeck(added[0].id);
-    setImportMsg(added.map((d) => `« ${d.name} » ajouté (${d.main.length} cartes${d.extra.length ? ` + ${d.extra.length} Extra` : ""})`).join(" · "));
-  };
-  const removeDeck = (id: string) => {
-    const next = custom.filter((d) => d.id !== id);
-    setCustom(next);
-    saveCustomDecks(next);
-    if (myDeck === id) setMyDeck(builtIn[0]?.id ?? "");
-    if (oppDeck === id) setOppDeck(builtIn[0]?.id ?? "");
-  };
-  const importFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
-    const added: DeckInfo[] = [];
-    const rejected: string[] = [];
-    for (const file of Array.from(files)) {
-      const deck = deckFromYdk(file.name.replace(/\.ydk$/i, ""), await file.text());
-      if (deck) added.push(deck); else rejected.push(file.name);
-    }
-    if (added.length) addDecks(added);
-    if (rejected.length) setImportMsg(`Aucune carte trouvée dans : ${rejected.join(", ")}`);
-  };
-  const importPaste = () => {
-    const deck = deckFromYdk(pasteName.trim() || "Deck collé", pasteText);
-    if (!deck) { setImportMsg("Aucune carte trouvée : collez le contenu d'un fichier .ydk (une carte par ligne)."); return; }
-    addDecks([deck]);
-    setPasteText("");
-    setPasteName("");
-  };
   const toChoice = (id: string) => {
     const d = all.find((x) => x.id === id) ?? all[0]!;
     return { name: d.name, main: d.main, extra: d.extra };
   };
   const deckOptions = (
     <>
-      <optgroup label="Decks fournis">
+      <optgroup label="Exemples">
         {builtIn.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length})</option>)}
       </optgroup>
       {custom.length > 0 && (
@@ -176,30 +161,10 @@ function Setup({ decks: builtIn, loadMs, error, onStart }: {
         goFirst: first === "random" ? Math.random() < 0.5 : first === "yes",
       })}>Lancer le duel</button>
 
-      <details className="import">
-        <summary>Importer un deck (.ydk)</summary>
-        <p className="setup__note">Format EDOPro / YGOPro, exportable depuis la plupart des éditeurs de decks (ygoprodeck…).</p>
-        <label className="btn import__file">
-          Choisir des fichiers .ydk…
-          <input type="file" accept=".ydk,text/plain" multiple onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
-        </label>
-        <div className="import__paste">
-          <input type="text" placeholder="Nom du deck" value={pasteName} onChange={(e) => setPasteName(e.target.value)} />
-          <textarea placeholder={"#main\n89631139\n89631139\n…\n#extra\n…"} rows={4} value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
-          <button className="btn" onClick={importPaste} disabled={!pasteText.trim()}>Ajouter le deck collé</button>
-        </div>
-        {importMsg && <p className="setup__note">{importMsg}</p>}
-        {custom.length > 0 && (
-          <ul className="import__list">
-            {custom.map((d) => (
-              <li key={d.id}>
-                <span>{d.name}</span><small>{d.main.length} cartes{d.extra.length ? ` + ${d.extra.length} Extra` : ""}</small>
-                <button className="btn btn--small" onClick={() => removeDeck(d.id)}>Supprimer</button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </details>
+      <p className="setup__note">
+        Créez vos decks à partir de toutes les cartes, ou importez des fichiers .ydk :{" "}
+        <button className="linkbtn" onClick={onManageDecks}>Mes decks →</button>
+      </p>
       <p className="setup__note">Moteur ocgcore (EDOPro) chargé en {loadMs} ms · règles Master Rule 5</p>
     </div>
   );

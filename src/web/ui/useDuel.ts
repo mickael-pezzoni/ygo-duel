@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { DuelResult } from "../../game/DuelSession.ts";
 import type { SelectRequest } from "../../players/Player.ts";
-import type { BoardState, CardMeta, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
+import type { BoardState, CardMeta, CatalogCard, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
 
 export type DuelStatus = "loading" | "setup" | "playing" | "ended" | "error";
 
@@ -21,13 +21,15 @@ export interface DuelState {
   hint: number | null;
   retry: boolean;
   result: DuelResult | null;
+  /** Catalogue de toutes les cartes (chargé à la première ouverture de l'éditeur). */
+  catalog: CatalogCard[] | null;
   /** Numéro de la demande courante : change à chaque nouvelle demande (pour réinitialiser les sélections). */
   requestId: number;
 }
 
 const initial: DuelState = {
   status: "loading", error: null, setupError: null, loadMs: 0, decks: [], cards: new Map(), board: null, log: [],
-  request: null, hint: null, retry: false, result: null, requestId: 0,
+  request: null, hint: null, retry: false, result: null, requestId: 0, catalog: null,
 };
 
 const LOG_LIMIT = 400;
@@ -47,6 +49,13 @@ export function useDuel() {
             return { ...s, status: "setup", decks: msg.decks, loadMs: msg.loadMs };
           case "error":
             return { ...s, status: "error", error: msg.message };
+          case "catalog":
+            return { ...s, catalog: msg.cards };
+          case "cards": {
+            const cards = new Map(s.cards);
+            for (const c of msg.cards) cards.set(c.code, c);
+            return { ...s, cards };
+          }
           case "startError":
             return { ...s, status: "setup", setupError: msg.message };
           case "update":
@@ -81,8 +90,11 @@ export function useDuel() {
     send({ type: "respond", response });
   }, []);
 
+  const requestCatalog = useCallback(() => send({ type: "catalog" }), []);
+  /** Demande le texte complet de cartes (pour le détail), si on ne l'a pas déjà. */
+  const requestCards = useCallback((codes: number[]) => send({ type: "cardInfo", codes }), []);
   const setDelay = useCallback((aiDelay: number) => send({ type: "setDelay", aiDelay }), []);
   const backToSetup = useCallback(() => setState((s) => ({ ...s, status: "setup" })), []);
 
-  return { state, start, respond, setDelay, backToSetup };
+  return { state, start, respond, setDelay, backToSetup, requestCatalog, requestCards };
 }

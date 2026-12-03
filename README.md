@@ -35,10 +35,13 @@ des decks (`scripts.json`) et les decks de `decks/` (`decks.json`).
   l'IA répond aussitôt (avec une pause réglable pour suivre la partie), l'humain
   reçoit la demande et l'interface renvoie la réponse.
 - Le journal est filtré par `redactFor` : pioches et cartes posées de l'IA restent cachées.
-- Decks : 4 fournis (`decks/` : dragons et elfes simples, guerriers à pièges, machines
-  avec Fusion) + import de `.ydk` dans l'interface (fichier ou texte collé, gardés
-  dans le navigateur). Les scripts des cartes importées sont servis à la demande
-  depuis `data/CardScripts` par un middleware Vite (`vite.config.ts`).
+- Onglet « Mes decks » : éditeur sur toutes les cartes jouables de la base (~14 000 ;
+  recherche par nom, type, attribut, niveau), Main / Extra / Side, règles vérifiées
+  (40-60 cartes, 15 en Extra et en Side, 3 exemplaires), import / export `.ydk`.
+  Les decks sont gardés dans le navigateur. Les 4 decks de `decks/` servent
+  d'exemples (en lecture seule, à dupliquer pour les modifier).
+- Les scripts des cartes sont servis à la demande depuis `data/CardScripts` par un
+  middleware Vite (`vite.config.ts`).
 - Images : téléchargées une seule fois depuis la banque d'images de YGOPRODeck puis
   gardées dans `data/pics/` (ignoré par git) ; case « Images » pour revenir aux
   cartes dessinées. Les cartes sont placées automatiquement (case « Choisir les zones »).
@@ -75,7 +78,7 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 | `src/game/` | `runDuel` (boucle de duel, limite de tours, RETRY) et `DuelView` (LP, phase, terrain masqué) |
 | `src/game/DuelSession.ts` | Duel pas à pas (`advance` → demande ou fin, `respond`) ; `runDuel` est bâti dessus |
 | `src/game/redact.ts` | Masquage des messages pour un joueur (information cachée) |
-| `src/web/` | Interface React (`ui/`), worker du duel (`worker/`), protocole worker ↔ interface |
+| `src/web/` | Interface React (`ui/` : duel, éditeur de decks `DeckBuilder`), worker du duel (`worker/`), protocole worker ↔ interface |
 | `scripts/build-web-data.ts` | Prépare `public/data/` pour le navigateur |
 | `src/cli/setup.ts` | Chargement des ressources et configuration commune aux CLI |
 | `src/players/RandomPlayer.ts` | Réponses aléatoires légales pour tous les `SELECT_*` / `ANNOUNCE_*` |

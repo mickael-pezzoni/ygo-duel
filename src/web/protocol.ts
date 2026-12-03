@@ -12,6 +12,19 @@ export interface DeckInfo {
   name: string;
   main: number[];
   extra: number[];
+  side?: number[];
+}
+
+/** Entrée du catalogue (toutes les cartes jouables, sans texte : il est demandé à part). */
+export interface CatalogCard {
+  code: number;
+  name: string;
+  type: number;
+  level: number;
+  attribute: number;
+  race: number;
+  attack: number;
+  defense: number;
 }
 
 /** Infos d'une carte utiles à l'affichage. */
@@ -85,7 +98,9 @@ export interface StartOptions {
 export type ToWorker =
   | { type: "start"; options: StartOptions }
   | { type: "respond"; response: DuelResponse }
-  | { type: "setDelay"; aiDelay: number };
+  | { type: "setDelay"; aiDelay: number }
+  | { type: "catalog" }
+  | { type: "cardInfo"; codes: number[] };
 
 export type FromWorker =
   | { type: "ready"; decks: DeckInfo[]; loadMs: number }
@@ -102,6 +117,8 @@ export type FromWorker =
       retry: boolean;
     }
   | { type: "end"; cards: CardMeta[]; board: BoardState; log: LogEntry[]; result: DuelResult }
+  | { type: "catalog"; cards: CatalogCard[] }
+  | { type: "cards"; cards: CardMeta[] }
   | { type: "error"; message: string }
   /** Le duel n'a pas pu démarrer (deck invalide…) : on reste sur l'écran de préparation. */
   | { type: "startError"; message: string };

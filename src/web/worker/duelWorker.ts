@@ -19,7 +19,7 @@ import { CardKnowledge } from "../../players/heuristic/CardKnowledge.ts";
 import type { Player, SelectRequest } from "../../players/Player.ts";
 import { RandomPlayer } from "../../players/RandomPlayer.ts";
 import { createRng } from "../../players/rng.ts";
-import type { BoardState, CardMeta, DeckChoice, DeckInfo, FromWorker, LogEntry, SeenCard, SideState, StartOptions, ToWorker } from "../protocol.ts";
+import type { BoardState, CardMeta, CatalogCard, DeckChoice, DeckInfo, FromWorker, LogEntry, SeenCard, SideState, StartOptions, ToWorker } from "../protocol.ts";
 import { HUMAN_REQUEST_TYPES } from "../requests.ts";
 
 const BASE = `${import.meta.env.BASE_URL}data/`;
@@ -85,6 +85,8 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     await ready;
     if (msg.type === "start") await prepareAndStart(msg.options);
     else if (msg.type === "setDelay") { if (game) game.options.aiDelay = msg.aiDelay; }
+    else if (msg.type === "catalog") post({ type: "catalog", cards: catalog() });
+    else if (msg.type === "cardInfo") post({ type: "cards", cards: msg.codes.map(cardMeta).filter((c): c is CardMeta => c !== null) });
     else if (msg.type === "respond") {
       if (!game?.session.request) return;
       game.session.respond(msg.response);
@@ -260,13 +262,8 @@ function flush(g: Game): { cards: CardMeta[]; board: BoardState; log: LogEntry[]
   for (const code of codes) {
     if (g.sentCards.has(code)) continue;
     g.sentCards.add(code);
-    const info = resources!.cards.get(code);
-    if (!info) continue;
-    const d = info.data;
-    cards.push({
-      code, name: info.name, desc: info.desc, strings: info.strings, type: d.type ?? 0, level: d.level ?? 0,
-      attribute: d.attribute ?? 0, race: Number(d.race ?? 0n), attack: d.attack ?? 0, defense: d.defense ?? 0,
-    });
+    const meta = cardMeta(code);
+    if (meta) cards.push(meta);
   }
   return { cards, board, log };
 }
@@ -307,4 +304,35 @@ function snapshot(g: Game): BoardState {
     };
   };
   return { me: g.me, turn: view.turn, turnPlayer: view.turnPlayer, phase: view.phase, players: [side(0), side(1)] };
+}
+
+function cardMeta(code: number): CardMeta | null {
+  const info = resources!.cards.get(code);
+  if (!info) return null;
+  const d = info.data;
+  return {
+    code, name: info.name, desc: info.desc, strings: info.strings, type: d.type ?? 0, level: d.level ?? 0,
+    attribute: d.attribute ?? 0, race: Number(d.race ?? 0n), attack: d.attack ?? 0, defense: d.defense ?? 0,
+  };
+}
+
+/** Types exclus du catalogue : jetons, compétences (Speed Duel), cartes Action. */
+const NOT_PLAYABLE = ocg.OcgType.TOKEN | 0x8000000 | 0x10000000;
+
+let catalogCache: CatalogCard[] | null = null;
+function catalog(): CatalogCard[] {
+  if (!catalogCache) {
+    catalogCache = [];
+    for (const info of resources!.cards.all()) {
+      const d = info.data;
+      // Les variantes d'illustration (alias) sont la même carte : on garde l'originale.
+      if (d.alias || ((d.type ?? 0) & NOT_PLAYABLE)) continue;
+      catalogCache.push({
+        code: d.code, name: info.name, type: d.type ?? 0, level: d.level ?? 0, attribute: d.attribute ?? 0,
+        race: Number(d.race ?? 0n), attack: d.attack ?? 0, defense: d.defense ?? 0,
+      });
+    }
+    catalogCache.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  return catalogCache;
 }

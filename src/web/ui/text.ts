@@ -73,11 +73,11 @@ export const POSITION_NAMES: [OcgPosition, string][] = [
   [OcgPosition.FACEDOWN_DEFENSE, "Défense verso"],
 ];
 
-const ATTRIBUTES: Record<number, string> = {
+export const ATTRIBUTES: Record<number, string> = {
   0x1: "TERRE", 0x2: "EAU", 0x4: "FEU", 0x8: "VENT", 0x10: "LUMIÈRE", 0x20: "TÉNÈBRES", 0x40: "DIVIN",
 };
 
-const RACES: [number, string][] = [
+export const RACES: [number, string][] = [
   [0x1, "Guerrier"], [0x2, "Magicien"], [0x4, "Elfe"], [0x8, "Démon"], [0x10, "Zombie"], [0x20, "Machine"],
   [0x40, "Aqua"], [0x80, "Pyro"], [0x100, "Rocher"], [0x200, "Bête Ailée"], [0x400, "Plante"], [0x800, "Insecte"],
   [0x1000, "Tonnerre"], [0x2000, "Dragon"], [0x4000, "Bête"], [0x8000, "Bête-Guerrier"], [0x10000, "Dinosaure"],
@@ -117,7 +117,7 @@ export function typeLine(card: CardMeta): string {
   const race = RACES.find(([bit]) => card.race & bit)?.[1] ?? "?";
   const kinds = [
     t & OcgType.FUSION ? "Fusion" : "", t & OcgType.RITUAL ? "Rituel" : "", t & OcgType.SYNCHRO ? "Synchro" : "",
-    t & OcgType.XYZ ? "Xyz" : "", t & OcgType.LINK ? "Lien" : "", t & OcgType.TUNER ? "Syntoniseur" : "",
+    t & OcgType.XYZ ? "Xyz" : "", t & OcgType.LINK ? "Lien" : "", t & OcgType.PENDULUM ? "Pendule" : "", t & OcgType.TUNER ? "Syntoniseur" : "",
     t & OcgType.FLIP ? "Flip" : "", t & OcgType.GEMINI ? "Gémeau" : "", t & OcgType.SPIRIT ? "Spirit" : "",
     t & OcgType.EFFECT ? "Effet" : "Normal",
   ].filter(Boolean);
