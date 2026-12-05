@@ -9,7 +9,7 @@ import { CardView } from "./CardView.tsx";
 import { commandActions, onBoard, refKey, selectableCards, selectablePlaces, selectionState, type Action, type CardRef } from "./interaction.ts";
 import { PromptPanel } from "./PromptPanel.tsx";
 import { CardDetail } from "./CardDetail.tsx";
-import { hintText, type CardIndex } from "./text.ts";
+import { cardName, describeEffect, hintText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { loadCustomDecks } from "./customDecks.ts";
 import { DeckBuilder } from "./DeckBuilder.tsx";
@@ -196,7 +196,17 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   useEffect(() => { setOpenMenu(null); setSelected([]); setPlaces([]); }, [state.requestId]);
 
   const commands = useMemo(() => {
-    const c = request ? commandActions(request, cards) : null;
+    let c = request ? commandActions(request, cards) : null;
+    // Réponse (chaîne) : chaque effet activable devient une action de sa carte.
+    if (request?.type === OcgMessageType.SELECT_CHAIN) {
+      c = { byCard: new Map(), global: [] };
+      request.selects.forEach((sel, i) => {
+        const text = describeEffect(sel.description, cards, "");
+        const action: Action = { label: text ? `Activer — ${text}` : "Activer", tone: "primary", response: { type: OcgResponseType.SELECT_CHAIN, index: i } };
+        if (onBoard(sel.location)) c!.byCard.set(refKey(sel), [...(c!.byCard.get(refKey(sel)) ?? []), action]);
+        else c!.global.push({ ...action, label: `Activer « ${cardName(sel.code, cards)} »${text ? ` — ${text}` : ""}` });
+      });
+    }
     // Main Phase 1 → Main Phase 2 : on traverse la Battle Phase sans attaquer.
     if (c && request?.type === OcgMessageType.SELECT_IDLECMD && request.to_bp && board?.phase === OcgPhase.MAIN1) {
       const bp = c.global.findIndex((a) => a.label === "Battle Phase");
@@ -305,7 +315,9 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   const onCard = (ref: CardRef) => {
     const key = refKey(ref);
     const idx = options?.findIndex((c) => refKey(c) === key) ?? -1;
-    if (idx >= 0) return toggle(idx);
+    // Plusieurs effets activables sur la même carte : on propose le choix dans un menu.
+    const several = request?.type === OcgMessageType.SELECT_CHAIN && (commands?.byCard.get(key)?.length ?? 0) > 1;
+    if (idx >= 0 && !several) return toggle(idx);
     if (commands?.byCard.get(key)?.length) setOpenMenu((m) => (m === key ? null : key));
     else setOpenMenu(null);
     // Clic sur une carte connue : on fige son détail.
@@ -345,6 +357,27 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
           onAction={(a: Action) => send(a.response)} onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
           phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act} />}
         />
+        {request?.type === OcgMessageType.SELECT_CHAIN && (
+          <div className="boardprompt boardprompt--chain">
+            <span className="boardprompt__context">{state.log.at(-1)?.text}</span>
+            <span className="boardprompt__title">{request.forced ? "Vous devez activer un effet" : "Répondre ? Cliquez sur une carte qui brille"}</span>
+            {otherActions.map((a, i) => <button key={i} className="btn btn--primary" onClick={() => act(a)}>{a.label}</button>)}
+            {!request.forced && (
+              <button className="btn" onClick={() => send({ type: OcgResponseType.SELECT_CHAIN, index: null })}>Ne pas répondre</button>
+            )}
+          </div>
+        )}
+        {(request?.type === OcgMessageType.SELECT_EFFECTYN || request?.type === OcgMessageType.SELECT_YESNO) && (
+          <div className="boardprompt boardprompt--chain">
+            <span className="boardprompt__title">
+              {request.type === OcgMessageType.SELECT_EFFECTYN
+                ? `Activer l'effet de « ${cardName(request.code, cards)} » ?`
+                : describeEffect(request.description, cards, "Confirmer ?")}
+            </span>
+            <button className="btn btn--primary" onClick={() => send({ type: request.type === OcgMessageType.SELECT_EFFECTYN ? OcgResponseType.SELECT_EFFECTYN : OcgResponseType.SELECT_YESNO, yes: true } as DuelResponse)}>Oui</button>
+            <button className="btn" onClick={() => send({ type: request.type === OcgMessageType.SELECT_EFFECTYN ? OcgResponseType.SELECT_EFFECTYN : OcgResponseType.SELECT_YESNO, yes: false } as DuelResponse)}>Non</button>
+          </div>
+        )}
         {selection && pickOnBoard && (
           <div className="boardprompt">
             <span className="boardprompt__title">{hintText(state.hint, "Choisissez")}</span>

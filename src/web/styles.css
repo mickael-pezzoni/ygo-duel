@@ -677,3 +677,5 @@ select {
 .phasebar .phase.is-current { box-shadow: none; }
 .phasebar .phase--go:hover { transform: translateY(-2px); }
 .phasebar .phase--go:active { transform: translateY(-2px) scale(.97); }
+.boardprompt--chain { flex-wrap: wrap; justify-content: center; max-width: min(92%, 640px); border-radius: 16px; border-color: rgba(255,110,90,.7); box-shadow: 0 0 30px rgba(255,110,90,.3), 0 10px 30px rgba(0,0,0,.6); }
+.boardprompt__context { flex-basis: 100%; text-align: center; font-size: 12px; color: #ffb4a6; text-transform: uppercase; letter-spacing: .06em; }
