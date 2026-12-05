@@ -970,3 +970,63 @@ select {
 .card.is-attacking { box-shadow: 0 0 0 3px #ff4d3d, 0 0 22px rgba(255,77,61,.9) !important; }
 .fxattacker { z-index: 61; box-shadow: 0 0 0 3px #ff4d3d, 0 0 30px rgba(255,77,61,.9), 0 16px 30px rgba(0,0,0,.7); pointer-events: none; }
 .fxspark { position: fixed; width: 7px; height: 7px; border-radius: 50%; z-index: 62; pointer-events: none; background: radial-gradient(#fff6c8, #ffb03a 50%, #ff4d3d); box-shadow: 0 0 8px #ffb03a; }
+
+/* =====================================================================
+   Barre des phases : la phase en cours bien visible, à qui est le tour
+   ===================================================================== */
+.phasebar { --tint: 79,179,255; align-items: center; }
+.phasebar.phases--opp { --tint: 255,96,80; }
+.phasebar .phases__track { align-items: center; gap: 2px; }
+.phasebar__who {
+  height: 30px; padding: 0 12px; display: flex; align-items: center; border-radius: 999px;
+  font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: .16em;
+  color: rgb(var(--tint)); background: rgba(var(--tint), .12); border: 1px solid rgba(var(--tint), .55);
+  box-shadow: 0 0 12px rgba(var(--tint), .25);
+}
+/* Phases à venir : neutres ; passées : éteintes */
+.phasebar .phase { color: #7d8a99; background: rgba(255,255,255,.04); height: 32px; }
+.phasebar .phase.is-past { color: #3e4752; background: rgba(255,255,255,.015); }
+.phasebar .phase.is-past .phase__name { opacity: .6; }
+/* Phases où l'on peut aller : dorées, calmes, s'allument au survol */
+.phasebar .phase--go {
+  animation: none; color: #f3d48a; background: rgba(255,197,77,.10); border: none;
+  box-shadow: inset 0 -2px 0 rgba(255,197,77,.65);
+}
+.phasebar .phase--go:hover { color: #1a1205; background: linear-gradient(180deg, #ffe7a3, #e0b04f); box-shadow: 0 0 14px rgba(255,197,77,.55); }
+/* Phase en cours : pleine, lumineuse, plus grande */
+.phasebar .phase.is-current {
+  height: 40px; padding: 0 22px 0 24px; z-index: 1; color: #fff;
+  background: linear-gradient(180deg, rgba(var(--tint), 1), rgba(var(--tint), .62));
+  box-shadow: none; filter: drop-shadow(0 0 10px rgba(var(--tint), .75));
+  animation: phase-now .45s cubic-bezier(.3,1.6,.5,1);
+}
+.phasebar .phase.is-current .phase__short { font-size: 17px; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.phasebar .phase.is-current .phase__name { font-weight: 800; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.phasebar .phase.is-current::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.45), transparent);
+  animation: phase-shine 2.6s ease-in-out infinite;
+}
+@keyframes phase-now { from { transform: scale(.7); opacity: .3; } }
+@keyframes phase-shine { 55%, 100% { left: 130%; } }
+
+/* « À vous de jouer » / « L'IA joue… » au-dessus de la main */
+.actionbar:empty { display: none; }
+.phasebar__who { gap: 8px; height: 38px; padding: 0 16px; font-size: 12px; white-space: nowrap; transition: background .25s, color .25s, border-color .25s; }
+.phasebar__who .spinner { width: 12px; height: 12px; border-top-color: currentColor; }
+.phasebar__who--me {
+  color: #04121f; background: linear-gradient(180deg, #8fd0ff, #4fb3ff); border-color: #bfe4ff;
+  box-shadow: 0 0 0 0 rgba(79,179,255,.7); animation: who-ping 1.6s ease-out infinite, who-in .4s cubic-bezier(.3,1.6,.5,1);
+}
+.phases--opp .phasebar__who--me {
+  /* À répondre pendant le tour de l'IA : couleur d'alerte */
+  color: #2a0b05; background: linear-gradient(180deg, #ffd08a, #ffa94d); border-color: #ffe2b8;
+  animation: who-ping-warn 1.6s ease-out infinite, who-in .4s cubic-bezier(.3,1.6,.5,1);
+}
+.phasebar__who--ai { color: #ff9f8f; background: rgba(255,96,80,.10); border-color: rgba(255,96,80,.45); box-shadow: none; }
+.phases--me .phasebar__who--ai { color: #9fb3d4; background: rgba(79,179,255,.08); border-color: rgba(79,179,255,.3); }
+.phasebar__dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: who-dot 1s ease-in-out infinite alternate; }
+@keyframes who-ping { 0% { box-shadow: 0 0 0 0 rgba(79,179,255,.7); } 100% { box-shadow: 0 0 0 14px rgba(79,179,255,0); } }
+@keyframes who-ping-warn { 0% { box-shadow: 0 0 0 0 rgba(255,169,77,.75); } 100% { box-shadow: 0 0 0 14px rgba(255,169,77,0); } }
+@keyframes who-in { from { transform: scale(.6); opacity: 0; } }
+@keyframes who-dot { to { opacity: .25; } }

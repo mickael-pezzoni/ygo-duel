@@ -424,7 +424,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
           openMenu={openMenu} onCard={onCard}
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
           onAction={(a: Action) => send(a.response)} onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
-          phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act}
+          phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} waiting={!!request && state.status === "playing"} actions={phaseActions} onAction={act}
             extra={request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD ? otherActions : []} />}
         />
         {request?.type === OcgMessageType.SELECT_CHAIN && (
@@ -538,8 +538,10 @@ function TurnBox({ turn, myTurn }: { turn: number; myTurn: boolean }) {
 }
 
 /** Barre des phases (entre le terrain et la main) : la phase en cours brille, les phases accessibles sont des boutons. */
-function PhaseTrack({ phase, myTurn, actions, onAction, extra }: {
+function PhaseTrack({ phase, myTurn, waiting, actions, onAction, extra }: {
   phase: number; myTurn: boolean;
+  /** Le moteur attend une décision du joueur. */
+  waiting: boolean;
   actions: Partial<Record<PhaseKey, Action>>; onAction(a: Action): void;
   /** Actions des cartes hors terrain (cimetière, bannies, Extra Deck…). */
   extra: Action[];
@@ -547,19 +549,26 @@ function PhaseTrack({ phase, myTurn, actions, onAction, extra }: {
   const current = PHASES.findIndex((p) => p.ids.includes(phase));
   return (
     <div className={`phasebar ${myTurn ? "phases--me" : "phases--opp"}`}>
+      <div className={`phasebar__who phasebar__who--${waiting ? "me" : "ai"}`} title={myTurn ? "C'est votre tour" : "C'est le tour de l'IA"}>
+        {waiting
+          ? <><span className="phasebar__dot" />{myTurn ? "À vous de jouer" : "À vous de répondre"}</>
+          : <><span className="spinner" />{myTurn ? "Résolution…" : "L'IA joue…"}</>}
+      </div>
       <div className="phases__track">
         {PHASES.map((p, i) => {
           const action = p.key ? actions[p.key] : undefined;
           const state = i === current ? "is-current" : i < current ? "is-past" : "";
+          // La phase en cours change de clé à chaque changement : son animation d'arrivée rejoue.
+          const key = i === current ? `${p.short}-now-${myTurn}` : p.short;
           return action ? (
-            <button key={p.short} className={`phase phase--go ${state}`} onClick={() => onAction(action)}
+            <button key={key} className={`phase phase--go ${state}`} onClick={() => onAction(action)}
               title={p.key === "ep" ? "Terminer le tour"
                 : p.key === "m2" && phase === OcgPhase.MAIN1 ? "Entrer en Battle Phase sans attaquer, puis Main Phase 2 (on ne peut pas sauter la Battle Phase)"
                 : `Passer en ${p.name} Phase`}>
               <span className="phase__short">{p.short}</span><span className="phase__name">{p.key === "ep" ? "Fin du tour" : p.name}</span>
             </button>
           ) : (
-            <div key={p.short} className={`phase ${state}`}>
+            <div key={key} className={`phase ${state}`}>
               <span className="phase__short">{p.short}</span><span className="phase__name">{p.name}</span>
             </div>
           );
@@ -576,15 +585,9 @@ function PhaseTrack({ phase, myTurn, actions, onAction, extra }: {
 
 /** Panneau latéral : seulement l'état (qui doit jouer) ; les réponses se font sur le terrain. */
 function StatusBox({ status, request, retry }: { status: string; request: unknown; retry: boolean }) {
-  if (status !== "playing") return null;
-  if (!request) return <div className="prompt prompt--wait"><span className="spinner" /> L'IA réfléchit…</div>;
-  return (
-    <div className="prompt">
-      {retry && <div className="prompt__retry">Choix refusé par le moteur, recommencez.</div>}
-      <h3 className="prompt__title">À vous de jouer</h3>
-      <p className="prompt__help">Tout se passe sur le terrain : cartes en surbrillance, barre des phases et fenêtres de choix.</p>
-    </div>
-  );
+  // L'état (à vous / l'IA joue) est affiché au-dessus de la main ; ici seulement un refus du moteur.
+  if (status !== "playing" || !request || !retry) return null;
+  return <div className="prompt"><div className="prompt__retry">Choix refusé par le moteur, recommencez.</div></div>;
 }
 
 function LpBox({ label, lp, active, hand, player }: { label: string; lp: number; active: boolean; hand?: number; player: number }) {
