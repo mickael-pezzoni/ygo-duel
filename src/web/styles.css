@@ -1060,3 +1060,31 @@ select {
 @keyframes lp-tab { from { opacity: 0; transform: translateY(4px); } }
 .lpcorner--opp .lp__turn { animation-name: lp-tab-down; }
 @keyframes lp-tab-down { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Journal replié en bas de la colonne : une ligne discrète, l'historique au clic */
+.duel__side { position: relative; }
+.logdock { margin-top: auto; }
+.logdock__bar {
+  width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+  background: none; border: 0; border-top: 1px solid var(--line); cursor: pointer; text-align: left;
+  color: #6c7987; font: inherit; font-size: 11.5px;
+}
+.logdock__bar:hover { color: #a9b5c2; background: rgba(255,255,255,.025); }
+.logdock__label { flex: none; text-transform: uppercase; letter-spacing: .1em; font-size: 10px; font-weight: 700; }
+.logdock__last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logdock__caret { flex: none; font-size: 10px; }
+.logdock__panel {
+  position: absolute; left: 0; right: 0; bottom: 33px; max-height: 62%; display: flex; flex-direction: column;
+  background: #141a20; border-top: 1px solid var(--line); box-shadow: 0 -12px 30px rgba(0,0,0,.45);
+  animation: logdock-in .2s ease-out; z-index: 5;
+}
+@keyframes logdock-in { from { opacity: 0; transform: translateY(10px); } }
+.logdock__head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.logdock__close { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; }
+.logdock__close:hover { color: #fff; }
+.logdock .log { font-size: 12px; }
+.logdock .log__line { color: #9aa6b2; animation: none; }
+.logdock .log__line--turn { color: #7fb8e6; }
+.logdock .log__line--damage { color: #d98880; font-weight: 400; }
+.logdock .log__line--me { color: #a9c6df; }
+.logdock .log__line--opp { color: #d8bfb3; }

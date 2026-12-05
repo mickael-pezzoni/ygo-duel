@@ -481,8 +481,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
       <aside className="duel__side">
         <div className="actionbar"><StatusBox status={state.status} request={request} retry={state.retry} /></div>
         <CardDetail code={shown} cards={cards} />
-        <h4 className="side__title">Journal</h4>
-        <Log entries={state.log} />
+        <LogDock entries={state.log} />
       </aside>
 
       {pile && <PileModal board={board} pile={pile} cards={cards} onClose={() => setPile(null)} onHover={setHover} />}
@@ -600,6 +599,31 @@ function LpBox({ label, lp, active, hand, player, turn }: { label: string; lp: n
 
 
 /** Journal : le tour en cours et le précédent sont dépliés, les plus anciens tiennent sur une ligne. */
+/** Journal replié : une ligne discrète (la dernière action) ; l'historique s'ouvre au clic. */
+function LogDock({ entries }: { entries: LogEntry[] }) {
+  const [open, setOpen] = useState(false);
+  const last = [...entries].reverse().find((e) => e.kind !== "turn");
+  const turn = [...entries].reverse().find((e) => e.kind === "turn");
+  return (
+    <div className={`logdock ${open ? "is-open" : ""}`}>
+      {open && (
+        <div className="logdock__panel">
+          <div className="logdock__head">
+            <span>Journal</span>
+            <button className="logdock__close" onClick={() => setOpen(false)} title="Fermer">✕</button>
+          </div>
+          <Log entries={entries} />
+        </div>
+      )}
+      <button className="logdock__bar" onClick={() => setOpen((o) => !o)} title={open ? "Fermer le journal" : "Voir l'historique du duel"}>
+        <span className="logdock__label">Journal{turn ? ` · ${turn.text.replace(/\s*—.*$/, "")}` : ""}</span>
+        <span className="logdock__last">{last?.text ?? "—"}</span>
+        <span className="logdock__caret">{open ? "▾" : "▴"}</span>
+      </button>
+    </div>
+  );
+}
+
 function Log({ entries }: { entries: LogEntry[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<Set<string>>(new Set());
