@@ -1259,15 +1259,31 @@ select {
 .positions__label { font-size: 13px; font-weight: 700; letter-spacing: .04em; color: #e9dcc0; }
 .positions__opt:hover .positions__label { color: #ffe6a6; }
 
-/* Éditeur de decks : glisser-déposer */
+/* Éditeur de decks : glisser-déposer (la carte suit le pointeur) */
 .builder__help { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
 .builder__help b { color: var(--text); font-weight: 600; }
-.decksection { border: 2px dashed transparent; border-radius: 10px; padding: 6px; margin: -6px -6px 12px; transition: border-color .15s, background .15s; }
-.decksection.is-target { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
-.decksection.is-target:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.decktile[draggable="true"] { cursor: grab; }
-.decktile.is-dragged { opacity: .4; }
-.builder__search.is-bin { outline: 2px dashed rgba(230, 80, 80, .7); outline-offset: -4px; background: rgba(230, 80, 80, .06); }
+.decksection { border: 2px dashed transparent; border-radius: 10px; padding: 6px; margin: -6px -6px 12px; transition: border-color .15s, background .15s, box-shadow .15s; }
+.decksection.is-target { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.decksection.is-over {
+  border-style: solid; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent), inset 0 0 30px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.decktile[data-grab] { cursor: grab; touch-action: none; user-select: none; }
+.decktile[data-grab] img { -webkit-user-drag: none; }
+.decktile.is-dragged { opacity: .35; filter: grayscale(.6); }
+.builder__search.is-bin { outline: 2px dashed rgba(230, 80, 80, .6); outline-offset: -4px; }
+.builder__search.is-over { outline-style: solid; outline-color: rgba(240, 90, 90, .9); background: rgba(230, 80, 80, .1); }
+body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
+.dragghost {
+  --tilt: 0deg; --cw: 88px; --ch: calc(var(--cw) * 1.46); position: fixed; z-index: 120; pointer-events: none;
+  transform: translate(-50%, -60%) rotate(var(--tilt)) scale(1.08);
+  transition: transform .08s linear, filter .15s;
+  filter: drop-shadow(0 18px 22px rgba(0,0,0,.6)) drop-shadow(0 0 0 transparent);
+  animation: dragghost-in .14s ease-out;
+}
+.dragghost.is-ok { filter: drop-shadow(0 18px 22px rgba(0,0,0,.6)) drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 80%, transparent)); }
+.dragghost.is-bin { filter: drop-shadow(0 18px 22px rgba(0,0,0,.6)) drop-shadow(0 0 10px rgba(240, 80, 80, .9)) grayscale(.5); transform: translate(-50%, -60%) rotate(var(--tilt)) scale(.92); }
+@keyframes dragghost-in { from { transform: translate(-50%, -50%) scale(1); } }
 
 /* Mes decks : galerie de decks avec miniature (illustration de la carte phare) */
 .gallery { flex: 1; min-height: 0; overflow: auto; padding: 22px 32px 40px; display: flex; flex-direction: column; gap: 26px; }
