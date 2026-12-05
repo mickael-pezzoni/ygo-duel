@@ -3,13 +3,13 @@
  * l'utilisateur), contenu du deck courant, recherche dans toutes les cartes.
  */
 import { OcgPosition, OcgType } from "@n1xx1/ocgcore-wasm";
-import { useEffect, useMemo, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import type { CardMeta, CatalogCard, DeckInfo, MissingCard } from "../protocol.ts";
 import { CardView } from "./CardView.tsx";
 import { pictureUrl, usePictures } from "./pictures.ts";
 import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts";
 import { addCard, deckProblems, fold, isExtraDeck, LIMITS, removeCard, toYdk, type Section } from "./deckRules.ts";
-import { CardDetail } from "./CardDetail.tsx";
+import { CardSheet } from "./CardSheet.tsx";
 import { OnlineDecks } from "./OnlineDecks.tsx";
 import { ATTRIBUTES, RACES, isMonster, type CardIndex } from "./text.ts";
 
@@ -47,7 +47,11 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const [currentId, setCurrentId] = useState<string>(() => custom[0]?.id ?? builtIn[0]?.id ?? "");
   const [message, setMessage] = useState<string | null>(null);
   const [toSide, setToSide] = useState(false);
-  const [hover, setHover] = useState<number | null>(null);
+  const [hover, setHoverState] = useState<{ code: number; from: "deck" | "search" } | null>(null);
+  const hoverFrom = (from: "deck" | "search") => (code: number | null) => setHoverState(code ? { code, from } : null);
+  const setHover = hoverFrom("deck");
+  /** Galerie des decks, ou édition du deck courant. */
+  const [editing, setEditing] = useState(false);
   const [online, setOnline] = useState(false);
   /** Carte en cours de glisser-déposer, et d'où elle vient. */
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -69,7 +73,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
 
   // Texte complet de la carte survolée et des cartes du deck (types pour le tri).
   useEffect(() => {
-    if (hover && !props.cards.get(hover)?.desc) props.requestCards([hover]);
+    if (hover && !props.cards.get(hover.code)?.desc) props.requestCards([hover.code]);
   }, [hover]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = (next: DeckInfo[]) => { setCustom(next); saveCustomDecks(next); };
@@ -81,7 +85,9 @@ export function DeckBuilder(props: DeckBuilderProps) {
     const d: DeckInfo = { id: newId(), name: "Nouveau deck", main: [], extra: [], side: [] };
     save([...custom, d]);
     setCurrentId(d.id);
+    setEditing(true);
   };
+  const open = (id: string) => { setCurrentId(id); setEditing(true); setHoverState(null); };
   const duplicate = () => {
     if (!deck) return;
     const d: DeckInfo = { ...deck, id: newId(), name: editable ? `${deck.name} (copie)` : deck.name, side: [...(deck.side ?? [])] };
@@ -94,6 +100,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
     const next = custom.filter((d) => d.id !== deck.id);
     save(next);
     setCurrentId(next[0]?.id ?? builtIn[0]?.id ?? "");
+    setEditing(false);
   };
   const rename = (name: string) => { if (deck && editable) update({ ...deck, name }); };
   const exportYdk = () => {
@@ -113,6 +120,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
     if (!added.length) return flash("Aucune carte trouvée dans ce fichier");
     save([...custom, ...added]);
     setCurrentId(added[0]!.id);
+    setEditing(true);
     const unknown = added.flatMap((d) => [...d.main, ...d.extra, ...(d.side ?? [])]).filter((c) => catalog && !index.has(c));
     flash(unknown.length ? `Importé, mais ${new Set(unknown).size} carte(s) inconnue(s) de la base` : `${added.length} deck(s) importé(s)`);
   };
@@ -120,6 +128,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const importOnline = (d: DeckInfo, dropped: number) => {
     save([...custom, d]);
     setCurrentId(d.id);
+    setEditing(true);
     setOnline(false);
     flash(dropped ? `« ${d.name} » importé : ${dropped} carte(s) à remplacer (voir en haut du deck)` : `« ${d.name} » importé`);
   };
@@ -190,27 +199,41 @@ export function DeckBuilder(props: DeckBuilderProps) {
   };
   const dnd = { drag: editable ? drag : null, onDrag: editable ? setDrag : undefined, onDrop: drop };
 
+  const importButtons = (
+    <>
+      <label className="btn import__file">Importer .ydk
+        <input type="file" accept=".ydk,text/plain" multiple onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
+      </label>
+      <button className="btn" disabled={!catalog} onClick={() => setOnline(true)}>Decks en ligne</button>
+    </>
+  );
+  const onlineModal = online && catalog && <OnlineDecks index={index} onImport={importOnline} onClose={() => setOnline(false)} />;
+
+  if (!editing || !deck) {
+    return (
+      <div className="gallery">
+        {message && <div className="builder__msg gallery__msg">{message}</div>}
+        <DeckGallery title="Mes decks" decks={custom} index={index} onOpen={open}
+          actions={importButtons}
+          first={(
+            <button className="deckbox deckbox--new" onClick={create} title="Créer un deck vide">
+              <span className="deckbox__box"><span className="deckbox__plus">+</span><span className="deckbox__label">Nouveau deck</span></span>
+              <span className="deckbox__meta">&nbsp;</span>
+            </button>
+          )} />
+        <DeckGallery title="Exemples" note="lecture seule : ouvrez-en un puis « Dupliquer pour modifier »" decks={builtIn} index={index} onOpen={open} />
+        {onlineModal}
+      </div>
+    );
+  }
+
   return (
     <div className="builder">
-      <div className="builder__bar">
-        <button className="btn btn--primary" onClick={create}>Nouveau deck</button>
-        <label className="btn import__file">Importer .ydk
-          <input type="file" accept=".ydk,text/plain" multiple onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
-        </label>
-        <button className="btn" disabled={!catalog} onClick={() => setOnline(true)}>Decks en ligne</button>
-      </div>
-      <aside className="builder__decks">
-        <div className="builder__lists">
-          <DeckList title="Mes decks" decks={custom} current={currentId} onPick={setCurrentId} empty="Aucun deck : créez-en un ou dupliquez un exemple." />
-          <DeckList title="Exemples" decks={builtIn} current={currentId} onPick={setCurrentId} />
-        </div>
-        <CardDetail code={hover} cards={index} />
-      </aside>
-
       <section className="builder__deck">
         {deck ? (
           <>
             <div className="builder__head">
+              <button className="btn builder__back" onClick={() => { setEditing(false); setHoverState(null); }} title="Revenir à la liste des decks">← Mes decks</button>
               <input className="builder__name" value={deck.name} disabled={!editable} onChange={(e) => rename(e.target.value)} />
               <button className="btn" onClick={duplicate}>{editable ? "Dupliquer" : "Dupliquer pour modifier"}</button>
               <button className="btn" onClick={exportYdk}>Exporter .ydk</button>
@@ -238,32 +261,76 @@ export function DeckBuilder(props: DeckBuilderProps) {
       <section className={`builder__search ${drag && drag.from !== "search" ? "is-bin" : ""}`}
         onDragOver={(e) => { if (drag && drag.from !== "search") e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); drop("search"); }}>
         {catalog ? (
-          <Search catalog={catalog} index={index} deck={deck} toSide={toSide} setToSide={setToSide} onAdd={add} onHover={setHover} editable={editable}
+          <Search catalog={catalog} index={index} deck={deck} toSide={toSide} setToSide={setToSide} onAdd={add} onHover={hoverFrom("search")} editable={editable}
             onDrag={dnd.onDrag}
             preset={preset} replacing={replacing} onCancelReplace={() => setReplacing(null)} />
         ) : <div className="center"><span className="spinner" /> Chargement des cartes…</div>}
       </section>
-      {online && catalog && <OnlineDecks index={index} onImport={importOnline} onClose={() => setOnline(false)} />}
+      {onlineModal}
+      {hover && index.get(hover.code) && (
+        // Fiche flottante, du côté opposé à la carte survolée (pour ne pas la cacher).
+        <div className={`hovercard builder__sheet builder__sheet--${hover.from === "search" ? "left" : "right"}`}>
+          <div className="hovercard__box"><CardSheet code={hover.code} cards={index} compact /></div>
+        </div>
+      )}
     </div>
   );
 }
 
-function DeckList({ title, decks, current, onPick, empty }: {
-  title: string; decks: DeckInfo[]; current: string; onPick(id: string): void; empty?: string;
+/** Carte la plus représentative d'un deck : le monstre le plus joué (à égalité, le plus haut niveau). */
+function coverOf(deck: DeckInfo, index: CardIndex): number | null {
+  const counts = new Map<number, number>();
+  for (const c of deck.main) counts.set(c, (counts.get(c) ?? 0) + 1);
+  const score = (code: number, n: number) => {
+    const m = index.get(code);
+    return (m && m.type & OcgType.MONSTER ? 1000 : 0) + n * 100 + (m?.level ?? 0);
+  };
+  let best: number | null = null, bestScore = -1;
+  for (const [code, n] of counts) { const sc = score(code, n); if (sc > bestScore) { best = code; bestScore = sc; } }
+  return best ?? deck.extra[0] ?? null;
+}
+
+/** Couleur de la boîte, stable pour un deck donné. */
+function hueOf(id: string): number {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
+}
+
+function DeckGallery({ title, note, decks, index, onOpen, actions, first }: {
+  title: string; note?: string; decks: DeckInfo[]; index: CardIndex; onOpen(id: string): void;
+  actions?: ReactNode; first?: ReactNode;
 }) {
+  const pictures = usePictures();
   return (
-    <div className="decklist">
-      <h4 className="side__title">{title}</h4>
-      {decks.length === 0 && empty && <p className="setup__note decklist__empty">{empty}</p>}
-      <ul>
-        {decks.map((d) => (
-          <li key={d.id} className={d.id === current ? "is-current" : ""} onClick={() => onPick(d.id)}>
-            <span>{d.name}</span>
-            <small>{d.main.length}{d.extra.length ? ` + ${d.extra.length}` : ""}</small>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <section className="gallery__section">
+      <div className="gallery__head">
+        <h2>{title}</h2>
+        {note && <small>{note}</small>}
+        {actions && <div className="gallery__actions">{actions}</div>}
+      </div>
+      <div className="gallery__grid">
+        {first}
+        {decks.map((d) => {
+          const cover = coverOf(d, index);
+          const ok = deckProblems(d).length === 0 && !d.missing?.length;
+          return (
+            <button key={d.id} className="deckbox" style={{ "--hue": hueOf(d.id) } as CSSProperties} onClick={() => onOpen(d.id)} title={`Ouvrir « ${d.name} »`}>
+              <span className="deckbox__stack"><i /><i /><i /></span>
+              <span className="deckbox__box">
+                <span className="deckbox__notch" />
+                <span className="deckbox__window" style={pictures && cover ? { backgroundImage: `url(${pictureUrl(cover)})` } : undefined} />
+                <span className="deckbox__label">{d.name}</span>
+              </span>
+              <span className="deckbox__meta">
+                {d.main.length} cartes{d.extra.length ? ` · Extra ${d.extra.length}` : ""}{d.side?.length ? ` · Side ${d.side.length}` : ""}
+                <b className={ok ? "is-ok" : "is-warn"}>{ok ? "✓" : "⚠"}</b>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
