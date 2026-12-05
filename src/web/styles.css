@@ -1059,3 +1059,4 @@ select {
 .turnflag b { font-size: 14px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; }
 .turnflag--me { color: #04121f; background: linear-gradient(180deg, #8fd0ff, #4fb3ff); border-color: #bfe4ff; animation: who-in .4s cubic-bezier(.3,1.6,.5,1), who-ping 1.8s ease-out infinite; }
 .turnflag--opp { color: #ff9f8f; background: rgba(255,96,80,.12); border-color: rgba(255,96,80,.5); }
+.turnflag--me { color: #8fd0ff; background: rgba(79,179,255,.12); border-color: rgba(79,179,255,.5); animation: who-in .4s cubic-bezier(.3,1.6,.5,1); }
