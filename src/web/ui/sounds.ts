@@ -1,22 +1,20 @@
 /**
- * Bruitages du duel. Invocations (normale, spéciale, Fusion) et attaque : sons façon Yu-Gi-Oh! servis par
+ * Bruitages du duel. Attaque : son façon Yu-Gi-Oh! servis par
  * /data/sounds (téléchargés une fois depuis myinstants.com et gardés en local, jamais versionnés).
  * Le reste, ou si un fichier manque, est synthétisé à la volée (Web Audio).
  * Activés / coupés par le bouton « Sons » (mémorisé dans localStorage).
  */
 
 export type Sfx =
-  | "draw" | "place" | "set" | "destroy" | "summon" | "special" | "activate"
+  | "draw" | "place" | "set" | "destroy" | "activate"
   | "charge" | "impact" | "direct" | "damage" | "bigDamage" | "heal"
-  | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose"
-  | "fusion";
+  | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose";
 
 /**
  * Fichiers de /data/sounds : début du son (silence initial coupé, s), crête mesurée (pour égaliser
  * les volumes) et durée maximale jouée (coupée en fondu).
  */
 const FILES: Record<string, { from: number; peak: number; max?: number }> = {
-  summon: { from: 0.36, peak: 0.96 }, special: { from: 0.37, peak: 0.98 }, fusion: { from: 0.29, peak: 0.92 },
   attack: { from: 0.33, peak: 1 },
 };
 const buffers = new Map<string, AudioBuffer>();
@@ -151,19 +149,6 @@ export function sfx(name: Sfx) {
       noise(c, { type: "bandpass", f0: 400, f1: 120, q: 0.8, dur: 0.3, vol: 0.4 });
       tone(c, { type: "sawtooth", f0: 220, f1: 55, dur: 0.3, vol: 0.12 });
       break;
-    case "summon": // montée lumineuse
-      if (file(c, "summon", 0.8)) break;
-      tone(c, { type: "triangle", f0: 220, f1: 660, dur: 0.28, vol: 0.22, attack: 0.03 });
-      noise(c, { type: "bandpass", f0: 1200, f1: 4000, q: 2, dur: 0.25, vol: 0.12, attack: 0.04 });
-      tone(c, { f0: 880, at: 0.22, dur: 0.35, vol: 0.12 });
-      break;
-    case "special":
-      if (file(c, "special", 0.8)) break;
-      tone(c, { type: "triangle", f0: 260, f1: 1040, dur: 0.35, vol: 0.22, attack: 0.03 });
-      tone(c, { type: "sine", f0: 390, f1: 1560, dur: 0.35, vol: 0.1, attack: 0.03 });
-      noise(c, { type: "bandpass", f0: 2000, f1: 7000, q: 2, dur: 0.3, vol: 0.14, attack: 0.05 });
-      notes(c, [1046, 1318, 1568], 0.06, { type: "sine", dur: 0.3, vol: 0.08 });
-      break;
     case "activate": // carillon magique
       notes(c, [659, 988, 1319, 1760], 0.055, { dur: 0.4, vol: 0.13 });
       noise(c, { type: "highpass", f0: 5000, dur: 0.3, vol: 0.06, attack: 0.05 });
@@ -215,10 +200,6 @@ export function sfx(name: Sfx) {
     case "win":
       notes(c, [523, 659, 784, 1047, 784, 1047], 0.11, { type: "triangle", dur: 0.45, vol: 0.16 });
       break;
-    case "fusion":
-      if (file(c, "fusion", 0.8)) break;
-      sfx("special");
-      break;
     case "lose":
       notes(c, [392, 370, 349, 262], 0.22, { type: "triangle", dur: 0.6, vol: 0.15 });
       break;
@@ -241,7 +222,6 @@ export function sfxForEvents(events: { kind: string; [k: string]: unknown }[], m
     const k = e.kind;
     if (k === "turn") once(e.player === me ? "myTurn" : "oppTurn");
     else if (k === "draw") once("draw");
-    else if (k === "summon") once(e.special ? "special" : "summon");
     else if (k === "activate") once("activate");
     else if (k === "negated") once("negated");
     else if (k === "attack") { once("charge"); once(e.to ? "impact" : "direct", 250); }
