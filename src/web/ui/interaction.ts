@@ -20,6 +20,8 @@ export interface Action {
   response: DuelResponse;
   /** Style du bouton. */
   tone?: "primary" | "neutral" | "danger";
+  /** Entrer en Battle Phase puis passer aussitôt en Main Phase 2 (sans attaquer). */
+  skipBattle?: boolean;
 }
 
 export interface CardRef {

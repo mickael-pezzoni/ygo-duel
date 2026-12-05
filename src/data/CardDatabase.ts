@@ -10,6 +10,8 @@ export interface CardInfo {
   data: CardData;
   name: string;
   desc: string;
+  /** Nom anglais (d'origine), conservé quand une traduction remplace `name`. */
+  nameEn: string;
   /** Textes str1…str16 (descriptions d'effets : description = code × 16 + index). */
   strings: string[];
 }
@@ -41,13 +43,30 @@ export class CardDatabase implements CardLookup {
             number, number, string, number, number, number, number, string, number, string, string, ...(string | null)[]
           ];
           const strings = strs.map((t) => t ?? "");
-          cards.set(id, { data: toCardData(id, alias, setcode, type, atk, def, level, race, attribute), name, desc, strings });
+          cards.set(id, { data: toCardData(id, alias, setcode, type, atk, def, level, race, attribute), name, nameEn: name, desc, strings });
         }
       } finally {
         db.close();
       }
     }
     return new CardDatabase(cards);
+  }
+
+  /**
+   * Remplace noms et textes par leur traduction ({ code: [nom, texte] }).
+   * Les variantes d'illustration (alias) reprennent la traduction de l'original.
+   * Rend le nombre de cartes traduites.
+   */
+  applyTranslations(texts: Record<string, [string, string]>): number {
+    let n = 0;
+    for (const info of this.cards.values()) {
+      const t = texts[info.data.code] ?? (info.data.alias ? texts[info.data.alias] : undefined);
+      if (!t) continue;
+      info.name = t[0];
+      if (t[1]) info.desc = t[1];
+      n++;
+    }
+    return n;
   }
 
   get size(): number {

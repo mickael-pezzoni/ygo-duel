@@ -23,6 +23,8 @@ export interface PromptPanelProps {
   placesChosen: number;
   onToggle(index: number): void;
   onRespond(response: DuelResponse): void;
+  /** Bouton global (changement de phase…). */
+  onGlobal(action: Action): void;
   onAutoPlace(): void;
   onHover(code: number | null): void;
 }
@@ -54,10 +56,10 @@ export function PromptPanel(props: PromptPanelProps) {
       title = req.type === OcgMessageType.SELECT_IDLECMD ? "Main Phase : à vous de jouer" : "Battle Phase : à vous de jouer";
       body = (
         <>
-          <p className="prompt__help">Cliquez sur une carte en surbrillance pour voir ses actions.</p>
+          <p className="prompt__help">Jouez une carte en surbrillance, ou changez de phase à gauche.</p>
           <div className="prompt__buttons">
             {props.globalActions.map((a, i) => (
-              <button key={i} className={`btn btn--${a.tone ?? "neutral"}`} onClick={() => props.onRespond(a.response)}>{a.label}</button>
+              <button key={i} className={`btn btn--${a.tone ?? "neutral"}`} onClick={() => props.onGlobal(a)}>{a.label}</button>
             ))}
           </div>
         </>

@@ -69,6 +69,9 @@ async function load(): Promise<Resources> {
     OcgcoreEngine.init(createCore),
   ]);
   const cards = await CardDatabase.fromBuffers([new Uint8Array(cdb)], { locateFile: () => sqlWasmUrl });
+  // Textes français officiels : facultatifs (sinon les textes anglais de la base).
+  const fr = await fetch(BASE + "cards-fr.json").then((r) => (r.ok ? r.json() as Promise<Record<string, [string, string]>> : null)).catch(() => null);
+  if (fr) cards.applyTranslations(fr);
   const scripts = new ScriptStore();
   for (const [name, source] of Object.entries(scriptMap)) scripts.add(name, source);
   const knowledge = new CardKnowledge(cards, scripts.scriptReader, () => [...cards.all()].map((c) => c.data));
@@ -353,7 +356,7 @@ function catalog(): CatalogCard[] {
       // Les variantes d'illustration (alias) sont la même carte : on garde l'originale.
       if (d.alias || ((d.type ?? 0) & NOT_PLAYABLE)) continue;
       catalogCache.push({
-        code: d.code, name: info.name, type: d.type ?? 0, level: d.level ?? 0, attribute: d.attribute ?? 0,
+        code: d.code, name: info.name, nameEn: info.nameEn, type: d.type ?? 0, level: d.level ?? 0, attribute: d.attribute ?? 0,
         race: Number(d.race ?? 0n), attack: d.attack ?? 0, defense: d.defense ?? 0,
       });
     }

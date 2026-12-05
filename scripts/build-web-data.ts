@@ -3,6 +3,7 @@
  *   - cards.cdb       copie de la base BabelCDB
  *   - scripts.json    scripts Lua de base (racine de CardScripts) + scripts des cartes des decks
  *   - decks.json      decks de decks/*.ydk
+ *   - cards-fr.json   noms et textes français { code: [nom, texte] } (si téléchargés)
  *
  * Les autres scripts (decks importés) sont servis à la demande sous /data/scripts/
  * par le serveur Vite (voir vite.config.ts).
@@ -52,6 +53,23 @@ await writeFile(join(OUT, "decks.json"), JSON.stringify(decks));
 await writeFile(join(OUT, "scripts.json"), JSON.stringify(scripts));
 await copyFile(join(DATA, "cards.cdb"), join(OUT, "cards.cdb"));
 
+// Traductions françaises : on ne garde que nom et texte, indexés par code (illustrations comprises).
+let frCount = 0;
+const frRaw = join(DATA, "cards-fr.raw.json");
+if (existsSync(frRaw)) {
+  const raw = JSON.parse(await readFile(frRaw, "utf8")) as { data: { id: number; name: string; desc: string; card_images?: { id: number }[] }[] };
+  const fr: Record<number, [string, string]> = {};
+  for (const c of raw.data) {
+    const entry: [string, string] = [c.name, c.desc];
+    fr[c.id] = entry;
+    for (const img of c.card_images ?? []) fr[img.id] ??= entry;
+    frCount++;
+  }
+  await writeFile(join(OUT, "cards-fr.json"), JSON.stringify(fr));
+} else {
+  console.log("  (pas de textes français : relancer `npm run fetch-data`)");
+}
+
 const size = (s: string) => `${(Buffer.byteLength(s) / 1024).toFixed(0)} Ko`;
-console.log(`public/data : ${decks.length} decks, ${Object.keys(scripts).length} scripts (${size(JSON.stringify(scripts))}), cards.cdb`);
+console.log(`public/data : ${decks.length} decks, ${Object.keys(scripts).length} scripts (${size(JSON.stringify(scripts))}), cards.cdb, ${frCount} cartes en français`);
 if (missing.length) console.log(`  sans script (monstres normaux) : ${missing.join(", ")}`);

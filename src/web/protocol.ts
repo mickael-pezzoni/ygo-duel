@@ -19,6 +19,8 @@ export interface DeckInfo {
 export interface CatalogCard {
   code: number;
   name: string;
+  /** Nom anglais, pour chercher dans les deux langues. */
+  nameEn: string;
   type: number;
   level: number;
   attribute: number;

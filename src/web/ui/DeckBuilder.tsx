@@ -8,8 +8,8 @@ import type { CardMeta, CatalogCard, DeckInfo } from "../protocol.ts";
 import { CardView } from "./CardView.tsx";
 import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts";
 import { addCard, deckProblems, fold, isExtraDeck, LIMITS, removeCard, toYdk, type Section } from "./deckRules.ts";
-import { ATTRIBUTES, RACES, isMonster, typeLine, type CardIndex } from "./text.ts";
-import { missingPictures, pictureUrl, usePictures } from "./pictures.ts";
+import { CardDetail } from "./CardDetail.tsx";
+import { ATTRIBUTES, RACES, isMonster, type CardIndex } from "./text.ts";
 
 export interface DeckBuilderProps {
   builtIn: DeckInfo[];
@@ -118,7 +118,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
         </div>
         <DeckList title="Mes decks" decks={custom} current={currentId} onPick={setCurrentId} empty="Aucun deck : créez-en un ou dupliquez un exemple." />
         <DeckList title="Exemples" decks={builtIn} current={currentId} onPick={setCurrentId} />
-        <Detail code={hover} cards={index} />
+        <CardDetail code={hover} cards={index} />
       </aside>
 
       <section className="builder__deck">
@@ -238,7 +238,8 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
       if (race && !(c.race & race)) return false;
       if (level && c.level !== level) return false;
       if (words.length) {
-        const name = fold(c.name);
+        // Recherche en français comme en anglais.
+        const name = fold(c.name === c.nameEn ? c.name : `${c.name} ${c.nameEn}`);
         if (!words.every((w) => name.includes(w))) return false;
       }
       return true;
@@ -301,19 +302,3 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
   );
 }
 
-function Detail({ code, cards }: { code: number | null; cards: CardIndex }) {
-  const pictures = usePictures();
-  const card = code ? cards.get(code) : undefined;
-  if (!card) return <div className="detail detail--empty">Survolez une carte pour lire son texte.</div>;
-  return (
-    <div className="detail">
-      {pictures && !missingPictures.has(card.code) && (
-        <img className="detail__pic" key={card.code} src={pictureUrl(card.code, "full")} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} />
-      )}
-      <div className="detail__name">{card.name}</div>
-      <div className="detail__type">{typeLine(card)}</div>
-      {isMonster(card.type) && <div className="detail__stats">Niveau {card.level} · ATK {card.attack} / DEF {card.defense}</div>}
-      <p className="detail__desc">{card.desc || "…"}</p>
-    </div>
-  );
-}

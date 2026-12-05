@@ -1,18 +1,19 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
+import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { PlayerKind } from "../../players/createPlayer.ts";
-import type { BoardState, CardMeta, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
+import type { BoardState, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
 import { Board, type PileKind } from "./Board.tsx";
 import { CardView } from "./CardView.tsx";
 import { commandActions, refKey, selectableCards, selectablePlaces, type Action, type CardRef } from "./interaction.ts";
 import { PromptPanel } from "./PromptPanel.tsx";
-import { isMonster, typeLine, type CardIndex } from "./text.ts";
+import { CardDetail } from "./CardDetail.tsx";
+import { type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { loadCustomDecks } from "./customDecks.ts";
 import { DeckBuilder } from "./DeckBuilder.tsx";
-import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
+import { PicturesContext, loadPicturesSetting, savePicturesSetting } from "./pictures.ts";
 
 const SPEEDS = [
   { label: "Lente", delay: 1100 },
@@ -194,7 +195,38 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   // Nouvelle demande : on repart de zéro.
   useEffect(() => { setOpenMenu(null); setSelected([]); setPlaces([]); }, [state.requestId]);
 
-  const commands = useMemo(() => (request ? commandActions(request, cards) : null), [request, cards]);
+  const commands = useMemo(() => {
+    const c = request ? commandActions(request, cards) : null;
+    // Main Phase 1 → Main Phase 2 : on traverse la Battle Phase sans attaquer.
+    if (c && request?.type === OcgMessageType.SELECT_IDLECMD && request.to_bp && board?.phase === OcgPhase.MAIN1) {
+      const bp = c.global.findIndex((a) => a.label === "Battle Phase");
+      c.global.splice(bp + 1, 0, {
+        label: "Main Phase 2", tone: "neutral", skipBattle: true,
+        response: { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.TO_BP, index: null },
+      });
+    }
+    return c;
+  }, [request, cards, board?.phase]);
+  // Changements de phase → piste des phases (à gauche) ; le reste reste dans le panneau.
+  const { phaseActions, otherActions } = useMemo(() => {
+    const phaseActions: Partial<Record<PhaseKey, Action>> = {};
+    const otherActions: Action[] = [];
+    for (const a of commands?.global ?? []) {
+      const k = phaseKey(a);
+      if (k) phaseActions[k] = a;
+      else otherActions.push(a);
+    }
+    return { phaseActions, otherActions };
+  }, [commands]);
+  const skipBattle = useRef(false);
+  const act = (a: Action) => { skipBattle.current = !!a.skipBattle; send(a.response); };
+  useEffect(() => {
+    if (!request || !skipBattle.current) return;
+    if (request.type === OcgMessageType.SELECT_BATTLECMD) {
+      skipBattle.current = false;
+      if (request.to_m2) respond({ type: OcgResponseType.SELECT_BATTLECMD, action: SelectBattleCMDAction.TO_M2, index: null });
+    } else if (request.type === OcgMessageType.SELECT_IDLECMD) skipBattle.current = false;
+  }, [request, respond]);
   const options = useMemo(() => (request ? selectableCards(request) : null), [request]);
   const freePlaces = useMemo(() => (request ? selectablePlaces(request) : null), [request]);
 
@@ -277,8 +309,8 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   const prompt = state.status === "playing" ? (
     <PromptPanel
       request={request} hint={state.hint} retry={state.retry} cards={cards}
-      globalActions={commands?.global ?? []} choices={state.choices} requestId={state.requestId} selected={selected} placesChosen={places.length}
-      onToggle={toggle} onRespond={send} onAutoPlace={autoPlace} onHover={setHover}
+      globalActions={otherActions} choices={state.choices} requestId={state.requestId} selected={selected} placesChosen={places.length}
+      onToggle={toggle} onRespond={send} onGlobal={act} onAutoPlace={autoPlace} onHover={setHover}
     />
   ) : null;
 
@@ -286,7 +318,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
     <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}>
       <div className="rail">
         <LpBox player={opp} label="IA" lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length} />
-        <PhaseStrip phase={board.phase} turn={board.turn} myTurn={myTurn} />
+        <PhaseTrack phase={board.phase} turn={board.turn} myTurn={myTurn} actions={phaseActions} onAction={act} />
         <LpBox player={me} label="Vous" lp={board.players[me].lp} active={myTurn} />
       </div>
       <main className="duel__board" ref={boardRef}>
@@ -321,22 +353,59 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   );
 }
 
-const PHASES: [number[], string, string][] = [
-  [[OcgPhase.DRAW], "DP", "Draw"],
-  [[OcgPhase.STANDBY], "SP", "Standby"],
-  [[OcgPhase.MAIN1], "M1", "Main 1"],
-  [[OcgPhase.BATTLE_START, OcgPhase.BATTLE_STEP, OcgPhase.DAMAGE, OcgPhase.DAMAGE_CAL, OcgPhase.BATTLE], "BP", "Battle"],
-  [[OcgPhase.MAIN2], "M2", "Main 2"],
-  [[OcgPhase.END], "EP", "End"],
+const PHASES: { ids: number[]; short: string; name: string; key?: PhaseKey }[] = [
+  { ids: [OcgPhase.DRAW], short: "DP", name: "Draw" },
+  { ids: [OcgPhase.STANDBY], short: "SP", name: "Standby" },
+  { ids: [OcgPhase.MAIN1], short: "M1", name: "Main 1" },
+  { ids: [OcgPhase.BATTLE_START, OcgPhase.BATTLE_STEP, OcgPhase.DAMAGE, OcgPhase.DAMAGE_CAL, OcgPhase.BATTLE], short: "BP", name: "Battle", key: "bp" },
+  { ids: [OcgPhase.MAIN2], short: "M2", name: "Main 2", key: "m2" },
+  { ids: [OcgPhase.END], short: "EP", name: "End", key: "ep" },
 ];
 
-function PhaseStrip({ phase, turn, myTurn }: { phase: number; turn: number; myTurn: boolean }) {
+type PhaseKey = "bp" | "m2" | "ep";
+
+/** Repère les changements de phase parmi les actions globales (ils vont sur la piste des phases). */
+function phaseKey(a: Action): PhaseKey | null {
+  const r = a.response;
+  if (r.type === OcgResponseType.SELECT_IDLECMD) {
+    if (r.action === SelectIdleCMDAction.TO_BP) return a.skipBattle ? "m2" : "bp";
+    if (r.action === SelectIdleCMDAction.TO_EP) return "ep";
+  }
+  if (r.type === OcgResponseType.SELECT_BATTLECMD) {
+    if (r.action === SelectBattleCMDAction.TO_M2) return "m2";
+    if (r.action === SelectBattleCMDAction.TO_EP) return "ep";
+  }
+  return null;
+}
+
+/** Piste des phases : la phase en cours brille, les phases accessibles sont des boutons. */
+function PhaseTrack({ phase, turn, myTurn, actions, onAction }: {
+  phase: number; turn: number; myTurn: boolean;
+  actions: Partial<Record<PhaseKey, Action>>; onAction(a: Action): void;
+}) {
+  const current = PHASES.findIndex((p) => p.ids.includes(phase));
   return (
     <div className={`phases ${myTurn ? "phases--me" : "phases--opp"}`}>
-      <div className="phases__turn">Tour {turn}<b>{myTurn ? "Votre tour" : "Tour de l'IA"}</b></div>
-      {PHASES.map(([ids, short, long]) => (
-        <div key={short} className={`phases__item ${ids.includes(phase) ? "is-current" : ""}`} title={long}>{short}</div>
-      ))}
+      <div className="phases__turn">
+        <span className="phases__num">Tour {turn}</span>
+        <b>{myTurn ? "Votre tour" : "Tour de l'IA"}</b>
+      </div>
+      <div className="phases__track">
+        {PHASES.map((p, i) => {
+          const action = p.key ? actions[p.key] : undefined;
+          const state = i === current ? "is-current" : i < current ? "is-past" : "";
+          return action ? (
+            <button key={p.short} className={`phase phase--go ${state}`} onClick={() => onAction(action)}
+              title={p.key === "ep" ? "Terminer le tour" : `Passer en ${p.name} Phase`}>
+              <span className="phase__short">{p.short}</span><span className="phase__name">{p.key === "ep" ? "Fin du tour" : p.name}</span>
+            </button>
+          ) : (
+            <div key={p.short} className={`phase ${state}`}>
+              <span className="phase__short">{p.short}</span><span className="phase__name">{p.name}</span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -365,29 +434,37 @@ function LpBox({ label, lp, active, hand, player }: { label: string; lp: number;
   );
 }
 
-function CardDetail({ code, cards }: { code: number | null; cards: CardIndex }) {
-  const card: CardMeta | undefined = code ? cards.get(code) : undefined;
-  const pictures = usePictures();
-  if (!card) return <div className="detail detail--empty">Survolez une carte pour lire son texte.</div>;
-  return (
-    <div className="detail">
-      {pictures && !missingPictures.has(card.code) && (
-        <img className="detail__pic" key={card.code} src={pictureUrl(card.code, "full")} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} />
-      )}
-      <div className="detail__name">{card.name}</div>
-      <div className="detail__type">{typeLine(card)}</div>
-      {isMonster(card.type) && <div className="detail__stats">Niveau {card.level} · ATK {card.attack} / DEF {card.defense}</div>}
-      <p className="detail__desc">{card.desc}</p>
-    </div>
-  );
-}
 
+/** Journal : le tour en cours et le précédent sont dépliés, les plus anciens tiennent sur une ligne. */
 function Log({ entries }: { entries: LogEntry[] }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [entries]);
+  const groups: { head: LogEntry | null; items: LogEntry[] }[] = [];
+  for (const e of entries) {
+    if (e.kind === "turn" || groups.length === 0) groups.push({ head: e.kind === "turn" ? e : null, items: [] });
+    if (e.kind !== "turn") groups[groups.length - 1]!.items.push(e);
+  }
   return (
     <div className="log" ref={ref}>
-      {entries.map((e, i) => <div key={i} className={`log__line log__line--${e.kind}`}>{e.text}</div>)}
+      {groups.map((g, i) => {
+        const key = g.head?.text ?? "début";
+        const recent = i >= groups.length - 2;
+        const open = recent || opened.has(key);
+        const toggle = () => setOpened((o) => { const n = new Set(o); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+        return (
+          <div key={key + i} className={`log__group ${open ? "" : "log__group--closed"}`}>
+            {g.head && (
+              <div className={`log__line log__line--turn ${recent ? "" : "is-toggle"}`} onClick={recent ? undefined : toggle}>
+                {!recent && <span className="log__caret">{open ? "▾" : "▸"}</span>}
+                {g.head.text}
+                {!open && <span className="log__count">{g.items.length} action{g.items.length > 1 ? "s" : ""}</span>}
+              </div>
+            )}
+            {open && g.items.map((e, k) => <div key={k} className={`log__line log__line--${e.kind}`}>{e.text}</div>)}
+          </div>
+        );
+      })}
     </div>
   );
 }

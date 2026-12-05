@@ -7,13 +7,16 @@ navigateur, moteur et IA dans un Web Worker.
 - Moteur : [`@n1xx1/ocgcore-wasm`](https://jsr.io/@n1xx1/ocgcore-wasm) (cœur d'EDOPro en WASM), variante **synchrone** (sans JSPI)
 - Scripts : [ProjectIgnis/CardScripts](https://github.com/ProjectIgnis/CardScripts), préchargés dans une `Map`
 - Cartes : `cards.cdb` de [ProjectIgnis/BabelCDB](https://github.com/ProjectIgnis/BabelCDB), lue avec sql.js
+  (textes anglais), complétée par les noms et textes français officiels de l'API
+  YGOPRODeck (`?language=fr`, ~82 % des cartes ; les autres restent en anglais).
+  Les libellés de choix d'effets (« Destroy 1 monster? ») n'existent qu'en anglais.
 
 ## Lancer
 
 ```bash
 nvm use 22            # Node ≥ 22
 npm install
-npm run fetch-data    # clone CardScripts + télécharge cards.cdb dans data/ (ignoré par git)
+npm run fetch-data    # clone CardScripts + télécharge cards.cdb et les textes français dans data/ (ignoré par git)
 npm run dev           # prépare public/data/ puis lance l'interface : http://localhost:5173
 npm run duel                          # graine aléatoire, J1 heuristique contre J2 aléatoire
 npm run duel -- --p1=heuristic --p2=heuristic
