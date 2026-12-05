@@ -415,12 +415,10 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
     <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}>
       <main className="duel__board" ref={boardRef}>
         <div className="lpcorner lpcorner--opp">
-          <LpBox player={opp} label="IA" lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length} />
-          {!myTurn && <div key={`t${board.turn}`} className="turnflag turnflag--opp"><span>Tour {board.turn}</span><b>L'IA joue</b></div>}
+          <LpBox player={opp} label="IA" lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length} turn={`Tour ${board.turn} · l'IA joue`} />
         </div>
         <div className="lpcorner lpcorner--me">
-          <LpBox player={me} label="Vous" lp={board.players[me].lp} active={myTurn} />
-          {myTurn && <div key={`t${board.turn}`} className="turnflag turnflag--me"><span>Tour {board.turn}</span><b>À vous de jouer</b></div>}
+          <LpBox player={me} label="Vous" lp={board.players[me].lp} active={myTurn} turn={`Tour ${board.turn} · à vous`} />
         </div>
         <Board
           board={board} cards={cards} actions={commands?.byCard ?? new Map()} selectable={selectable} places={placeMap}
@@ -575,7 +573,7 @@ function StatusBox({ status, request, retry }: { status: string; request: unknow
   return <div className="prompt"><div className="prompt__retry">Choix refusé par le moteur, recommencez.</div></div>;
 }
 
-function LpBox({ label, lp, active, hand, player }: { label: string; lp: number; active: boolean; hand?: number; player: number }) {
+function LpBox({ label, lp, active, hand, player, turn }: { label: string; lp: number; active: boolean; hand?: number; player: number; turn: string }) {
   // Variation de LP affichée quelques secondes (« −1900 » en rouge, « +1000 » en vert).
   const prev = useRef(lp);
   const [delta, setDelta] = useState<{ value: number; id: number } | null>(null);
@@ -594,6 +592,7 @@ function LpBox({ label, lp, active, hand, player }: { label: string; lp: number;
       <span className="lp__label">{label}{hand !== undefined && <small> · {hand} en main</small>}</span>
       <span className="lp__value">{shown}</span>
       {delta && <span key={delta.id} className="lp__delta">{delta.value > 0 ? "+" : "−"}{Math.abs(delta.value)}</span>}
+      {active && <span key={turn} className="lp__turn">{turn}</span>}
       <div className="lp__bar"><div style={{ width: `${Math.min(100, (lp / 8000) * 100)}%`, background: lp > 4000 ? "var(--good)" : lp > 2000 ? "var(--warn)" : "var(--bad)" }} /></div>
     </div>
   );

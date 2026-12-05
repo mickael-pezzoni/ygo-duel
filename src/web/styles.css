@@ -1048,15 +1048,15 @@ select {
 .lpcorner .lp__value { font-size: 24px; }
 .lpcorner--opp .lp--active { border-color: #ff6050; box-shadow: 0 0 0 1px #ff6050, 0 0 16px rgba(255,96,80,.3); }
 
-/* « À vous de jouer » / « L'IA joue » à droite des LP du joueur dont c'est le tour */
-.lpcorner { display: flex; align-items: center; gap: 12px; width: auto; }
-.lpcorner .lp { width: 128px; }
-.turnflag {
-  display: flex; flex-direction: column; line-height: 1.15; white-space: nowrap;
-  padding: 7px 14px; border-radius: 10px; border: 1px solid; animation: who-in .4s cubic-bezier(.3,1.6,.5,1);
+/* Tour en cours : onglet accroché au cadre des LP du joueur actif */
+.lpcorner .lp { width: 128px; overflow: visible; }
+.lp__turn {
+  position: absolute; left: 10px; padding: 2px 9px; border-radius: 6px 6px 0 0;
+  font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; white-space: nowrap;
+  color: #04121f; background: #4fb3ff; animation: lp-tab .35s ease-out;
 }
-.turnflag span { font-size: 10px; text-transform: uppercase; letter-spacing: .14em; opacity: .75; }
-.turnflag b { font-size: 14px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; }
-.turnflag--me { color: #04121f; background: linear-gradient(180deg, #8fd0ff, #4fb3ff); border-color: #bfe4ff; animation: who-in .4s cubic-bezier(.3,1.6,.5,1), who-ping 1.8s ease-out infinite; }
-.turnflag--opp { color: #ff9f8f; background: rgba(255,96,80,.12); border-color: rgba(255,96,80,.5); }
-.turnflag--me { color: #8fd0ff; background: rgba(79,179,255,.12); border-color: rgba(79,179,255,.5); animation: who-in .4s cubic-bezier(.3,1.6,.5,1); }
+.lpcorner--me .lp__turn { bottom: 100%; }
+.lpcorner--opp .lp__turn { top: 100%; border-radius: 0 0 6px 6px; color: #2a0805; background: #ff6050; }
+@keyframes lp-tab { from { opacity: 0; transform: translateY(4px); } }
+.lpcorner--opp .lp__turn { animation-name: lp-tab-down; }
+@keyframes lp-tab-down { from { opacity: 0; transform: translateY(-4px); } }
