@@ -1047,3 +1047,15 @@ select {
 .lpcorner .lp { padding: 6px 10px; gap: 2px; }
 .lpcorner .lp__value { font-size: 24px; }
 .lpcorner--opp .lp--active { border-color: #ff6050; box-shadow: 0 0 0 1px #ff6050, 0 0 16px rgba(255,96,80,.3); }
+
+/* « À vous de jouer » / « L'IA joue » à droite des LP du joueur dont c'est le tour */
+.lpcorner { display: flex; align-items: center; gap: 12px; width: auto; }
+.lpcorner .lp { width: 128px; }
+.turnflag {
+  display: flex; flex-direction: column; line-height: 1.15; white-space: nowrap;
+  padding: 7px 14px; border-radius: 10px; border: 1px solid; animation: who-in .4s cubic-bezier(.3,1.6,.5,1);
+}
+.turnflag span { font-size: 10px; text-transform: uppercase; letter-spacing: .14em; opacity: .75; }
+.turnflag b { font-size: 14px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; }
+.turnflag--me { color: #04121f; background: linear-gradient(180deg, #8fd0ff, #4fb3ff); border-color: #bfe4ff; animation: who-in .4s cubic-bezier(.3,1.6,.5,1), who-ping 1.8s ease-out infinite; }
+.turnflag--opp { color: #ff9f8f; background: rgba(255,96,80,.12); border-color: rgba(255,96,80,.5); }

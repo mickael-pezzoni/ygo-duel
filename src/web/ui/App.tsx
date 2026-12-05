@@ -416,16 +416,18 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
       <main className="duel__board" ref={boardRef}>
         <div className="lpcorner lpcorner--opp">
           <LpBox player={opp} label="IA" lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length} />
+          {!myTurn && <div key={`t${board.turn}`} className="turnflag turnflag--opp"><span>Tour {board.turn}</span><b>L'IA joue</b></div>}
         </div>
         <div className="lpcorner lpcorner--me">
           <LpBox player={me} label="Vous" lp={board.players[me].lp} active={myTurn} />
+          {myTurn && <div key={`t${board.turn}`} className="turnflag turnflag--me"><span>Tour {board.turn}</span><b>À vous de jouer</b></div>}
         </div>
         <Board
           board={board} cards={cards} actions={commands?.byCard ?? new Map()} selectable={selectable} places={placeMap}
           openMenu={openMenu} onCard={onCard}
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
           onAction={(a: Action) => send(a.response)} onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
-          phaseBar={<PhaseTrack phase={board.phase} turn={board.turn} myTurn={myTurn} actions={phaseActions} onAction={act}
+          phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act}
             extra={request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD ? otherActions : []} />}
         />
         {request?.type === OcgMessageType.SELECT_CHAIN && (
@@ -528,8 +530,8 @@ function phaseKey(a: Action): PhaseKey | null {
 }
 
 /** Barre des phases (entre le terrain et la main) : la phase en cours brille, les phases accessibles sont des boutons. */
-function PhaseTrack({ phase, turn, myTurn, actions, onAction, extra }: {
-  phase: number; turn: number; myTurn: boolean;
+function PhaseTrack({ phase, myTurn, actions, onAction, extra }: {
+  phase: number; myTurn: boolean;
   actions: Partial<Record<PhaseKey, Action>>; onAction(a: Action): void;
   /** Actions des cartes hors terrain (cimetière, bannies, Extra Deck…). */
   extra: Action[];
@@ -538,7 +540,6 @@ function PhaseTrack({ phase, turn, myTurn, actions, onAction, extra }: {
   return (
     <div className={`phasebar ${myTurn ? "phases--me" : "phases--opp"}`}>
       <div className="phases__track">
-        <div className="phasebar__turn"><span>Tour {turn}</span><b>{myTurn ? "Vous" : "IA"}</b></div>
         {PHASES.map((p, i) => {
           const action = p.key ? actions[p.key] : undefined;
           const state = i === current ? "is-current" : i < current ? "is-past" : "";
