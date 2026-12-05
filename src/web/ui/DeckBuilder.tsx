@@ -115,12 +115,17 @@ export function DeckBuilder(props: DeckBuilderProps) {
     props.onOpenDeck(d.id);
     flash(editable ? "Deck dupliqué" : "Copie créée : vous pouvez la modifier");
   };
-  const remove = () => {
-    if (!deck || !editable || !confirm(`Supprimer « ${deck.name} » ?`)) return;
-    const next = custom.filter((d) => d.id !== deck.id);
-    save(next);
-    props.onOpenDeck(null);
+  /** Deck dont on demande la suppression (fenêtre de confirmation). */
+  const [deleting, setDeleting] = useState<DeckInfo | null>(null);
+  const remove = () => { if (deck && editable) setDeleting(deck); };
+  const confirmDelete = () => {
+    if (!deleting) return;
+    save(custom.filter((d) => d.id !== deleting.id));
+    flash(`« ${deleting.name} » supprimé`);
+    if (props.deckId === deleting.id) props.onOpenDeck(null);
+    setDeleting(null);
   };
+  const confirmModal = deleting && <ConfirmDelete deck={deleting} onConfirm={confirmDelete} onCancel={() => setDeleting(null)} />;
   const rename = (name: string) => { if (deck && editable) update({ ...deck, name }); };
   const exportYdk = () => {
     if (!deck) return;
@@ -247,7 +252,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
     return (
       <div className="gallery">
         {message && <div className="builder__msg gallery__msg">{message}</div>}
-        <DeckGallery title="Mes decks" decks={custom} index={index} onOpen={open} formats={allFormats}
+        <DeckGallery title="Mes decks" decks={custom} index={index} onOpen={open} formats={allFormats} onDelete={setDeleting}
           actions={importButtons}
           first={(
             <button className="deckbox deckbox--new" onClick={() => setChoosing(true)} title="Créer un deck vide">
@@ -258,6 +263,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
         <DeckGallery title="Exemples" note="lecture seule : ouvrez-en un puis « Dupliquer pour modifier »" decks={builtIn} index={index} onOpen={open} formats={allFormats} />
         {onlineModal}
         {choosing && <FormatChooser onPick={create} onClose={() => setChoosing(false)} />}
+        {confirmModal}
       </div>
     );
   }
@@ -305,6 +311,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
         ) : <div className="center"><span className="spinner" /> Chargement des cartes…</div>}
       </section>
       {onlineModal}
+      {confirmModal}
       {drag && <DragGhost drag={drag} cards={index} landing={landing} />}
       {!drag && hover && anchor && index.get(hover.code) && <FloatingSheet code={hover.code} cards={index} anchor={anchor} />}
     </div>
@@ -354,8 +361,10 @@ function hueOf(id: string): number {
   return h;
 }
 
-function DeckGallery({ title, note, decks, index, onOpen, actions, first, formats }: {
+function DeckGallery({ title, note, decks, index, onOpen, actions, first, formats, onDelete }: {
   title: string; note?: string; decks: DeckInfo[]; index: CardIndex; onOpen(id: string): void; formats: Record<FormatId, FormatRules>;
+  /** Decks supprimables (les vôtres) : bouton corbeille sur la boîte. */
+  onDelete?: (deck: DeckInfo) => void;
   actions?: ReactNode; first?: ReactNode;
 }) {
   const pictures = usePictures();
@@ -373,7 +382,8 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first, format
           const ok = deckProblems(d, deckRulesOf(formats, d)).length === 0 && !d.missing?.length;
           const fmt = formatInfo(d.format);
           return (
-            <button key={d.id} className="deckbox" style={{ "--hue": hueOf(d.id) } as CSSProperties} onClick={() => onOpen(d.id)} title={`Ouvrir « ${d.name} »`}>
+            <div key={d.id} className="deckbox__slot">
+            <button className="deckbox" style={{ "--hue": hueOf(d.id) } as CSSProperties} onClick={() => onOpen(d.id)} title={`Ouvrir « ${d.name} »`}>
               <span className="deckbox__stack"><i /><i /><i /></span>
               <span className="deckbox__box">
                 <span className="deckbox__notch" />
@@ -386,6 +396,12 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first, format
                 <b className={ok ? "is-ok" : "is-warn"}>{ok ? "✓" : "⚠"}</b>
               </span>
             </button>
+            {onDelete && (
+              <button className="deckbox__delete" onClick={() => onDelete(d)} title={`Supprimer « ${d.name} »`} aria-label={`Supprimer ${d.name}`}>
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Zm4 2v8h2v-8h-2Zm4 0v8h2v-8h-2Z" /></svg>
+              </button>
+            )}
+            </div>
           );
         })}
       </div>
@@ -764,6 +780,36 @@ function FormatChooser({ onPick, onClose }: { onPick(f: FormatId): void; onClose
           ))}
         </div>
         <p className="setup__note">Le format se change ensuite dans l'éditeur ; la banlist peut y être ignorée.</p>
+      </div>
+    </div>
+  );
+}
+
+/** Confirmation de suppression d'un deck (Échap : annuler, Entrée : supprimer). */
+function ConfirmDelete({ deck, onConfirm, onCancel }: { deck: DeckInfo; onConfirm(): void; onCancel(): void }) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    cancelRef.current?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCancel();
+      else if (e.key === "Enter" && document.activeElement !== cancelRef.current) onConfirm();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onConfirm, onCancel]);
+  const n = deck.main.length + deck.extra.length + (deck.side?.length ?? 0);
+  return (
+    <div className="overlay overlay--top" onClick={onCancel}>
+      <div className="overlay__box confirm" role="alertdialog" aria-labelledby="confirm-title" onClick={(e) => e.stopPropagation()}>
+        <div className="confirm__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Zm4 2v8h2v-8h-2Zm4 0v8h2v-8h-2Z" /></svg>
+        </div>
+        <h2 id="confirm-title">Supprimer « {deck.name} » ?</h2>
+        <p>Ce deck de {n} carte{n > 1 ? "s" : ""} sera définitivement supprimé. Pensez à l'exporter en .ydk si vous voulez le garder.</p>
+        <div className="confirm__actions">
+          <button ref={cancelRef} className="btn" onClick={onCancel}>Annuler</button>
+          <button className="btn btn--danger" onClick={onConfirm}>Supprimer</button>
+        </div>
       </div>
     </div>
   );

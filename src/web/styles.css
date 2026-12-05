@@ -1437,3 +1437,22 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 .formatchooser__opt small { color: var(--muted); font-size: 12px; line-height: 1.35; }
 .setup__format { margin: 0; color: #ffcf9a; font-size: 13px; }
 .vs__stats .fmt, .vs__side .fmt { font-size: 10px; padding: 1px 7px; }
+
+/* Suppression d'un deck : bouton sur la boîte, fenêtre de confirmation */
+.deckbox__slot { position: relative; }
+.deckbox__slot > .deckbox { width: 100%; }
+.deckbox__delete {
+  position: absolute; top: 32px; left: calc(11% + 14px); z-index: 3; width: 30px; height: 30px; border-radius: 8px;
+  display: grid; place-items: center; cursor: pointer; color: #ffd0d0;
+  background: rgba(20, 10, 12, .82); border: 1px solid rgba(255, 110, 110, .45);
+  opacity: 0; transform: scale(.85); transition: opacity .15s, transform .15s, background .15s;
+}
+.deckbox__slot:hover .deckbox__delete, .deckbox__delete:focus-visible { opacity: 1; transform: none; }
+.deckbox__delete:hover { background: #c2343a; color: #fff; border-color: #ff8a8a; }
+@media (hover: none) { .deckbox__delete { opacity: 1; transform: none; } }
+.confirm { max-width: 420px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.confirm h2 { margin: 0; font-size: 19px; }
+.confirm p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.confirm__icon { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; color: #ff8a8a; background: rgba(212, 58, 58, .15); box-shadow: 0 0 0 1px rgba(212, 58, 58, .4); }
+.confirm__actions { display: flex; gap: 10px; margin-top: 8px; }
+.confirm__actions .btn { min-width: 110px; }
