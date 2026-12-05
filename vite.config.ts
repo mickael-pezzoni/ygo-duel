@@ -46,7 +46,7 @@ const PIC_SOURCES = {
  * YGOPRODeck (qui demande qu'on héberge ses propres copies) puis mise en cache.
  */
 const SOUNDS_DIR = fileURLToPath(new URL("./data/sounds/", import.meta.url));
-/** Bruitages façon Yu-Gi-Oh! (myinstants.com) : téléchargés à la première demande, gardés en local (data/ n'est pas versionné). */
+/** Bruitages de data/sounds (non versionné) : déposés à la main, ou téléchargés une fois depuis myinstants.com s'ils sont listés ici. */
 const SOUND_SOURCES: Record<string, string> = {
 };
 
@@ -58,6 +58,7 @@ function duelSounds(): Plugin {
     if (!job) {
       const file = join(SOUNDS_DIR, `${name}.mp3`);
       job = readFile(file).catch(async () => {
+        if (!SOUND_SOURCES[name]) return null;
         const res = await fetch(`https://www.myinstants.com/media/sounds/${SOUND_SOURCES[name]}.mp3`, { headers: { "User-Agent": "ygo-duel-local" } });
         if (!res.ok || !(res.headers.get("content-type") ?? "").includes("audio")) return null;
         const data = Buffer.from(await res.arrayBuffer());
@@ -72,7 +73,7 @@ function duelSounds(): Plugin {
   };
   const middleware: Connect.NextHandleFunction = async (req, res, next) => {
     const match = /^\/data\/sounds\/([a-z-]+)\.mp3$/.exec(req.url?.split("?")[0] ?? "");
-    if (!match || !SOUND_SOURCES[match[1]!]) return next();
+    if (!match) return next();
     const data = await load(match[1]!);
     if (!data) { res.statusCode = 404; res.end(); return; }
     res.setHeader("Content-Type", "audio/mpeg");

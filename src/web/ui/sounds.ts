@@ -1,12 +1,12 @@
 /**
  * Bruitages du duel, synthétisés à la volée (Web Audio). FILES peut en remplacer certains par des
- * sons façon Yu-Gi-Oh! servis par /data/sounds (téléchargés une fois depuis myinstants.com, gardés
- * en local, jamais versionnés) : liste vide pour l'instant.
+ * enregistrements servis par /data/sounds (fichiers locaux, jamais versionnés : data/sounds/draw.mp3
+ * pour la pioche). Fichier absent : son synthétisé à la place.
  * Activés / coupés par le bouton « Sons » (mémorisé dans localStorage).
  */
 
 export type Sfx =
-  | "draw" | "place" | "set" | "destroy" | "activate"
+  | "draw" | "slide" | "place" | "set" | "destroy" | "activate"
   | "impact" | "direct" | "damage" | "bigDamage" | "heal"
   | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose";
 
@@ -15,6 +15,7 @@ export type Sfx =
  * les volumes) et durée maximale jouée (coupée en fondu).
  */
 const FILES: Record<string, { from: number; peak: number; max?: number }> = {
+  draw: { from: 0.11, peak: 0.17 },
 };
 const buffers = new Map<string, AudioBuffer>();
 let loading = false;
@@ -32,13 +33,14 @@ function loadFiles(c: AudioContext) {
 }
 
 /** Joue un fichier (volume égalisé, silence initial coupé). Faux s'il n'est pas (encore) chargé. */
-function file(c: AudioContext, name: string, vol = 1, delay = 0): boolean {
+function file(c: AudioContext, name: string, vol = 1, delay = 0, rate = 1): boolean {
   const buf = buffers.get(name);
   const info = FILES[name];
   if (!buf || !info) return false;
   const at = c.currentTime + delay;
   const src = c.createBufferSource();
   src.buffer = buf;
+  src.playbackRate.value = rate;
   const g = c.createGain();
   const level = Math.min(4, 0.9 / info.peak) * vol;
   g.gain.setValueAtTime(level, at);
@@ -132,7 +134,10 @@ export function sfx(name: Sfx) {
   const c = audio();
   if (!c) return;
   switch (name) {
-    case "draw": // frottement de carte qui glisse
+    case "draw": // pioche : l'enregistrement (légèrement varié à chaque carte), sinon le son synthétisé
+      if (file(c, "draw", 1, 0, 0.94 + Math.random() * 0.12)) break;
+    // fallthrough
+    case "slide": // frottement de carte qui glisse
       noise(c, { type: "bandpass", f0: 1800, f1: 5200, q: 1.4, dur: 0.16, vol: 0.35, attack: 0.02 });
       break;
     case "place": // carte posée sur le tapis
@@ -201,6 +206,9 @@ export function sfx(name: Sfx) {
   }
 }
 
+/** Écart entre deux cartes piochées d'affilée (ms), pour que chaque son de pioche s'entende. */
+export const DRAW_STEP = 170;
+
 /**
  * Sons d'un lot d'événements quand les animations sont coupées :
  * un son par type d'action, sans attendre (pas de minutage visuel à suivre).
@@ -216,7 +224,11 @@ export function sfxForEvents(events: { kind: string; [k: string]: unknown }[], m
   for (const e of events) {
     const k = e.kind;
     if (k === "turn") once(e.player === me ? "myTurn" : "oppTurn");
-    else if (k === "draw") once("draw");
+    else if (k === "draw") {
+      // Un son par carte piochée, en rythme (main de départ comprise).
+      if (!played.has("draw")) (e.codes as unknown[]).forEach((_, i) => setTimeout(() => sfx("draw"), i * DRAW_STEP));
+      played.add("draw");
+    }
     else if (k === "activate") once("activate");
     else if (k === "negated") once("negated");
     else if (k === "attack") once(e.to ? "impact" : "direct", 250);

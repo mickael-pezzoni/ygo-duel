@@ -4,7 +4,7 @@
  * « arrivent » sont masquées jusqu'à ce que leur fantôme se pose.
  */
 import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
-import { sfx } from "./sounds.ts";
+import { DRAW_STEP, sfx } from "./sounds.ts";
 import type { FxEvent, FxRef } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "./pictures.ts";
 import type { CardIndex } from "./text.ts";
@@ -398,7 +398,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         const targets = drawTargets(e.player, e.codes.length);
         if (!deck || targets.length === 0) break;
         await Promise.all(targets.map(async (slot, i) => {
-          await wait(i * t(110));
+          await wait(i * t(DRAW_STEP));
           sfx("draw");
           await fly(e.codes[i] ?? 0, e.player !== ctx.me, deck, slot, t(420));
         }));
@@ -412,7 +412,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         if (!from || !to || from === to) break;
         const onField = e.to.location === OcgLocation.MZONE || e.to.location === OcgLocation.SZONE;
         if (e.destroyed) sfx("destroy");
-        else if (!onField) sfx("draw");
+        else if (!onField) sfx("slide");
         await fly(e.code, e.faceDown, from, to, t(e.destroyed ? 420 : 380), { destroyed: e.destroyed, fromDefense: e.fromDefense, toDefense: e.toDefense });
         if (onField && !e.destroyed) sfx(e.faceDown ? "set" : "place");
         break;
