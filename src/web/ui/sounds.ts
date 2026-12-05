@@ -1,12 +1,58 @@
 /**
- * Bruitages du duel, synthétisés à la volée (Web Audio) : aucun fichier son.
+ * Bruitages du duel. Invocations (normale, spéciale, Fusion) : sons façon Yu-Gi-Oh! servis par
+ * /data/sounds (téléchargés une fois depuis myinstants.com et gardés en local, jamais versionnés).
+ * Le reste, ou si un fichier manque, est synthétisé à la volée (Web Audio).
  * Activés / coupés par le bouton « Sons » (mémorisé dans localStorage).
  */
 
 export type Sfx =
   | "draw" | "place" | "set" | "destroy" | "summon" | "special" | "activate"
   | "charge" | "impact" | "direct" | "damage" | "bigDamage" | "heal"
-  | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose";
+  | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose"
+  | "fusion";
+
+/**
+ * Fichiers de /data/sounds : début du son (silence initial coupé, s), crête mesurée (pour égaliser
+ * les volumes) et durée maximale jouée (coupée en fondu).
+ */
+const FILES: Record<string, { from: number; peak: number; max?: number }> = {
+  summon: { from: 0.36, peak: 0.96 }, special: { from: 0.37, peak: 0.98 }, fusion: { from: 0.29, peak: 0.92 },
+};
+const buffers = new Map<string, AudioBuffer>();
+let loading = false;
+
+function loadFiles(c: AudioContext) {
+  if (loading) return;
+  loading = true;
+  for (const name of Object.keys(FILES)) {
+    void fetch(`${import.meta.env.BASE_URL}data/sounds/${name}.mp3`)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => c.decodeAudioData(b))
+      .then((buf) => buffers.set(name, buf))
+      .catch(() => { /* indisponible : son synthétisé à la place */ });
+  }
+}
+
+/** Joue un fichier (volume égalisé, silence initial coupé). Faux s'il n'est pas (encore) chargé. */
+function file(c: AudioContext, name: string, vol = 1, delay = 0): boolean {
+  const buf = buffers.get(name);
+  const info = FILES[name];
+  if (!buf || !info) return false;
+  const at = c.currentTime + delay;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const g = c.createGain();
+  const level = Math.min(4, 0.9 / info.peak) * vol;
+  g.gain.setValueAtTime(level, at);
+  const length = Math.min(buf.duration - info.from, info.max ?? Infinity);
+  if (info.max) {
+    g.gain.setValueAtTime(level, at + length - 0.25);
+    g.gain.linearRampToValueAtTime(0.0001, at + length);
+  }
+  src.connect(g).connect(master!);
+  src.start(at, info.from, length);
+  return true;
+}
 
 const KEY = "ygo.sounds";
 let enabled = localStorage.getItem(KEY) !== "0";
@@ -18,6 +64,8 @@ export function soundsOn(): boolean { return enabled; }
 export function setSounds(on: boolean) {
   enabled = on;
   localStorage.setItem(KEY, on ? "1" : "0");
+  // Appelé depuis un clic : le navigateur autorise à démarrer le son à ce moment-là.
+  if (on) audio();
 }
 
 function audio(): AudioContext | null {
@@ -29,6 +77,7 @@ function audio(): AudioContext | null {
     // Un léger compresseur évite que les sons superposés saturent.
     const comp = ctx.createDynamicsCompressor();
     master.connect(comp).connect(ctx.destination);
+    loadFiles(ctx);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -36,9 +85,11 @@ function audio(): AudioContext | null {
   if (ctx.state === "suspended") void ctx.resume();
   return ctx;
 }
-// Les navigateurs n'autorisent le son qu'après une interaction : on réveille le contexte au premier clic.
+// Les navigateurs n'autorisent le son qu'après une interaction : on (ré)veille le contexte à chaque clic ou touche.
 if (typeof window !== "undefined") {
-  window.addEventListener("pointerdown", () => { if (enabled) audio(); }, { once: true });
+  const wake = () => { if (enabled && (!ctx || ctx.state === "suspended")) audio(); };
+  window.addEventListener("pointerdown", wake);
+  window.addEventListener("keydown", wake);
 }
 
 /** Enveloppe : attaque rapide, décroissance exponentielle. */
@@ -100,11 +151,13 @@ export function sfx(name: Sfx) {
       tone(c, { type: "sawtooth", f0: 220, f1: 55, dur: 0.3, vol: 0.12 });
       break;
     case "summon": // montée lumineuse
+      if (file(c, "summon", 0.8)) break;
       tone(c, { type: "triangle", f0: 220, f1: 660, dur: 0.28, vol: 0.22, attack: 0.03 });
       noise(c, { type: "bandpass", f0: 1200, f1: 4000, q: 2, dur: 0.25, vol: 0.12, attack: 0.04 });
       tone(c, { f0: 880, at: 0.22, dur: 0.35, vol: 0.12 });
       break;
     case "special":
+      if (file(c, "special", 0.8)) break;
       tone(c, { type: "triangle", f0: 260, f1: 1040, dur: 0.35, vol: 0.22, attack: 0.03 });
       tone(c, { type: "sine", f0: 390, f1: 1560, dur: 0.35, vol: 0.1, attack: 0.03 });
       noise(c, { type: "bandpass", f0: 2000, f1: 7000, q: 2, dur: 0.3, vol: 0.14, attack: 0.05 });
@@ -159,6 +212,10 @@ export function sfx(name: Sfx) {
       break;
     case "win":
       notes(c, [523, 659, 784, 1047, 784, 1047], 0.11, { type: "triangle", dur: 0.45, vol: 0.16 });
+      break;
+    case "fusion":
+      if (file(c, "fusion", 0.8)) break;
+      sfx("special");
       break;
     case "lose":
       notes(c, [392, 370, 349, 262], 0.22, { type: "triangle", dur: 0.6, vol: 0.15 });

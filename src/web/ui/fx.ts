@@ -3,7 +3,7 @@
  * Web Animations API. Le plateau affiche déjà l'état final : les cartes qui
  * « arrivent » sont masquées jusqu'à ce que leur fantôme se pose.
  */
-import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
+import { OcgLocation, OcgPhase, OcgType } from "@n1xx1/ocgcore-wasm";
 import { sfx } from "./sounds.ts";
 import type { FxEvent, FxRef } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "./pictures.ts";
@@ -309,6 +309,12 @@ function lpFloat(player: number, delta: number, ms: number) {
   ], { duration: ms, easing: "ease-out" }).finished.then(() => el.remove(), () => el.remove());
 }
 
+/** Son d'invocation : Fusion, spéciale ou normale. */
+function summonSound(code: number, special: boolean, cards: CardIndex): "summon" | "special" | "fusion" {
+  if (!special) return "summon";
+  return (cards.get(code)?.type ?? 0) & OcgType.FUSION ? "fusion" : "special";
+}
+
 async function banner(text: string, cls: string, ms: number) {
   const board = document.querySelector(".duel__board");
   if (!board) return;
@@ -421,7 +427,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
       case "summon": {
         const at = find(e.at);
         if (!at) break;
-        sfx(e.special ? "special" : "summon");
+        sfx(summonSound(e.code, e.special, ctx.cards));
         burst(at, e.special ? "#5fd3ff" : "#ffd25e", e.special ? 2.8 : 2.2);
         const card = at.querySelector<HTMLElement>(":scope > .card");
         if (card) {

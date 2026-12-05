@@ -45,6 +45,48 @@ const PIC_SOURCES = {
  * data/pics/, ou téléchargée une seule fois depuis la banque d'images de
  * YGOPRODeck (qui demande qu'on héberge ses propres copies) puis mise en cache.
  */
+const SOUNDS_DIR = fileURLToPath(new URL("./data/sounds/", import.meta.url));
+/** Bruitages façon Yu-Gi-Oh! (myinstants.com) : téléchargés à la première demande, gardés en local (data/ n'est pas versionné). */
+const SOUND_SOURCES: Record<string, string> = {
+  summon: "yu-gi-oh-summon_2z9mfko", special: "yu-gi-oh-special-summon", fusion: "yu-gi-oh-fusion",
+};
+
+/** Sert /data/sounds/<nom>.mp3, en le téléchargeant une fois depuis myinstants.com. */
+function duelSounds(): Plugin {
+  const pending = new Map<string, Promise<Buffer | null>>();
+  const load = (name: string) => {
+    let job = pending.get(name);
+    if (!job) {
+      const file = join(SOUNDS_DIR, `${name}.mp3`);
+      job = readFile(file).catch(async () => {
+        const res = await fetch(`https://www.myinstants.com/media/sounds/${SOUND_SOURCES[name]}.mp3`, { headers: { "User-Agent": "ygo-duel-local" } });
+        if (!res.ok || !(res.headers.get("content-type") ?? "").includes("audio")) return null;
+        const data = Buffer.from(await res.arrayBuffer());
+        await mkdir(SOUNDS_DIR, { recursive: true });
+        await writeFile(file, data);
+        return data;
+      }).catch(() => null);
+      pending.set(name, job);
+      void job.then((data) => { if (!data) pending.delete(name); });
+    }
+    return job;
+  };
+  const middleware: Connect.NextHandleFunction = async (req, res, next) => {
+    const match = /^\/data\/sounds\/([a-z-]+)\.mp3$/.exec(req.url?.split("?")[0] ?? "");
+    if (!match || !SOUND_SOURCES[match[1]!]) return next();
+    const data = await load(match[1]!);
+    if (!data) { res.statusCode = 404; res.end(); return; }
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Cache-Control", "public, max-age=604800");
+    res.end(data);
+  };
+  return {
+    name: "duel-sounds",
+    configureServer: (server) => { server.middlewares.use(middleware); },
+    configurePreviewServer: (server) => { server.middlewares.use(middleware); },
+  };
+}
+
 function cardPictures(): Plugin {
   const pending = new Map<string, Promise<Buffer | null>>();
   let active = 0;
@@ -165,7 +207,7 @@ function onlineDecks(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), cardScripts(), cardPictures(), onlineDecks()],
+  plugins: [react(), cardScripts(), cardPictures(), duelSounds(), onlineDecks()],
   resolve: {
     alias: [{ find: /^@n1xx1\/ocgcore-wasm$/, replacement: ocgcoreEntry }],
   },
