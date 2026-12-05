@@ -253,13 +253,6 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
     if (winner !== null) sfx(winner === board.me ? "win" : "lose");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [winner]);
-  // Abscisse de la souris (sans re-rendu) : la fiche de survol s'ouvre du côté opposé.
-  const mouseX = useRef(0);
-  useEffect(() => {
-    const move = (e: MouseEvent) => { mouseX.current = e.clientX; };
-    window.addEventListener("mousemove", move);
-    return () => window.removeEventListener("mousemove", move);
-  }, []);
   // Fiches épinglées au clic droit : deux au plus, [gauche, droite].
   const [pins, setPins] = useState<[number | null, number | null]>([null, null]);
   // Menu du clic droit sur une carte, et fenêtre des monstres liés.
@@ -416,9 +409,8 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
 
   if (!board) return <div className="center"><span className="spinner" /> Mélange des decks…</div>;
 
-  // Côté de la fiche de survol : à l'opposé de la souris, sinon le côté libre d'épingle.
-  const opposite: 0 | 1 = mouseX.current > window.innerWidth * 0.5 ? 0 : 1;
-  const hoverSide: 0 | 1 = pins[opposite] === null || pins[1 - opposite] !== null ? opposite : (1 - opposite) as 0 | 1;
+  // Côté de la fiche de survol : toujours à droite, sauf si une fiche y est épinglée (alors à gauche si libre).
+  const hoverSide: 0 | 1 = pins[1] !== null && pins[0] === null ? 0 : 1;
   const hoverShown = hover !== null && cards.has(hover) && !pins.includes(hover);
   const togglePin = (code: number) => setPins((p) => {
     const at = p.indexOf(code);
