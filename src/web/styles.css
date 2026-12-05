@@ -1456,3 +1456,20 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 .confirm__icon { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; color: #ff8a8a; background: rgba(212, 58, 58, .15); box-shadow: 0 0 0 1px rgba(212, 58, 58, .4); }
 .confirm__actions { display: flex; gap: 10px; margin-top: 8px; }
 .confirm__actions .btn { min-width: 110px; }
+
+/* Icônes Lucide : alignées sur le texte des boutons */
+.lucide { flex: none; }
+.btn, .toggle, .tabs button, .linkbtn, .ctxmenu button, .speed span, .builder__ok, .builder__problems span,
+.setup__error, .center.error, .formatbar__ignore, .formatbar__state, .logdock__label, .deckbox__meta b,
+.hovercard__pin button, .missing__drop, .links__close, .logdock__close, .logdock__caret, .vs__arrow {
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.btn, .toggle, .tabs button { justify-content: center; }
+.btn--small .lucide { width: 14px; height: 14px; }
+.missing__drop, .vs__arrow { justify-content: center; }
+.speed span { gap: 4px; }
+.tabs button .lucide { opacity: .85; }
+.tabs button.is-current .lucide { color: var(--accent); opacity: 1; }
+.toggle.is-on .lucide { color: inherit; }
+.deckbox__plus { display: grid; place-items: center; }
+.menu .btn { justify-content: flex-start; }

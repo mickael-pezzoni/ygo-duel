@@ -3,6 +3,8 @@
  * matériels Xyz…) : grandes images rangées par zone, clic pour choisir.
  * Elle peut être réduite pour regarder le terrain, puis rouverte.
  */
+import { Maximize2, Minimize2 } from "lucide-react";
+import { ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPosition, OcgResponseType } from "@n1xx1/ocgcore-wasm";
 import type { SelectRequest } from "../../players/Player.ts";
 import { useEffect, useState, type ReactNode } from "react";
@@ -74,7 +76,7 @@ export function PickModal({ request, title, options, picked, selection, cards, e
     return (
       <div className="pickmodal__pill">
         <span>{title}</span>
-        <button className="btn btn--primary" onClick={() => setReduced(false)}>Revenir au choix</button>
+        <button className="btn btn--primary" onClick={() => setReduced(false)}><Maximize2 {...ICON} />Revenir au choix</button>
       </div>
     );
   }
@@ -87,7 +89,7 @@ export function PickModal({ request, title, options, picked, selection, cards, e
             <h3>{title}</h3>
             <span className="pickmodal__progress">{progress}</span>
           </div>
-          <button className="btn" onClick={() => setReduced(true)} title="Réduire pour regarder le terrain">Voir le terrain</button>
+          <button className="btn" onClick={() => setReduced(true)} title="Réduire pour regarder le terrain"><Minimize2 {...ICON} />Voir le terrain</button>
         </header>
         <div className="pickmodal__body">
           {[...groups].map(([label, indices]) => (

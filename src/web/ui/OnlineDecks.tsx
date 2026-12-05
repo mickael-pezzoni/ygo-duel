@@ -3,6 +3,8 @@
  * et « Importer » en fait une copie dans « Mes decks ». Les cartes que notre
  * base ne connaît pas (trop récentes, sans script) sont retirées et signalées.
  */
+import { ChevronDown, Download, X } from "lucide-react";
+import { ICON } from "./icons.tsx";
 import { useEffect, useMemo, useState } from "react";
 import type { DeckInfo, MissingCard } from "../protocol.ts";
 import type { FormatId } from "../formats.ts";
@@ -192,7 +194,7 @@ export function OnlineDecks({ index, onImport, onClose }: {
       <div className="online__box" onClick={(e) => e.stopPropagation()}>
         <header className="online__head">
           <h2>Decks en ligne <small>publiés par les joueurs sur YGOPRODeck</small></h2>
-          <button className="btn" onClick={onClose}>Fermer</button>
+          <button className="btn" onClick={onClose}><X {...ICON} />Fermer</button>
         </header>
         <div className="online__filters">
           <input className="search__text" autoFocus placeholder="Nom du deck (en anglais : Blue-Eyes, Dark Magician, HERO…)"
@@ -221,7 +223,7 @@ export function OnlineDecks({ index, onImport, onClose }: {
             {loading && <li className="online__status"><span className="spinner" /> Recherche…</li>}
             {error && <li className="online__status">{error}</li>}
             {!loading && !error && results.length === 0 && <li className="online__status">Aucun deck trouvé.</li>}
-            {!loading && more && <li><button className="btn online__more" onClick={() => setOffset(results.length)}>Plus de decks</button></li>}
+            {!loading && more && <li><button className="btn online__more" onClick={() => setOffset(results.length)}><ChevronDown {...ICON} />Plus de decks</button></li>}
           </ul>
           <DeckPreview deck={picked} unknown={picked ? unknown(picked) : 0} index={index} texts={texts} pictures={pictures} onImport={(d) => void importDeck(d)} />
         </div>
@@ -251,7 +253,7 @@ function DeckPreview({ deck, unknown, index, texts, pictures, onImport }: {
           <b>{deck.name}</b>
           <a href={deck.url} target="_blank" rel="noreferrer">voir sur YGOPRODeck ↗</a>
         </div>
-        <button className="btn btn--primary" onClick={() => onImport(deck)}>Importer dans Mes decks</button>
+        <button className="btn btn--primary" onClick={() => onImport(deck)}><Download {...ICON} />Importer dans Mes decks</button>
       </div>
       {unknown > 0 && (
         <p className="online__warn">{unknown} carte(s) absente(s) de notre base (souvent trop récentes, en pointillés) :

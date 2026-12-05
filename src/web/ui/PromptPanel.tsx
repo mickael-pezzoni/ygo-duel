@@ -1,4 +1,6 @@
 /** Panneau « à vous de jouer » : explique la demande en cours et propose les réponses. */
+import { Wand2 } from "lucide-react";
+import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgResponseType, ocgAttributeParse, ocgRaceParse } from "@n1xx1/ocgcore-wasm";
 import { useMemo, useState } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
@@ -60,7 +62,7 @@ export function PromptPanel(props: PromptPanelProps) {
           <p className="prompt__help">Jouez une carte en surbrillance, ou changez de phase sous le terrain.</p>
           <div className="prompt__buttons">
             {props.globalActions.map((a, i) => (
-              <button key={i} className={`btn btn--${a.tone ?? "neutral"}`} onClick={() => props.onGlobal(a)}>{a.label}</button>
+              <button key={i} className={`btn btn--${a.tone ?? "neutral"}`} onClick={() => props.onGlobal(a)}><ActionLabel label={a.label} /></button>
             ))}
           </div>
         </>
@@ -113,7 +115,7 @@ export function PromptPanel(props: PromptPanelProps) {
       body = (
         <>
           <p className="prompt__help">Cliquez sur une zone en surbrillance{req.count > 1 ? ` (${props.placesChosen}/${req.count})` : ""}.</p>
-          <div className="prompt__buttons"><button className="btn" onClick={props.onAutoPlace}>Au plus simple</button></div>
+          <div className="prompt__buttons"><button className="btn" onClick={props.onAutoPlace}><Wand2 {...ICON} />Au plus simple</button></div>
         </>
       );
       break;

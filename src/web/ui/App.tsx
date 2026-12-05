@@ -1,4 +1,6 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Film, Gauge, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, Pin, PinOff, Puzzle, RotateCcw, ScrollText, Swords, TriangleAlert, Volume2, VolumeX, X } from "lucide-react";
+import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
@@ -65,37 +67,37 @@ export function App() {
           {state.status !== "loading" && state.status !== "error" && (
             <nav className="tabs">
               <button className={view === "play" ? "is-current" : ""} onClick={() => navigate({ page: inDuel ? "duel" : "setup" })}>
-                {state.status === "playing" ? "Duel en cours" : "Jouer"}
+                <Swords {...ICON} />{state.status === "playing" ? "Duel en cours" : "Jouer"}
               </button>
-              <button className={view === "decks" ? "is-current" : ""} onClick={() => navigate({ page: "decks", deckId: null })}>Mes decks</button>
+              <button className={view === "decks" ? "is-current" : ""} onClick={() => navigate({ page: "decks", deckId: null })}><Layers {...ICON} />Mes decks</button>
             </nav>
           )}
         </div>
         {view === "play" && inDuel && (
           <div className="topbar__tools">
             <div className="speed" title="Vitesse de jeu de l'IA">
-              <span>IA</span>
+              <span><Gauge {...ICON} />IA</span>
               {SPEEDS.map((s, i) => (
                 <button key={i} className={i === speed ? "is-on" : ""} title={s.label}
                   onClick={() => { setSpeed(i); setDelay(s.delay); }}>{s.label}</button>
               ))}
             </div>
             <button className={`toggle ${pictures ? "is-on" : ""}`} title="Images des cartes"
-              onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>Images</button>
+              onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>{pictures ? <Image {...ICON} /> : <ImageOff {...ICON} />}Images</button>
             <button className={`toggle ${animated ? "is-on" : ""}`} title="Déplacements, invocations, activations, attaques…"
-              onClick={() => { setAnimated(!animated); setAnimations(!animated); }}>Animations</button>
+              onClick={() => { setAnimated(!animated); setAnimations(!animated); }}><Film {...ICON} />Animations</button>
             <button className={`toggle ${sounds ? "is-on" : ""}`} title="Bruitages : pioche, invocations, attaques, dégâts…"
-              onClick={() => { setSounds(!sounds); setSoundsState(!sounds); }}>Sons</button>
+              onClick={() => { setSounds(!sounds); setSoundsState(!sounds); }}>{sounds ? <Volume2 {...ICON} /> : <VolumeX {...ICON} />}Sons</button>
             <button className={`toggle ${manualZones ? "is-on" : ""}`}
               title="Choisir soi-même la zone où poser chaque carte (sinon : automatiquement, du centre vers les bords)"
-              onClick={() => setManualZones(!manualZones)}>Zones manuelles</button>
-            <button className="toggle toggle--quit" onClick={toSetup}>Quitter le duel</button>
+              onClick={() => setManualZones(!manualZones)}><Grid3x3 {...ICON} />Zones manuelles</button>
+            <button className="toggle toggle--quit" onClick={toSetup}><LogOut {...ICON} />Quitter le duel</button>
           </div>
         )}
       </header>
 
       {state.status === "loading" && <div className="center"><span className="spinner" /> Chargement du moteur et des cartes…</div>}
-      {state.status === "error" && <div className="center error">⚠ {state.error}</div>}
+      {state.status === "error" && <div className="center error"><TriangleAlert {...ICON} /> {state.error}</div>}
       {view === "decks" && state.status !== "loading" && state.status !== "error" && (
         <DeckBuilder builtIn={state.decks} catalog={state.catalog} cards={state.cards}
           requestCatalog={requestCatalog} requestCards={requestCards}
@@ -161,12 +163,12 @@ function DeckPicker({ side, label, value, all, onChange, options }: {
       <div className="vs__who">{label}</div>
       <DeckFan deck={deck} />
       <div className="vs__pick">
-        <button className="vs__arrow" onClick={() => step(-1)} aria-label="Deck précédent">‹</button>
+        <button className="vs__arrow" onClick={() => step(-1)} aria-label="Deck précédent"><ChevronLeft size={20} aria-hidden /></button>
         <div className="vs__name">
           <span>{deck?.name ?? "—"}</span>
           <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>{options}</select>
         </div>
-        <button className="vs__arrow" onClick={() => step(1)} aria-label="Deck suivant">›</button>
+        <button className="vs__arrow" onClick={() => step(1)} aria-label="Deck suivant"><ChevronRight size={20} aria-hidden /></button>
       </div>
       <div className="vs__counts">
         <span className={n < 40 || n > 60 ? "warn" : ""}>{n} cartes</span>
@@ -247,14 +249,14 @@ function Setup({ decks: builtIn, loadMs, error, onStart, onManageDecks }: {
       {myFormat.id !== oppFormat.id && (myFormat.id !== "libre" || oppFormat.id !== "libre") && (
         <p className="setup__format">Formats différents ({myFormat.label} / {oppFormat.label}) : le duel suit les règles de votre deck.</p>
       )}
-      {error && <p className="setup__error">⚠ {error}</p>}
+      {error && <p className="setup__error"><TriangleAlert {...ICON} /> {error}</p>}
       <button className="duelbtn" onClick={() => onStart({
         myDeck: toChoice(myDeck), oppDeck: toChoice(oppDeck), ai, rules: myFormat.rules,
         goFirst: first === "random" ? Math.random() < 0.5 : first === "yes",
       })}>Duel !</button>
       <p className="setup__note">
         Créez ou importez vos decks dans{" "}
-        <button className="linkbtn" onClick={onManageDecks}>Mes decks →</button>
+        <button className="linkbtn" onClick={onManageDecks}>Mes decks <ArrowRight size={14} aria-hidden /></button>
         {" "}· moteur EDOPro prêt en {loadMs} ms · {myFormat.id === "libre" ? "" : `${myFormat.label} : `}{RULES_LABEL[myFormat.rules]}
       </p>
     </div>
@@ -493,7 +495,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
           <div className="boardprompt boardprompt--chain">
             <span className="boardprompt__context">{state.log.at(-1)?.text}</span>
             <span className="boardprompt__title">{request.forced ? "Vous devez activer un effet" : "Répondre ? Cliquez sur une carte qui brille"}</span>
-            {otherActions.map((a, i) => <button key={i} className="btn btn--primary" onClick={() => act(a)}>{a.label}</button>)}
+            {otherActions.map((a, i) => <button key={i} className="btn btn--primary" onClick={() => act(a)}><ActionLabel label={a.label} /></button>)}
             {!request.forced && (
               <button className="btn" onClick={() => send({ type: OcgResponseType.SELECT_CHAIN, index: null })}>Ne pas répondre</button>
             )}
@@ -545,7 +547,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
           <div className="hovercard__box">
             <div className="hovercard__pin">
               <span>Épinglée</span>
-              <button onClick={() => togglePin(code)} title="Désépingler">✕</button>
+              <button onClick={() => togglePin(code)} title="Désépingler"><PinOff size={14} aria-hidden /></button>
             </div>
             <CardSheet code={code} cards={cards} compact />
           </div>
@@ -569,12 +571,12 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
           <div className="ctxmenu" style={{ left: Math.min(ctxMenu.x, window.innerWidth - 270), top: Math.min(ctxMenu.y, window.innerHeight - 110) }}>
             <div className="ctxmenu__title">{meta.name}</div>
             <button onClick={() => { togglePin(ctxMenu.code); close(); }}>
-              {pins.includes(ctxMenu.code) ? "Désépingler la fiche" : "Épingler la fiche"}
+              {pins.includes(ctxMenu.code) ? <><PinOff {...ICON} />Désépingler la fiche</> : <><Pin {...ICON} />Épingler la fiche</>}
             </button>
             {extraCard
-              ? <button onClick={() => { setLinksOf(ctxMenu.code); close(); }}>Matériaux et ce que j'ai</button>
+              ? <button onClick={() => { setLinksOf(ctxMenu.code); close(); }}><Puzzle {...ICON} />Matériaux et ce que j'ai</button>
               : <button disabled={n === 0} onClick={() => { setLinksOf(ctxMenu.code); close(); }}>
-                  {n ? `Monstres liés de l'Extra Deck (${n})` : "Aucun monstre lié dans l'Extra Deck"}
+                  <Link2 {...ICON} />{n ? `Monstres liés de l'Extra Deck (${n})` : "Aucun monstre lié dans l'Extra Deck"}
                 </button>}
           </div>
         );
@@ -588,8 +590,8 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
             <h2>{state.result.winner === null ? "Match nul" : state.result.winner === me ? "Victoire !" : "Défaite"}</h2>
             <p>Tour {state.result.turns} · LP {state.result.lp[me]} contre {state.result.lp[opp]}</p>
             <div className="prompt__buttons">
-              <button className="btn btn--primary" onClick={onReplay}>Rejouer</button>
-              <button className="btn" onClick={onSetup}>Changer de decks</button>
+              <button className="btn btn--primary" onClick={onReplay}><RotateCcw {...ICON} />Rejouer</button>
+              <button className="btn" onClick={onSetup}><Layers {...ICON} />Changer de decks</button>
             </div>
           </div>
         </div>
@@ -655,7 +657,7 @@ function PhaseTrack({ phase, myTurn, actions, onAction, extra }: {
       </div>
       {extra.length > 0 && (
         <div className="phasebar__extra">
-          {extra.map((a, i) => <button key={i} className="btn btn--primary" onClick={() => onAction(a)}>{a.label}</button>)}
+          {extra.map((a, i) => <button key={i} className="btn btn--primary" onClick={() => onAction(a)}><ActionLabel label={a.label} /></button>)}
         </div>
       )}
     </div>
@@ -707,15 +709,15 @@ function LogDock({ entries }: { entries: LogEntry[] }) {
         <div className="logdock__panel">
           <div className="logdock__head">
             <span>Journal</span>
-            <button className="logdock__close" onClick={() => setOpen(false)} title="Fermer">✕</button>
+            <button className="logdock__close" onClick={() => setOpen(false)} title="Fermer"><X size={16} aria-hidden /></button>
           </div>
           <Log entries={entries} />
         </div>
       )}
       <button className="logdock__bar" onClick={() => setOpen((o) => !o)} title={open ? "Fermer le journal" : "Voir l'historique du duel"}>
-        <span className="logdock__label">Journal{turn ? ` · ${turn.text.replace(/\s*—.*$/, "")}` : ""}</span>
+        <span className="logdock__label"><ScrollText size={14} aria-hidden />Journal{turn ? ` · ${turn.text.replace(/\s*—.*$/, "")}` : ""}</span>
         <span className="logdock__last">{last?.text ?? "—"}</span>
-        <span className="logdock__caret">{open ? "▾" : "▴"}</span>
+        <span className="logdock__caret">{open ? <ChevronDown size={16} aria-hidden /> : <ChevronUp size={16} aria-hidden />}</span>
       </button>
     </div>
   );

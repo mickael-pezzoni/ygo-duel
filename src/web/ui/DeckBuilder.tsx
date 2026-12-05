@@ -2,6 +2,8 @@
  * Éditeur de decks : liste des decks (exemples en lecture seule + decks de
  * l'utilisateur), contenu du deck courant, recherche dans toutes les cartes.
  */
+import { ArrowLeft, ChevronDown, CircleCheck, Copy, Download, Globe, Plus, ShieldOff, Swords, Trash2, TriangleAlert, Upload, X } from "lucide-react";
+import { ICON } from "./icons.tsx";
 import { OcgPosition, OcgType } from "@n1xx1/ocgcore-wasm";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { CardMeta, CatalogCard, DeckInfo, MissingCard } from "../protocol.ts";
@@ -240,10 +242,10 @@ export function DeckBuilder(props: DeckBuilderProps) {
 
   const importButtons = (
     <>
-      <label className="btn import__file">Importer .ydk
+      <label className="btn import__file"><Upload {...ICON} />Importer .ydk
         <input type="file" accept=".ydk,text/plain" multiple onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
       </label>
-      <button className="btn" disabled={!catalog} onClick={() => setOnline(true)}>Decks en ligne</button>
+      <button className="btn" disabled={!catalog} onClick={() => setOnline(true)}><Globe {...ICON} />Decks en ligne</button>
     </>
   );
   const onlineModal = online && catalog && <OnlineDecks index={index} onImport={importOnline} onClose={() => setOnline(false)} />;
@@ -256,7 +258,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
           actions={importButtons}
           first={(
             <button className="deckbox deckbox--new" onClick={() => setChoosing(true)} title="Créer un deck vide">
-              <span className="deckbox__box"><span className="deckbox__plus">+</span><span className="deckbox__label">Nouveau deck</span></span>
+              <span className="deckbox__box"><span className="deckbox__plus"><Plus size={46} strokeWidth={1.5} aria-hidden /></span><span className="deckbox__label">Nouveau deck</span></span>
               <span className="deckbox__meta">&nbsp;</span>
             </button>
           )} />
@@ -276,12 +278,12 @@ export function DeckBuilder(props: DeckBuilderProps) {
         {deck ? (
           <>
             <div className="builder__head">
-              <button className="btn builder__back" onClick={() => { props.onOpenDeck(null); setHoverState(null); }} title="Revenir à la liste des decks">← Mes decks</button>
+              <button className="btn builder__back" onClick={() => { props.onOpenDeck(null); setHoverState(null); }} title="Revenir à la liste des decks"><ArrowLeft {...ICON} />Mes decks</button>
               <input className="builder__name" value={deck.name} disabled={!editable} onChange={(e) => rename(e.target.value)} />
-              <button className="btn" onClick={duplicate}>{editable ? "Dupliquer" : "Dupliquer pour modifier"}</button>
-              <button className="btn" onClick={exportYdk}>Exporter .ydk</button>
-              {editable && <button className="btn btn--danger" onClick={remove}>Supprimer</button>}
-              <button className="btn btn--primary" onClick={props.onPlay}>Jouer</button>
+              <button className="btn" onClick={duplicate}><Copy {...ICON} />{editable ? "Dupliquer" : "Dupliquer pour modifier"}</button>
+              <button className="btn" onClick={exportYdk}><Download {...ICON} />Exporter .ydk</button>
+              {editable && <button className="btn btn--danger" onClick={remove}><Trash2 {...ICON} />Supprimer</button>}
+              <button className="btn btn--primary" onClick={props.onPlay}><Swords {...ICON} />Jouer</button>
             </div>
             <FormatBar deck={deck} rules={rules} editable={editable} onChange={(patch) => update({ ...deck, ...patch })} />
             <Problems deck={deck} rules={rules} />
@@ -393,12 +395,12 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first, format
               </span>
               <span className="deckbox__meta">
                 {d.main.length} cartes{d.extra.length ? ` · Extra ${d.extra.length}` : ""}{d.side?.length ? ` · Side ${d.side.length}` : ""}
-                <b className={ok ? "is-ok" : "is-warn"}>{ok ? "✓" : "⚠"}</b>
+                <b className={ok ? "is-ok" : "is-warn"}>{ok ? <CircleCheck size={14} aria-label="Deck conforme" /> : <TriangleAlert size={14} aria-label="Deck non conforme" />}</b>
               </span>
             </button>
             {onDelete && (
               <button className="deckbox__delete" onClick={() => onDelete(d)} title={`Supprimer « ${d.name} »`} aria-label={`Supprimer ${d.name}`}>
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Zm4 2v8h2v-8h-2Zm4 0v8h2v-8h-2Z" /></svg>
+                <Trash2 size={16} aria-hidden />
               </button>
             )}
             </div>
@@ -412,8 +414,8 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first, format
 function Problems({ deck, rules }: { deck: DeckInfo; rules: FormatRules }) {
   const left = (deck.missing ?? []).reduce((n, m) => n + m.count, 0);
   const problems = [...deckProblems(deck, rules), ...(left ? [`${left} carte(s) à remplacer`] : [])];
-  if (!problems.length) return <div className="builder__ok">✓ Deck conforme</div>;
-  return <div className="builder__problems">{problems.map((p) => <span key={p}>⚠ {p}</span>)}</div>;
+  if (!problems.length) return <div className="builder__ok"><CircleCheck {...ICON} />Deck conforme</div>;
+  return <div className="builder__problems">{problems.map((p) => <span key={p}><TriangleAlert size={14} aria-hidden />{p}</span>)}</div>;
 }
 
 /** Ordre d'affichage : monstres (niveau décroissant), magies, pièges, puis nom. */
@@ -592,7 +594,7 @@ function Search({ catalog, index, deck, rules, toSide, setToSide, onAdd, onHover
         {replacing && (
           <div className="replacing">
             <span>Remplacer <b>{replacing.name}</b> : cliquez sur la carte équivalente</span>
-            <button className="btn btn--small" onClick={onCancelReplace}>Annuler</button>
+            <button className="btn btn--small" onClick={onCancelReplace}><X size={14} aria-hidden />Annuler</button>
           </div>
         )}
         <input className="search__text" type="search" placeholder={`Rechercher parmi ${catalog.length.toLocaleString("fr")} cartes…`}
@@ -661,7 +663,7 @@ function Search({ catalog, index, deck, rules, toSide, setToSide, onAdd, onHover
           </div>
         )}
         {results.slice(0, limit).map(tile)}
-        {results.length > limit && <button className="btn search__more" onClick={() => setLimit(limit + PAGE)}>Afficher plus</button>}
+        {results.length > limit && <button className="btn search__more" onClick={() => setLimit(limit + PAGE)}><ChevronDown {...ICON} />Afficher plus</button>}
       </div>
     </>
   );
@@ -690,7 +692,7 @@ function MissingSection({ missing, replacing, onPick, onDrop }: {
               </div>
               {m.count > 1 && <span className="decktile__count">×{m.count}</span>}
               {m.section !== "main" && <span className="missing__where">{where[m.section]}</span>}
-              <button className="missing__drop" title="Retirer sans remplacer" onClick={() => onDrop(m)}>×</button>
+              <button className="missing__drop" title="Retirer sans remplacer" onClick={() => onDrop(m)}><X size={12} strokeWidth={3} aria-hidden /></button>
             </div>
           );
         })}
@@ -747,13 +749,13 @@ function FormatBar({ deck, rules, editable, onChange }: {
       </select>
       <span className="formatbar__desc">{info.description}{info.id !== "libre" && <> Duel en <b>{RULES_LABEL[info.rules]}</b>.</>}</span>
       {info.remote && (
-        <label className={`formatbar__ignore ${deck.ignoreBanlist ? "is-on" : ""}`} title="Garder le format (cartes, règles) mais sans limite d'exemplaires">
+        <label className={`formatbar__ignore ${deck.ignoreBanlist ? "is-on" : ""}`} data-icon title="Garder le format (cartes, règles) mais sans limite d'exemplaires">
           <input type="checkbox" checked={!!deck.ignoreBanlist} disabled={!editable} onChange={(e) => onChange({ ignoreBanlist: e.target.checked || undefined })} />
-          Ignorer la banlist
+          <ShieldOff size={14} aria-hidden />Ignorer la banlist
         </label>
       )}
       {rules.state === "loading" && <span className="formatbar__state"><span className="spinner" /> banlist…</span>}
-      {rules.state === "error" && <span className="formatbar__state is-error">⚠ banlist indisponible (hors ligne ?)</span>}
+      {rules.state === "error" && <span className="formatbar__state is-error"><TriangleAlert size={14} aria-hidden />banlist indisponible (hors ligne ?)</span>}
       {rules.state === "ready" && rules.updated && <span className="formatbar__state" title="Banlist et cartes autorisées téléchargées depuis YGOPRODeck à cette date (mises à jour chaque semaine)">données du {new Date(rules.updated).toLocaleDateString("fr")}</span>}
     </div>
   );
@@ -802,13 +804,13 @@ function ConfirmDelete({ deck, onConfirm, onCancel }: { deck: DeckInfo; onConfir
     <div className="overlay overlay--top" onClick={onCancel}>
       <div className="overlay__box confirm" role="alertdialog" aria-labelledby="confirm-title" onClick={(e) => e.stopPropagation()}>
         <div className="confirm__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 12H7L6 9Zm4 2v8h2v-8h-2Zm4 0v8h2v-8h-2Z" /></svg>
+          <Trash2 size={26} />
         </div>
         <h2 id="confirm-title">Supprimer « {deck.name} » ?</h2>
         <p>Ce deck de {n} carte{n > 1 ? "s" : ""} sera définitivement supprimé. Pensez à l'exporter en .ydk si vous voulez le garder.</p>
         <div className="confirm__actions">
           <button ref={cancelRef} className="btn" onClick={onCancel}>Annuler</button>
-          <button className="btn btn--danger" onClick={onConfirm}>Supprimer</button>
+          <button className="btn btn--danger" onClick={onConfirm}><Trash2 {...ICON} />Supprimer</button>
         </div>
       </div>
     </div>

@@ -2,6 +2,7 @@
  * Plateau vu par l'humain : adversaire en haut (miroir), nous en bas.
  * Les cartes jouables brillent ; un clic ouvre le menu d'actions de la carte.
  */
+import { ActionLabel } from "./icons.tsx";
 import { OcgLocation, OcgPosition } from "@n1xx1/ocgcore-wasm";
 import type { ReactNode } from "react";
 import type { BoardState, SeenCard, SideState } from "../protocol.ts";
@@ -130,7 +131,7 @@ function Slot(props: BoardProps & { at: CardRef; card: SeenCard | null; zone?: b
     <div className={`menu ${at.controller === props.board.me ? "menu--up" : "menu--down"}`}>
       {actions.map((a, i) => (
         <button key={i} className={`btn btn--${a.tone ?? "neutral"}`} onClick={(e) => { e.stopPropagation(); props.onAction(a); }}>
-          {a.label}
+          <ActionLabel label={a.label} />
         </button>
       ))}
     </div>

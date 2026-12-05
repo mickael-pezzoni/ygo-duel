@@ -3,6 +3,7 @@
  *  - sur une carte : les monstres de votre Extra Deck qui la nomment ou peuvent l'utiliser ;
  *  - sur un monstre de l'Extra Deck : ses matériaux et ce que vous avez déjà pour l'invoquer.
  */
+import { X } from "lucide-react";
 import { useEffect } from "react";
 import type { BoardState, CardMeta, SeenCard } from "../protocol.ts";
 import { CardView } from "./CardView.tsx";
@@ -70,7 +71,7 @@ export function LinkModal({ code, board, cards, onClose, onHover }: {
             <h2>{card.name}</h2>
             <p className="links__sub">{extraMode ? "Matériaux, et ce que vous avez déjà" : "Monstres liés dans votre Extra Deck"}</p>
           </div>
-          <button className="links__close" onClick={onClose} title="Fermer (Échap)">✕</button>
+          <button className="links__close" onClick={onClose} title="Fermer (Échap)"><X size={18} aria-hidden /></button>
         </div>
         <div className="links__body">
           {extraMode && (
