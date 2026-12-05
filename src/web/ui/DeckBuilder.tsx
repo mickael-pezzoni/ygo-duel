@@ -11,6 +11,7 @@ import { Pic } from "./Pic.tsx";
 import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts";
 import { addCard, deckProblems, fold, isExtraDeck, LIMITS, removeCard, toYdk, type Section } from "./deckRules.ts";
 import { CardSheet } from "./CardSheet.tsx";
+import { similarCards } from "./similar.ts";
 import { OnlineDecks } from "./OnlineDecks.tsx";
 import { ATTRIBUTES, RACES, isMonster, type CardIndex } from "./text.ts";
 
@@ -515,6 +516,18 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
   }, [catalog, text, kind, attribute, race, level]);
 
   useEffect(() => setLimit(PAGE), [text, kind, attribute, race, level]);
+  const similar = useMemo(() => (replacing ? similarCards(replacing, catalog) : []), [replacing, catalog]);
+  const tile = (c: CatalogCard) => {
+    const n = deck ? [...deck.main, ...deck.extra, ...(deck.side ?? [])].filter((x) => x === c.code).length : 0;
+    return (
+      <div key={c.code} className="decktile" title={replacing ? "Clic : remplacer par cette carte" : "Clic : ajouter au deck · glisser : poser dans le Main/Extra ou le Side"}
+        {...pressable(replacing ? undefined : onPress, { code: c.code, from: "search" })}>
+        <CardView card={{ code: c.code, position: OcgPosition.FACEUP_ATTACK, attack: 0, defense: 0, level: 0 }} cards={index}
+          onClick={() => onAdd(c)} onHover={onHover} />
+        {n > 0 && <span className="decktile__count decktile__count--in">{n}</span>}
+      </div>
+    );
+  };
   const monsterFilters = kind === "all" || kind === "monster" || kind === "extra";
 
   return (
@@ -562,23 +575,24 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
       <div className="search__results">
         {replacing && results.length === 0 && (
           <div className="replacing__empty">
-            <p>« {replacing.name} » n'existe pas dans notre base. Cherchez un équivalent avec un autre nom ou les filtres.</p>
-            <button className="btn btn--primary" onClick={() => { setText(""); setKind(kindOf(replacing.kind)); }}>
+            <p>« {replacing.name} » n'existe pas dans notre base.{similar.length ? " Voici les cartes qui lui ressemblent le plus (nom, archétype, cartes citées dans son texte) :" : " Cherchez un équivalent avec un autre nom ou les filtres."}</p>
+          </div>
+        )}
+        {replacing && similar.length > 0 && (
+          <>
+            {results.length > 0 && <div className="replacing__title">Cartes proches de « {replacing.name} »</div>}
+            {similar.map(tile)}
+            <div className="replacing__title">{results.length ? "Résultats de la recherche" : ""}</div>
+          </>
+        )}
+        {replacing && results.length === 0 && (
+          <div className="replacing__empty replacing__empty--more">
+            <button className="btn" onClick={() => { setText(""); setKind(kindOf(replacing.kind)); }}>
               Voir {KIND_LABEL[kindOf(replacing.kind)]}
             </button>
           </div>
         )}
-        {results.slice(0, limit).map((c) => {
-          const n = deck ? [...deck.main, ...deck.extra, ...(deck.side ?? [])].filter((x) => x === c.code).length : 0;
-          return (
-            <div key={c.code} className="decktile" title="Clic : ajouter au deck · glisser : poser dans le Main/Extra ou le Side"
-              {...pressable(replacing ? undefined : onPress, { code: c.code, from: "search" })}>
-              <CardView card={{ code: c.code, position: OcgPosition.FACEUP_ATTACK, attack: 0, defense: 0, level: 0 }} cards={index}
-                onClick={() => onAdd(c)} onHover={onHover} />
-              {n > 0 && <span className="decktile__count decktile__count--in">{n}</span>}
-            </div>
-          );
-        })}
+        {results.slice(0, limit).map(tile)}
         {results.length > limit && <button className="btn search__more" onClick={() => setLimit(limit + PAGE)}>Afficher plus</button>}
       </div>
     </>

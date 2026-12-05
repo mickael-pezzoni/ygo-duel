@@ -1369,3 +1369,8 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 @keyframes pic-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @keyframes pic-in { from { opacity: 0; filter: blur(4px); } }
 @media (prefers-reduced-motion: reduce) { .pic:not(.is-loaded):not(.is-error) { animation: none; } }
+
+/* Remplacement d'une carte absente : cartes proches */
+.replacing__title { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: #ffd6bf; padding: 4px 2px 0; }
+.replacing__title:empty { display: none; }
+.replacing__empty--more { background: none; padding: 4px 0 8px; }
