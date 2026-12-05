@@ -3,7 +3,7 @@
  * l'utilisateur), contenu du deck courant, recherche dans toutes les cartes.
  */
 import { OcgPosition, OcgType } from "@n1xx1/ocgcore-wasm";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type DragEvent } from "react";
 import type { CardMeta, CatalogCard, DeckInfo, MissingCard } from "../protocol.ts";
 import { CardView } from "./CardView.tsx";
 import { pictureUrl, usePictures } from "./pictures.ts";
@@ -49,6 +49,8 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const [toSide, setToSide] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [online, setOnline] = useState(false);
+  /** Carte en cours de glisser-déposer, et d'où elle vient. */
+  const [drag, setDrag] = useState<Drag | null>(null);
   /** Carte absente de la base qu'on est en train de remplacer (clé code/section). */
   const [replacing, setReplacing] = useState<MissingCard | null>(null);
   /** Texte imposé à la recherche (nom de la carte à remplacer), avec un compteur pour le réappliquer. */
@@ -165,6 +167,29 @@ export function DeckBuilder(props: DeckBuilderProps) {
     update(removeCard(deck, section, code));
   };
 
+  /**
+   * Dépôt d'une carte glissée. Main et Extra forment « le deck » (la carte va d'elle-même dans le
+   * bon des deux) ; le Side est à part ; la recherche sert de corbeille.
+   */
+  const drop = (target: Section | "search") => {
+    const d = drag;
+    setDrag(null);
+    if (!d || !deck || !editable) return;
+    const type = index.get(d.code)?.type ?? 0;
+    if (target === "search") { if (d.from !== "search") update(removeCard(deck, d.from, d.code)); return; }
+    const toSide = target === "side";
+    if (d.from === "search") {
+      if (replacing) return;
+      const result = addCard(deck, d.code, type, toSide);
+      if (typeof result === "string") flash(result); else update(result);
+      return;
+    }
+    if ((d.from === "side") === toSide) return; // déjà dans cette partie
+    const result = addCard(removeCard(deck, d.from, d.code), d.code, type, toSide);
+    if (typeof result === "string") flash(result); else update(result);
+  };
+  const dnd = { drag: editable ? drag : null, onDrag: editable ? setDrag : undefined, onDrop: drop };
+
   return (
     <div className="builder">
       <div className="builder__bar">
@@ -193,20 +218,28 @@ export function DeckBuilder(props: DeckBuilderProps) {
               <button className="btn btn--primary" onClick={props.onPlay}>Jouer</button>
             </div>
             <Problems deck={deck} />
+            {editable && (
+              <p className="builder__help">
+                <b>Clic</b> sur une carte de droite : l'ajouter · <b>clic</b> sur une carte du deck : en retirer un exemplaire ·{" "}
+                <b>glisser</b> : la poser dans le Main/Extra ou le Side, la déplacer de l'un à l'autre, ou la ramener à droite pour la retirer
+              </p>
+            )}
             {message && <div className="builder__msg">{message}</div>}
             {deck.missing?.length ? (
               <MissingSection missing={deck.missing} replacing={replacing} onPick={startReplace} onDrop={dropMissing} />
             ) : null}
-            <DeckSection title="Main Deck" section="main" codes={deck.main} limit={`${LIMITS.mainMin}-${LIMITS.mainMax}`} index={index} onTake={take} onHover={setHover} />
-            <DeckSection title="Extra Deck" section="extra" codes={deck.extra} limit={`${LIMITS.extraMax} max`} index={index} onTake={take} onHover={setHover} />
-            <DeckSection title="Side Deck" section="side" codes={deck.side ?? []} limit={`${LIMITS.sideMax} max`} index={index} onTake={take} onHover={setHover} />
+            <DeckSection title="Main Deck" section="main" codes={deck.main} limit={`${LIMITS.mainMin}-${LIMITS.mainMax}`} index={index} onTake={take} onHover={setHover} {...dnd} />
+            <DeckSection title="Extra Deck" section="extra" codes={deck.extra} limit={`${LIMITS.extraMax} max`} index={index} onTake={take} onHover={setHover} {...dnd} />
+            <DeckSection title="Side Deck" section="side" codes={deck.side ?? []} limit={`${LIMITS.sideMax} max`} index={index} onTake={take} onHover={setHover} {...dnd} />
           </>
         ) : <p className="setup__note">Aucun deck sélectionné.</p>}
       </section>
 
-      <section className="builder__search">
+      <section className={`builder__search ${drag && drag.from !== "search" ? "is-bin" : ""}`}
+        onDragOver={(e) => { if (drag && drag.from !== "search") e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); drop("search"); }}>
         {catalog ? (
           <Search catalog={catalog} index={index} deck={deck} toSide={toSide} setToSide={setToSide} onAdd={add} onHover={setHover} editable={editable}
+            onDrag={dnd.onDrag}
             preset={preset} replacing={replacing} onCancelReplace={() => setReplacing(null)} />
         ) : <div className="center"><span className="spinner" /> Chargement des cartes…</div>}
       </section>
@@ -253,24 +286,41 @@ function sortCodes(codes: number[], index: CardIndex): [number, number][] {
   });
 }
 
-function DeckSection({ title, section, codes, limit, index, onTake, onHover }: {
+/** Glisser-déposer : la carte et sa provenance (une partie du deck, ou la recherche). */
+interface Drag { code: number; from: Section | "search" }
+
+/** Rend une tuile déplaçable (rien si le deck n'est pas modifiable). */
+const draggable = (onDrag: ((d: Drag | null) => void) | undefined, d: Drag) => onDrag ? {
+  draggable: true,
+  onDragStart: (e: DragEvent) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(d.code)); onDrag(d); },
+  onDragEnd: () => onDrag(null),
+} : {};
+
+function DeckSection({ title, section, codes, limit, index, onTake, onHover, drag, onDrag, onDrop }: {
   title: string; section: Section; codes: number[]; limit: string; index: CardIndex;
   onTake(section: Section, code: number): void; onHover(code: number | null): void;
+  drag: Drag | null; onDrag?: (d: Drag | null) => void; onDrop(target: Section): void;
 }) {
+  // Main et Extra acceptent les mêmes cartes (chacune va dans la bonne partie) : on les éclaire ensemble.
+  const side = (s: Section | "search") => s === "side";
+  const accepts = !!drag && (drag.from === "search" || side(drag.from) !== side(section));
   const groups = sortCodes(codes, index);
   const monsters = codes.filter((c) => (index.get(c)?.type ?? 0) & OcgType.MONSTER).length;
   const spells = codes.filter((c) => (index.get(c)?.type ?? 0) & OcgType.SPELL).length;
   const traps = codes.filter((c) => (index.get(c)?.type ?? 0) & OcgType.TRAP).length;
   return (
-    <div className="decksection">
+    <div className={`decksection ${accepts ? "is-target" : ""}`}
+      onDragOver={(e) => { if (accepts) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
+      onDrop={(e) => { e.preventDefault(); e.stopPropagation(); onDrop(section); }}>
       <h3>
         {title} <b>{codes.length}</b> <small>({limit})</small>
         {section === "main" && codes.length > 0 && <small className="decksection__split"> · {monsters} monstres · {spells} magies · {traps} pièges</small>}
       </h3>
-      {groups.length === 0 ? <p className="setup__note">Vide — cliquez sur une carte à droite pour l'ajouter.</p> : (
+      {groups.length === 0 ? <p className="setup__note">Vide — cliquez sur une carte à droite ou glissez-la ici.</p> : (
         <div className="decksection__grid">
           {groups.map(([code, n]) => (
-            <div key={code} className="decktile" title="Clic : retirer un exemplaire">
+            <div key={code} className={`decktile ${drag?.code === code && drag.from === section ? "is-dragged" : ""}`}
+              title="Clic : retirer un exemplaire · glisser : déplacer (vers la droite : retirer)" {...draggable(onDrag, { code, from: section })}>
               <CardView card={{ code, position: OcgPosition.FACEUP_ATTACK, attack: 0, defense: 0, level: 0 }} cards={index}
                 onClick={() => onTake(section, code)} onHover={onHover} />
               {n > 1 && <span className="decktile__count">×{n}</span>}
@@ -282,10 +332,11 @@ function DeckSection({ title, section, codes, limit, index, onTake, onHover }: {
   );
 }
 
-function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, editable, preset, replacing, onCancelReplace }: {
+function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, editable, preset, replacing, onCancelReplace, onDrag }: {
   catalog: CatalogCard[]; index: CardIndex; deck: DeckInfo | null; toSide: boolean; setToSide(v: boolean): void;
   onAdd(card: CatalogCard): void; onHover(code: number | null): void; editable: boolean;
   preset: { text: string; n: number }; replacing: MissingCard | null; onCancelReplace(): void;
+  onDrag?: (d: Drag | null) => void;
 }) {
   const [text, setText] = useState("");
   useEffect(() => { if (preset.n) setText(preset.text); }, [preset]);
@@ -372,7 +423,8 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
         {results.slice(0, limit).map((c) => {
           const n = deck ? [...deck.main, ...deck.extra, ...(deck.side ?? [])].filter((x) => x === c.code).length : 0;
           return (
-            <div key={c.code} className="decktile" title="Clic : ajouter au deck">
+            <div key={c.code} className="decktile" title="Clic : ajouter au deck · glisser : poser dans le Main/Extra ou le Side"
+              {...draggable(replacing ? undefined : onDrag, { code: c.code, from: "search" })}>
               <CardView card={{ code: c.code, position: OcgPosition.FACEUP_ATTACK, attack: 0, defense: 0, level: 0 }} cards={index}
                 onClick={() => onAdd(c)} onHover={onHover} />
               {n > 0 && <span className="decktile__count decktile__count--in">{n}</span>}
