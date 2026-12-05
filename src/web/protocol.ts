@@ -76,6 +76,29 @@ export interface BoardState {
   players: [SideState, SideState];
 }
 
+/** Emplacement d'une carte (joueur, zone, séquence) pour les animations. */
+export interface FxRef {
+  controller: number;
+  location: number;
+  sequence: number;
+}
+
+/** Événement visuel à animer (voir worker/fxEvents.ts). */
+export type FxEvent =
+  | { kind: "turn"; player: number }
+  | { kind: "phase"; phase: number }
+  | { kind: "draw"; player: number; codes: number[] }
+  | { kind: "move"; code: number; from: FxRef; to: FxRef; faceDown: boolean; destroyed: boolean }
+  | { kind: "summon"; code: number; at: FxRef; special: boolean }
+  | { kind: "activate"; code: number; player: number; at: FxRef; chain: number }
+  | { kind: "solving"; chain: number }
+  | { kind: "negated"; chain: number }
+  | { kind: "chainEnd" }
+  | { kind: "attack"; from: FxRef; to: FxRef | null }
+  | { kind: "lp"; player: number; delta: number }
+  | { kind: "coin"; player: number; results: boolean[] }
+  | { kind: "dice"; player: number; results: number[] };
+
 export interface LogEntry {
   text: string;
   kind: "turn" | "info" | "me" | "opp" | "damage" | "heal" | "win";
@@ -114,6 +137,7 @@ export type FromWorker =
       cards: CardMeta[];
       board: BoardState;
       log: LogEntry[];
+      fx: FxEvent[];
       /** Demande à laquelle l'humain doit répondre (null : l'IA joue). */
       request: SelectRequest | null;
       /** Dernier indice HINTMSG_* reçu par l'humain. */
@@ -122,7 +146,7 @@ export type FromWorker =
       /** ANNOUNCE_CARD : noms de cartes déclarables. */
       choices?: { code: number; name: string }[];
     }
-  | { type: "end"; cards: CardMeta[]; board: BoardState; log: LogEntry[]; result: DuelResult }
+  | { type: "end"; cards: CardMeta[]; board: BoardState; log: LogEntry[]; fx: FxEvent[]; result: DuelResult }
   | { type: "catalog"; cards: CatalogCard[] }
   | { type: "cards"; cards: CardMeta[] }
   | { type: "error"; message: string }

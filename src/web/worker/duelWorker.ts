@@ -14,12 +14,13 @@ import { DuelSession } from "../../game/DuelSession.ts";
 import type { DuelView, VisibleCard } from "../../game/DuelView.ts";
 import { redactFor } from "../../game/redact.ts";
 import { WebLog } from "./webLog.ts";
+import { fxFor } from "./fxEvents.ts";
 import { createPlayer } from "../../players/createPlayer.ts";
 import { CardKnowledge } from "../../players/heuristic/CardKnowledge.ts";
 import type { Player, SelectRequest } from "../../players/Player.ts";
 import { RandomPlayer } from "../../players/RandomPlayer.ts";
 import { createRng } from "../../players/rng.ts";
-import type { BoardState, CardMeta, CatalogCard, DeckChoice, DeckInfo, FromWorker, LogEntry, SeenCard, SideState, StartOptions, ToWorker } from "../protocol.ts";
+import type { BoardState, CardMeta, FxEvent, CatalogCard, DeckChoice, DeckInfo, FromWorker, LogEntry, SeenCard, SideState, StartOptions, ToWorker } from "../protocol.ts";
 import { HUMAN_REQUEST_TYPES } from "../requests.ts";
 
 const BASE = `${import.meta.env.BASE_URL}data/`;
@@ -41,6 +42,7 @@ interface Game {
   /** Joue à la place de l'humain les demandes que l'interface ne sait pas encore afficher. */
   autopilot: Player;
   log: LogEntry[];
+  fx: FxEvent[];
   sentCards: Set<number>;
   journal: WebLog;
 }
@@ -179,6 +181,7 @@ function start(options: StartOptions) {
     ai: createPlayer(options.ai, options.seed ^ 0x2222, res.knowledge),
     autopilot: new RandomPlayer({ name: "auto", rng: createRng(options.seed ^ 0x3333), catalog: () => res.knowledge.catalog() }),
     log: [],
+    fx: [],
     sentCards: new Set(),
     journal: new WebLog(me, (code) => res.cards.name(code)),
     session: null as unknown as DuelSession,
@@ -198,7 +201,10 @@ function start(options: StartOptions) {
 
 function onMessage(g: Game, raw: DuelMessage, view: DuelView) {
   g.ai.observe?.(raw, view);
-  const entry = g.journal.entry(redactFor(g.me, raw), view.turn);
+  const msg = redactFor(g.me, raw);
+  const fx = fxFor(msg);
+  if (fx) g.fx.push(fx);
+  const entry = g.journal.entry(msg, view.turn);
   if (entry) g.log.push(entry);
 }
 
@@ -216,7 +222,7 @@ async function run(g: Game) {
       g.ai.observe?.(req, g.session.view);
       g.session.respond(g.ai.respond(req, g.session.view));
       // Pause seulement si l'action de l'IA a produit quelque chose de visible.
-      if (g.log.length && g.options.aiDelay > 0 && !isSilent(req)) {
+      if ((g.log.length || g.fx.length) && g.options.aiDelay > 0 && !isSilent(req)) {
         post({ type: "update", ...flush(g), request: null, hint: null, retry: false });
         await sleep(g.options.aiDelay);
       }
@@ -247,10 +253,12 @@ function isSilent(req: SelectRequest): boolean {
 }
 
 /** Journal accumulé + état du plateau + cartes nouvellement visibles. */
-function flush(g: Game): { cards: CardMeta[]; board: BoardState; log: LogEntry[] } {
+function flush(g: Game): { cards: CardMeta[]; board: BoardState; log: LogEntry[]; fx: FxEvent[] } {
   const board = snapshot(g);
   const log = g.log;
   g.log = [];
+  const fx = g.fx;
+  g.fx = [];
   const codes = new Set<number>();
   for (const side of board.players) {
     for (const zone of [side.hand, side.mzone, side.szone, side.grave, side.banished, side.extra]) {
@@ -269,7 +277,7 @@ function flush(g: Game): { cards: CardMeta[]; board: BoardState; log: LogEntry[]
     const meta = cardMeta(code);
     if (meta) cards.push(meta);
   }
-  return { cards, board, log };
+  return { cards, board, log, fx };
 }
 
 /** Codes de cartes mentionnés dans une demande (et ceux des descriptions d'effets). */

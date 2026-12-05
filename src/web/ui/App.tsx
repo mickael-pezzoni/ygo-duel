@@ -22,7 +22,8 @@ const SPEEDS = [
 ];
 
 export function App() {
-  const { state, start, respond, setDelay, backToSetup, requestCatalog, requestCards } = useDuel();
+  const { state, start, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn } = useDuel();
+  const [animated, setAnimated] = useState(animationsOn);
   const [view, setView] = useState<"play" | "decks">("play");
   const [speed, setSpeed] = useState(1);
   const [manualZones, setManualZones] = useState(false);
@@ -60,6 +61,10 @@ export function App() {
             <label>
               <input type="checkbox" checked={pictures} onChange={(e) => { setPictures(e.target.checked); savePicturesSetting(e.target.checked); }} />
               Images
+            </label>
+            <label title="Déplacements, invocations, activations, attaques…">
+              <input type="checkbox" checked={animated} onChange={(e) => { setAnimated(e.target.checked); setAnimations(e.target.checked); }} />
+              Animations
             </label>
             <label title="Sinon les cartes sont placées automatiquement, du centre vers les bords">
               <input type="checkbox" checked={manualZones} onChange={(e) => setManualZones(e.target.checked)} />
@@ -280,9 +285,9 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   return (
     <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}>
       <div className="rail">
-        <LpBox label="IA" lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length} />
+        <LpBox player={opp} label="IA" lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length} />
         <PhaseStrip phase={board.phase} turn={board.turn} myTurn={myTurn} />
-        <LpBox label="Vous" lp={board.players[me].lp} active={myTurn} />
+        <LpBox player={me} label="Vous" lp={board.players[me].lp} active={myTurn} />
       </div>
       <main className="duel__board" ref={boardRef}>
         <Board
@@ -302,7 +307,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
       {pile && <PileModal board={board} pile={pile} cards={cards} onClose={() => setPile(null)} onHover={setHover} />}
       {state.status === "ended" && state.result && (
         <div className="overlay">
-          <div className="overlay__box">
+          <div className={`overlay__box result ${state.result.winner === null ? "result--draw" : state.result.winner === me ? "result--win" : "result--lose"}`}>
             <h2>{state.result.winner === null ? "Match nul" : state.result.winner === me ? "Victoire !" : "Défaite"}</h2>
             <p>Tour {state.result.turns} · LP {state.result.lp[me]} contre {state.result.lp[opp]}</p>
             <div className="prompt__buttons">
@@ -336,7 +341,7 @@ function PhaseStrip({ phase, turn, myTurn }: { phase: number; turn: number; myTu
   );
 }
 
-function LpBox({ label, lp, active, hand }: { label: string; lp: number; active: boolean; hand?: number }) {
+function LpBox({ label, lp, active, hand, player }: { label: string; lp: number; active: boolean; hand?: number; player: number }) {
   // Variation de LP affichée quelques secondes (« −1900 » en rouge, « +1000 » en vert).
   const prev = useRef(lp);
   const [delta, setDelta] = useState<{ value: number; id: number } | null>(null);
@@ -349,12 +354,13 @@ function LpBox({ label, lp, active, hand }: { label: string; lp: number; active:
     const t = setTimeout(() => setDelta(null), 1800);
     return () => clearTimeout(t);
   }, [delta]);
+  const shown = useCountUp(lp);
   return (
-    <div className={`lp ${active ? "lp--active" : ""} ${delta ? (delta.value < 0 ? "lp--hit" : "lp--heal") : ""}`}>
+    <div data-lp={player} className={`lp ${active ? "lp--active" : ""} ${delta ? (delta.value < 0 ? "lp--hit" : "lp--heal") : ""}`}>
       <span className="lp__label">{label}{hand !== undefined && <small> · {hand} en main</small>}</span>
-      <span className="lp__value">{lp}</span>
+      <span className="lp__value">{shown}</span>
       {delta && <span key={delta.id} className="lp__delta">{delta.value > 0 ? "+" : "−"}{Math.abs(delta.value)}</span>}
-      <div className="lp__bar"><div style={{ width: `${Math.min(100, (lp / 8000) * 100)}%` }} /></div>
+      <div className="lp__bar"><div style={{ width: `${Math.min(100, (lp / 8000) * 100)}%`, background: lp > 4000 ? "var(--good)" : lp > 2000 ? "var(--warn)" : "var(--bad)" }} /></div>
     </div>
   );
 }
@@ -431,4 +437,25 @@ function useCardSize() {
     observer.current.observe(el);
     fit();
   }, []);
+}
+
+/** Valeur affichée qui « défile » jusqu'à la nouvelle valeur (compteur de LP). */
+function useCountUp(value: number, ms = 600): number {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = performance.now();
+    const origin = from.current;
+    let raf = 0;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / ms);
+      const v = Math.round(origin + (value - origin) * (1 - (1 - k) ** 3));
+      from.current = v;
+      setShown(v);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, ms]);
+  return shown;
 }

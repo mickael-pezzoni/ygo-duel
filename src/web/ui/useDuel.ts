@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { DuelResult } from "../../game/DuelSession.ts";
 import type { SelectRequest } from "../../players/Player.ts";
+import { clearFx, playFx } from "./fx.ts";
 import type { BoardState, CardMeta, CatalogCard, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
 
 export type DuelStatus = "loading" | "setup" | "playing" | "ended" | "error";
@@ -45,6 +46,12 @@ export function useDuel() {
     workerRef.current = worker;
     worker.onmessage = (event: MessageEvent<FromWorker>) => {
       const msg = event.data;
+      if (msg.type === "update" || msg.type === "end") {
+        // Mis en file : joués dans l'ordre, animations comprises (voir pump).
+        queue.current.push(msg);
+        void pump();
+        return;
+      }
       setState((s) => {
         switch (msg.type) {
           case "ready":
@@ -60,19 +67,8 @@ export function useDuel() {
           }
           case "startError":
             return { ...s, status: "setup", setupError: msg.message };
-          case "update":
-          case "end": {
-            const cards = msg.cards.length ? new Map(s.cards) : s.cards;
-            for (const c of msg.cards) (cards as Map<number, CardMeta>).set(c.code, c);
-            const log = [...s.log, ...msg.log].slice(-LOG_LIMIT);
-            if (msg.type === "end") {
-              return { ...s, cards, log, board: msg.board, request: null, status: "ended", result: msg.result };
-            }
-            return {
-              ...s, cards, log, board: msg.board, request: msg.request, hint: msg.hint, retry: msg.retry, choices: msg.choices ?? [],
-              requestId: msg.request ? s.requestId + 1 : s.requestId,
-            };
-          }
+          default:
+            return s;
         }
       });
     };
@@ -82,7 +78,79 @@ export function useDuel() {
 
   const send = (msg: ToWorker) => workerRef.current?.postMessage(msg);
 
+  /**
+   * Mises à jour du duel en attente. Chacune est appliquée (plateau, journal),
+   * puis ses animations sont jouées, et seulement ensuite la demande éventuelle
+   * est présentée : on ne peut pas répondre pendant une animation.
+   */
+  const queue = useRef<Extract<FromWorker, { type: "update" | "end" }>[]>([]);
+  const busy = useRef(false);
+  const generation = useRef(0);
+  const cardsRef = useRef<Map<number, CardMeta>>(new Map());
+  const animations = useRef(loadAnimationsSetting());
+
+  const pump = useCallback(async () => {
+    if (busy.current) return;
+    const msg = queue.current.shift();
+    if (!msg) return;
+    busy.current = true;
+    const gen = generation.current;
+    for (const c of msg.cards) cardsRef.current.set(c.code, c);
+    const playing = animations.current && msg.fx.length > 0;
+    setState((s) => {
+      const cards = msg.cards.length ? new Map(s.cards) : s.cards;
+      for (const c of msg.cards) (cards as Map<number, CardMeta>).set(c.code, c);
+      const log = [...s.log, ...msg.log].slice(-LOG_LIMIT);
+      // Pendant les animations, les LP restent ceux d'avant : chaque dégât est montré au bon moment.
+      let board = msg.board;
+      if (playing && s.board) {
+        board = withLp(msg.board, [s.board.players[0].lp, s.board.players[1].lp]);
+      }
+      return { ...s, cards, log, board, request: null };
+    });
+    if (playing) {
+      await nextFrame();
+      try {
+        await playFx(msg.fx, {
+          cards: cardsRef.current,
+          me: msg.board.me,
+          speed: 1,
+          onLp: (player, delta) => {
+            if (generation.current !== gen) return;
+            setState((s) => {
+              if (!s.board) return s;
+              const lp: [number, number] = [s.board.players[0].lp, s.board.players[1].lp];
+              lp[player as 0 | 1] = Math.max(0, lp[player as 0 | 1] + delta);
+              return { ...s, board: withLp(s.board, lp) };
+            });
+          },
+        });
+      } catch (e) {
+        console.warn("animation interrompue", e);
+      }
+    }
+    if (generation.current === gen) {
+      setState((s) => {
+        if (msg.type === "end") return { ...s, board: msg.board, request: null, status: "ended", result: msg.result };
+        return {
+          ...s, board: msg.board, request: msg.request, hint: msg.hint, retry: msg.retry, choices: msg.choices ?? [],
+          requestId: msg.request ? s.requestId + 1 : s.requestId,
+        };
+      });
+    }
+    busy.current = false;
+    void pump();
+  }, []);
+
+  const setAnimations = useCallback((on: boolean) => {
+    animations.current = on;
+    saveAnimationsSetting(on);
+  }, []);
+
   const start = useCallback((options: StartOptions) => {
+    generation.current++;
+    queue.current = [];
+    clearFx();
     setState((s) => ({ ...s, status: "playing", setupError: null, board: null, log: [], request: null, result: null, retry: false }));
     send({ type: "start", options });
   }, []);
@@ -98,5 +166,22 @@ export function useDuel() {
   const setDelay = useCallback((aiDelay: number) => send({ type: "setDelay", aiDelay }), []);
   const backToSetup = useCallback(() => setState((s) => ({ ...s, status: "setup" })), []);
 
-  return { state, start, respond, setDelay, backToSetup, requestCatalog, requestCards };
+  return { state, start, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn: animations.current };
+}
+
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+
+function withLp(board: BoardState, lp: readonly [number, number]): BoardState {
+  return {
+    ...board,
+    players: [{ ...board.players[0], lp: lp[0] }, { ...board.players[1], lp: lp[1] }],
+  };
+}
+
+const ANIM_KEY = "ygo.animations";
+export function loadAnimationsSetting(): boolean {
+  try { return localStorage.getItem(ANIM_KEY) !== "off"; } catch { return true; }
+}
+function saveAnimationsSetting(on: boolean) {
+  try { localStorage.setItem(ANIM_KEY, on ? "on" : "off"); } catch { /* stockage indisponible */ }
 }

@@ -47,7 +47,12 @@ des decks (`scripts.json`) et les decks de `decks/` (`decks.json`).
   cartes dessinées. Les cartes sont placées automatiquement (case « Choisir les zones »).
 - Demandes gérées à la souris : actions de Main/Battle Phase (clic sur une carte
   en surbrillance), choix de cartes, Tributs, chaînes, zones, positions, oui/non,
-  options. Les demandes rares (annonces, tris, compteurs) sont jouées automatiquement.
+  options, sommes (Rituel), déclarations (nom, nombre, Type, Attribut), compteurs.
+  Seul l'ordre des effets déclenchés simultanément reste automatique.
+- Animations (case « Animations ») : le worker joint à chaque mise à jour des
+  événements visuels (`worker/fxEvents.ts`) que `ui/fx.ts` joue dans l'ordre
+  (pioche, déplacements, invocations, activations avec numéros de chaîne, attaques,
+  dégâts, bandeaux de tour) avant de rendre la main au joueur.
 
 ## IA heuristique (phase 1)
 

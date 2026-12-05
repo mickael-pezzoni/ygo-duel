@@ -54,7 +54,7 @@ interface SideProps extends BoardProps {
 function HandRow(props: SideProps) {
   const { side, player, board } = props;
   return (
-    <div className={`hand ${player === board.me ? "hand--me" : "hand--opp"}`}>
+    <div data-hand={player} className={`hand ${player === board.me ? "hand--me" : "hand--opp"}`}>
       {side.hand.map((card, i) => (
         // En main, la position renvoyée par le moteur n'a pas de sens : on montre la carte droite.
         <Slot key={i} {...props} at={{ controller: player, location: OcgLocation.HAND, sequence: i }}
@@ -79,10 +79,10 @@ function FieldHalf(props: SideProps) {
   const top = side.grave.at(-1);
   const piles = {
     field: zone(OcgLocation.SZONE, 5),
-    grave: <Pile key="grave" {...props} label="Cimetière" count={side.grave.length} top={top} onClick={() => props.onPile(player, "grave")} />,
-    banished: <Pile key="ban" {...props} label="Bannies" count={side.banished.length} top={side.banished.at(-1)} onClick={() => props.onPile(player, "banished")} />,
-    deck: <Pile key="deck" {...props} label="Deck" count={side.deck} back />,
-    extra: <Pile key="extra" {...props} label="Extra" count={side.extra.length} back onClick={side.extra.length ? () => props.onPile(player, "extra") : undefined} />,
+    grave: <Pile key="grave" {...props} pile={`${player}-${OcgLocation.GRAVE}`} label="Cimetière" count={side.grave.length} top={top} onClick={() => props.onPile(player, "grave")} />,
+    banished: <Pile key="ban" {...props} pile={`${player}-${OcgLocation.REMOVED}`} label="Bannies" count={side.banished.length} top={side.banished.at(-1)} onClick={() => props.onPile(player, "banished")} />,
+    deck: <Pile key="deck" {...props} pile={`${player}-${OcgLocation.DECK}`} label="Deck" count={side.deck} back />,
+    extra: <Pile key="extra" {...props} pile={`${player}-${OcgLocation.EXTRA}`} label="Extra" count={side.extra.length} back onClick={side.extra.length ? () => props.onPile(player, "extra") : undefined} />,
   };
   const monsters = [piles.field, ...order.map((s) => zone(OcgLocation.MZONE, s)), piles.grave, piles.banished];
   const spells = [piles.extra, ...order.map((s) => zone(OcgLocation.SZONE, s)), piles.deck, <div key="pad" />];
@@ -136,6 +136,7 @@ function Slot(props: BoardProps & { at: CardRef; card: SeenCard | null; zone?: b
   if (props.zone) {
     return (
       <div
+        data-ref={`${at.controller}-${at.location}-${at.sequence}`}
         className={`zone ${place === "free" ? "zone--free" : place === "chosen" ? "zone--chosen" : ""} ${at.location === OcgLocation.SZONE && at.sequence === 5 ? "zone--field" : ""}`}
         onClick={place ? () => props.onPlace(at) : undefined}
       >
@@ -145,16 +146,16 @@ function Slot(props: BoardProps & { at: CardRef; card: SeenCard | null; zone?: b
     );
   }
   return (
-    <div className="slot">
+    <div className="slot" data-ref={`${at.controller}-${at.location}-${at.sequence}`}>
       {card && <CardView card={card} cards={props.cards} className={classes} onClick={() => props.onCard(at)} onHover={props.onHover} />}
       {menu}
     </div>
   );
 }
 
-function Pile(props: BoardProps & { label: string; count: number; top?: SeenCard; back?: boolean; onClick?: () => void }) {
+function Pile(props: BoardProps & { label: string; count: number; top?: SeenCard; back?: boolean; onClick?: () => void; pile: string }) {
   return (
-    <div className={`zone pile ${props.onClick && props.count ? "pile--open" : ""}`} onClick={props.count ? props.onClick : undefined}>
+    <div data-pile={props.pile} className={`zone pile ${props.onClick && props.count ? "pile--open" : ""}`} onClick={props.count ? props.onClick : undefined}>
       {props.count > 0 && (props.back || !props.top
         ? <div className="card card--back"><div className="card__back-oval" /></div>
         : <CardView card={{ ...props.top, position: 1 }} cards={props.cards} onHover={props.onHover} />)}
