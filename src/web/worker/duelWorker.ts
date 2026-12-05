@@ -374,13 +374,18 @@ function catalog(): CatalogCard[] {
     catalogCache = [];
     for (const info of resources!.cards.all()) {
       const d = info.data;
-      // Les variantes d'illustration (alias) sont la même carte : on garde l'originale.
-      if (d.alias || ((d.type ?? 0) & NOT_PLAYABLE)) continue;
+      // Les variantes d'illustration (alias, même nom) sont la même carte : on garde l'originale.
+      // Un alias d'un autre nom est une vraie carte « dont le nom est toujours traité comme… » (A Legendary Ocean → Umi).
+      if ((d.alias && resources!.cards.get(d.alias)?.nameEn === info.nameEn) || ((d.type ?? 0) & NOT_PLAYABLE)) continue;
       catalogCache.push({
         code: d.code, name: info.name, nameEn: info.nameEn, type: d.type ?? 0, level: d.level ?? 0, attribute: d.attribute ?? 0,
         race: Number(d.race ?? 0n), attack: d.attack ?? 0, defense: d.defense ?? 0,
       });
     }
+    // Variante d'illustration d'une telle carte (Odd-Eyes Arcray Dragon ×2) : une seule fois, le plus petit numéro.
+    const byName = new Map<string, CatalogCard>();
+    for (const c of catalogCache) { const o = byName.get(c.nameEn); if (!o || c.code < o.code) byName.set(c.nameEn, c); }
+    catalogCache = [...byName.values()];
     catalogCache.sort((a, b) => a.name.localeCompare(b.name));
   }
   return catalogCache;

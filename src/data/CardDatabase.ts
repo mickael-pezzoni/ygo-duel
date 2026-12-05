@@ -60,7 +60,10 @@ export class CardDatabase implements CardLookup {
   applyTranslations(texts: Record<string, [string, string]>): number {
     let n = 0;
     for (const info of this.cards.values()) {
-      const t = texts[info.data.code] ?? (info.data.alias ? texts[info.data.alias] : undefined);
+      // Variante d'illustration (alias du même nom) : texte de l'originale. Un alias d'un autre nom est
+      // une autre carte (« toujours traitée comme… ») : elle garde son texte anglais plutôt que celui d'une autre.
+      const original = info.data.alias ? this.cards.get(info.data.alias) : undefined;
+      const t = texts[info.data.code] ?? (original && original.nameEn === info.nameEn ? texts[info.data.alias!] : undefined);
       if (!t) continue;
       info.name = t[0];
       if (t[1]) info.desc = t[1];
