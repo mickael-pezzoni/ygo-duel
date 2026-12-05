@@ -9,7 +9,7 @@ import { CardView } from "./CardView.tsx";
 import { commandActions, onBoard, refKey, selectableCards, selectablePlaces, selectionState, type Action, type CardRef } from "./interaction.ts";
 import { PromptPanel } from "./PromptPanel.tsx";
 import { PickModal } from "./PickModal.tsx";
-import { CardDetail } from "./CardDetail.tsx";
+import { CardSheet } from "./CardSheet.tsx";
 import { cardName, describeEffect, hintText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { loadCustomDecks } from "./customDecks.ts";
@@ -240,7 +240,15 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
 }) {
   const { board, request, cards } = state;
   const [hover, setHover] = useState<number | null>(null);
-  const [pinned, setPinned] = useState<number | null>(null);
+  // Abscisse de la souris (sans re-rendu) : la fiche de survol s'ouvre du côté opposé.
+  const mouseX = useRef(0);
+  useEffect(() => {
+    const move = (e: MouseEvent) => { mouseX.current = e.clientX; };
+    window.addEventListener("mousemove", move);
+    return () => window.removeEventListener("mousemove", move);
+  }, []);
+  // Fiches épinglées au clic droit : deux au plus, [gauche, droite].
+  const [pins, setPins] = useState<[number | null, number | null]>([null, null]);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const [places, setPlaces] = useState<SelectFieldPlace[]>([]);
@@ -379,16 +387,23 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
     if (idx >= 0 && !several) return toggle(idx);
     if (commands?.byCard.get(key)?.length) setOpenMenu((m) => (m === key ? null : key));
     else setOpenMenu(null);
-    // Clic sur une carte connue : on fige son détail.
-    const side = board?.players[ref.controller as 0 | 1];
-    const card = ref.location === OcgLocation.HAND ? side?.hand[ref.sequence]
-      : ref.location === OcgLocation.MZONE ? side?.mzone[ref.sequence] : side?.szone[ref.sequence];
-    if (card?.code) setPinned(card.code);
   };
 
   if (!board) return <div className="center"><span className="spinner" /> Mélange des decks…</div>;
 
-  const shown = hover ?? pinned;
+  // Côté de la fiche de survol : à l'opposé de la souris, sinon le côté libre d'épingle.
+  const opposite: 0 | 1 = mouseX.current > window.innerWidth * 0.5 ? 0 : 1;
+  const hoverSide: 0 | 1 = pins[opposite] === null || pins[1 - opposite] !== null ? opposite : (1 - opposite) as 0 | 1;
+  const hoverShown = hover !== null && cards.has(hover) && !pins.includes(hover);
+  const togglePin = (code: number) => setPins((p) => {
+    const at = p.indexOf(code);
+    const next: [number | null, number | null] = [...p];
+    if (at >= 0) { next[at] = null; return next; }
+    // La carte s'épingle là où sa fiche est affichée ; sinon sur le côté libre ; sinon elle remplace.
+    const slot = next[hoverSide] === null ? hoverSide : next[1 - hoverSide] === null ? 1 - hoverSide : hoverSide;
+    next[slot] = code;
+    return next;
+  });
   const me = board.me;
   const opp = (1 - me) as 0 | 1;
   const myTurn = board.turnPlayer === me;
@@ -412,7 +427,12 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   const unselect = request?.type === OcgMessageType.SELECT_UNSELECT_CARD ? request : null;
 
   return (
-    <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}>
+    <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}
+      onContextMenu={(e) => {
+        if ((e.target as HTMLElement).closest(".card") === null || hover === null || !cards.has(hover)) return;
+        e.preventDefault();
+        togglePin(hover);
+      }}>
       <main className="duel__board" ref={boardRef}>
         <div className="lpcorner lpcorner--opp">
           <LpBox player={opp} label="IA" lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length} turn={`Tour ${board.turn} · l'IA joue`} />
@@ -477,12 +497,28 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
             extra={sum ? (i) => <span className="pickmodal__value">{sumValue(sum.selects[i]!.amount)}</span> : undefined} />
         )}
         {dialog}
+        <div className="retrytoast"><StatusBox status={state.status} request={request} retry={state.retry} /></div>
       </main>
-      <aside className="duel__side">
-        <div className="actionbar"><StatusBox status={state.status} request={request} retry={state.retry} /></div>
-        <CardDetail code={shown} cards={cards} />
-        <LogDock entries={state.log} />
-      </aside>
+      {pins.map((code, side) => code !== null && (
+        <div key={side} className={`hovercard hovercard--pinned hovercard--${side ? "right" : "left"}`}>
+          <div className="hovercard__box">
+            <div className="hovercard__pin">
+              <span>Épinglée</span>
+              <button onClick={() => togglePin(code)} title="Désépingler">✕</button>
+            </div>
+            <CardSheet code={code} cards={cards} compact />
+          </div>
+        </div>
+      ))}
+      {hoverShown && (
+        <div className={`hovercard hovercard--${hoverSide ? "right" : "left"}`}>
+          <div className="hovercard__box">
+            <CardSheet code={hover} cards={cards} compact />
+            <div className="hovercard__hint">Clic droit : épingler{pins[0] !== null && pins[1] !== null ? " (remplace celle de ce côté)" : ""}</div>
+          </div>
+        </div>
+      )}
+      <div className="floatlog"><LogDock entries={state.log} /></div>
 
       {pile && <PileModal board={board} pile={pile} cards={cards} onClose={() => setPile(null)} onHover={setHover} />}
       {state.status === "ended" && state.result && (
