@@ -940,3 +940,21 @@ select {
 .phasebar { flex-wrap: wrap; gap: 8px; align-items: center; }
 .phasebar__extra { display: flex; gap: 6px; flex-wrap: wrap; }
 .phasebar__extra .btn { border-radius: 999px; font-size: 12px; padding: 6px 12px; }
+
+/* Cartes à remplacer (deck importé) */
+.missing { border: 1px dashed rgba(255,138,91,.6); border-radius: 10px; padding: 8px 10px; background: rgba(255,138,91,.06); }
+.missing h3 small { color: #ffb36b; }
+.missing__card { position: relative; width: var(--cw); height: var(--ch); overflow: hidden; background: #2a1e18; outline: 2px dashed #ff8a5b; outline-offset: -2px; display: flex; align-items: flex-end; }
+.missing__card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; filter: grayscale(.6); }
+.missing__name { position: relative; font-size: 9px; line-height: 1.15; padding: 2px 3px; background: rgba(0,0,0,.75); color: #ffd6bf; width: 100%; }
+.missing__tile.is-on .missing__card { outline: 3px solid #ffb36b; box-shadow: 0 0 14px rgba(255,179,107,.6); }
+.missing__tile.is-on .missing__card img { opacity: .9; filter: none; }
+.missing__where { position: absolute; top: 2px; left: 2px; font-size: 8px; font-weight: 700; background: rgba(0,0,0,.7); color: #ddd; padding: 0 3px; border-radius: 3px; pointer-events: none; }
+.missing__drop { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; border: 0; background: #6d2525; color: #fff; font-size: 12px; line-height: 1; cursor: pointer; padding: 0; z-index: 2; }
+.missing__drop:hover { background: #a23a3a; }
+.missing__detail { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(0,0,0,.3); font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.missing__detail p { flex-basis: 100%; margin: 2px 0 0; color: #c9d4e4; line-height: 1.4; }
+.missing__detail small { color: #8d9bb0; }
+.replacing { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(255,138,91,.15); border: 1px solid rgba(255,138,91,.6); color: #ffd6bf; font-size: 12px; }
+.replacing__empty { grid-column: 1 / -1; padding: 10px; border-radius: 8px; background: rgba(255,138,91,.08); color: #ffd6bf; font-size: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.replacing__empty p { margin: 0; }

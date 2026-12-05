@@ -13,6 +13,19 @@ export interface DeckInfo {
   main: number[];
   extra: number[];
   side?: number[];
+  /** Cartes d'un deck importé absentes de notre base, à remplacer dans l'éditeur. */
+  missing?: MissingCard[];
+}
+
+export interface MissingCard {
+  code: number;
+  section: "main" | "extra" | "side";
+  count: number;
+  /** Nom (français si connu), nom anglais, texte et type, d'après YGOPRODeck. */
+  name: string;
+  nameEn: string;
+  desc: string;
+  kind: string;
 }
 
 /** Entrée du catalogue (toutes les cartes jouables, sans texte : il est demandé à part). */

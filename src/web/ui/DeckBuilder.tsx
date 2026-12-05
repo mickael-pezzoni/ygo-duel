@@ -4,8 +4,9 @@
  */
 import { OcgPosition, OcgType } from "@n1xx1/ocgcore-wasm";
 import { useEffect, useMemo, useState } from "react";
-import type { CardMeta, CatalogCard, DeckInfo } from "../protocol.ts";
+import type { CardMeta, CatalogCard, DeckInfo, MissingCard } from "../protocol.ts";
 import { CardView } from "./CardView.tsx";
+import { pictureUrl, usePictures } from "./pictures.ts";
 import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts";
 import { addCard, deckProblems, fold, isExtraDeck, LIMITS, removeCard, toYdk, type Section } from "./deckRules.ts";
 import { CardDetail } from "./CardDetail.tsx";
@@ -25,6 +26,19 @@ export interface DeckBuilderProps {
 type KindFilter = "all" | "monster" | "spell" | "trap" | "extra";
 const PAGE = 120;
 
+const KIND_LABEL: Record<KindFilter, string> = {
+  all: "toutes les cartes", monster: "les monstres", extra: "les monstres d'Extra Deck", spell: "les Magies", trap: "les Pièges",
+};
+
+/** Filtre correspondant au type d'une carte tel que l'écrit YGOPRODeck (« Spell Card », « XYZ Monster »…). */
+function kindOf(kind: string): KindFilter {
+  if (/spell/i.test(kind)) return "spell";
+  if (/trap/i.test(kind)) return "trap";
+  if (/fusion|synchro|xyz|link/i.test(kind)) return "extra";
+  if (/monster/i.test(kind)) return "monster";
+  return "all";
+}
+
 export function DeckBuilder(props: DeckBuilderProps) {
   const { builtIn, catalog, requestCatalog } = props;
   useEffect(() => { if (!catalog) requestCatalog(); }, [catalog, requestCatalog]);
@@ -35,6 +49,10 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const [toSide, setToSide] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [online, setOnline] = useState(false);
+  /** Carte absente de la base qu'on est en train de remplacer (clé code/section). */
+  const [replacing, setReplacing] = useState<MissingCard | null>(null);
+  /** Texte imposé à la recherche (nom de la carte à remplacer), avec un compteur pour le réappliquer. */
+  const [preset, setPreset] = useState<{ text: string; n: number }>({ text: "", n: 0 });
 
   const deck = custom.find((d) => d.id === currentId) ?? builtIn.find((d) => d.id === currentId) ?? null;
   const editable = custom.some((d) => d.id === currentId);
@@ -101,15 +119,46 @@ export function DeckBuilder(props: DeckBuilderProps) {
     save([...custom, d]);
     setCurrentId(d.id);
     setOnline(false);
-    flash(dropped ? `« ${d.name} » importé, ${dropped} carte(s) inconnue(s) retirée(s)` : `« ${d.name} » importé`);
+    flash(dropped ? `« ${d.name} » importé : ${dropped} carte(s) à remplacer (voir en haut du deck)` : `« ${d.name} » importé`);
   };
 
   const add = (card: CatalogCard) => {
     if (!deck) return;
     if (!editable) return flash("Deck d'exemple : dupliquez-le pour le modifier");
+    if (replacing) return replaceWith(card);
     const result = addCard(deck, card.code, card.type, toSide);
     if (typeof result === "string") flash(result); else update(result);
   };
+  const sameMissing = (a: MissingCard, b: MissingCard) => a.code === b.code && a.section === b.section;
+  /** Remplace un exemplaire de la carte absente par `card`, dans la même partie du deck. */
+  const replaceWith = (card: CatalogCard) => {
+    if (!deck || !replacing) return;
+    const result = addCard({ ...deck, missing: undefined }, card.code, card.type, replacing.section === "side");
+    if (typeof result === "string") return flash(result);
+    const missing = (deck.missing ?? [])
+      .map((m) => (sameMissing(m, replacing) ? { ...m, count: m.count - 1 } : m))
+      .filter((m) => m.count > 0);
+    update({ ...result, missing: missing.length ? missing : undefined });
+    const left = missing.find((m) => sameMissing(m, replacing));
+    setReplacing(left ?? null);
+    if (!left) setPreset((p) => ({ text: "", n: p.n + 1 }));
+    flash(`« ${replacing.name} » remplacée par « ${card.name} »${left ? ` (encore ${left.count})` : ""}`);
+  };
+  const startReplace = (m: MissingCard) => {
+    if (!editable) return;
+    if (replacing && sameMissing(replacing, m)) { setReplacing(null); return; }
+    setReplacing(m);
+    // Recherche sur le nom anglais (toujours connu de notre base) ; le français sinon.
+    setPreset((p) => ({ text: m.nameEn || m.name, n: p.n + 1 }));
+  };
+  const dropMissing = (m: MissingCard) => {
+    if (!deck) return;
+    const missing = (deck.missing ?? []).filter((x) => !sameMissing(x, m));
+    update({ ...deck, missing: missing.length ? missing : undefined });
+    if (replacing && sameMissing(replacing, m)) setReplacing(null);
+  };
+  useEffect(() => setReplacing(null), [currentId]);
+
   const take = (section: Section, code: number) => {
     if (!deck) return;
     if (!editable) return flash("Deck d'exemple : dupliquez-le pour le modifier");
@@ -143,6 +192,9 @@ export function DeckBuilder(props: DeckBuilderProps) {
             </div>
             <Problems deck={deck} />
             {message && <div className="builder__msg">{message}</div>}
+            {deck.missing?.length ? (
+              <MissingSection missing={deck.missing} replacing={replacing} onPick={startReplace} onDrop={dropMissing} />
+            ) : null}
             <DeckSection title="Main Deck" section="main" codes={deck.main} limit={`${LIMITS.mainMin}-${LIMITS.mainMax}`} index={index} onTake={take} onHover={setHover} />
             <DeckSection title="Extra Deck" section="extra" codes={deck.extra} limit={`${LIMITS.extraMax} max`} index={index} onTake={take} onHover={setHover} />
             <DeckSection title="Side Deck" section="side" codes={deck.side ?? []} limit={`${LIMITS.sideMax} max`} index={index} onTake={take} onHover={setHover} />
@@ -152,7 +204,8 @@ export function DeckBuilder(props: DeckBuilderProps) {
 
       <section className="builder__search">
         {catalog ? (
-          <Search catalog={catalog} index={index} deck={deck} toSide={toSide} setToSide={setToSide} onAdd={add} onHover={setHover} editable={editable} />
+          <Search catalog={catalog} index={index} deck={deck} toSide={toSide} setToSide={setToSide} onAdd={add} onHover={setHover} editable={editable}
+            preset={preset} replacing={replacing} onCancelReplace={() => setReplacing(null)} />
         ) : <div className="center"><span className="spinner" /> Chargement des cartes…</div>}
       </section>
       {online && catalog && <OnlineDecks index={index} onImport={importOnline} onClose={() => setOnline(false)} />}
@@ -180,7 +233,8 @@ function DeckList({ title, decks, current, onPick, empty }: {
 }
 
 function Problems({ deck }: { deck: DeckInfo }) {
-  const problems = deckProblems(deck);
+  const left = (deck.missing ?? []).reduce((n, m) => n + m.count, 0);
+  const problems = [...deckProblems(deck), ...(left ? [`${left} carte(s) à remplacer`] : [])];
   if (!problems.length) return <div className="builder__ok">✓ Deck conforme</div>;
   return <div className="builder__problems">{problems.map((p) => <span key={p}>⚠ {p}</span>)}</div>;
 }
@@ -226,11 +280,13 @@ function DeckSection({ title, section, codes, limit, index, onTake, onHover }: {
   );
 }
 
-function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, editable }: {
+function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, editable, preset, replacing, onCancelReplace }: {
   catalog: CatalogCard[]; index: CardIndex; deck: DeckInfo | null; toSide: boolean; setToSide(v: boolean): void;
   onAdd(card: CatalogCard): void; onHover(code: number | null): void; editable: boolean;
+  preset: { text: string; n: number }; replacing: MissingCard | null; onCancelReplace(): void;
 }) {
   const [text, setText] = useState("");
+  useEffect(() => { if (preset.n) setText(preset.text); }, [preset]);
   const [kind, setKind] = useState<KindFilter>("all");
   const [attribute, setAttribute] = useState(0);
   const [race, setRace] = useState(0);
@@ -263,6 +319,12 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
   return (
     <>
       <div className="search__filters">
+        {replacing && (
+          <div className="replacing">
+            <span>Remplacer <b>{replacing.name}</b> : cliquez sur la carte équivalente</span>
+            <button className="btn btn--small" onClick={onCancelReplace}>Annuler</button>
+          </div>
+        )}
         <input className="search__text" type="search" placeholder={`Rechercher parmi ${catalog.length.toLocaleString("fr")} cartes…`}
           value={text} onChange={(e) => setText(e.target.value)} autoFocus />
         <div className="search__row">
@@ -297,6 +359,14 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
         {!editable && <p className="setup__note">Deck d'exemple en lecture seule : « Dupliquer pour modifier ».</p>}
       </div>
       <div className="search__results">
+        {replacing && results.length === 0 && (
+          <div className="replacing__empty">
+            <p>« {replacing.name} » n'existe pas dans notre base. Cherchez un équivalent avec un autre nom ou les filtres.</p>
+            <button className="btn btn--primary" onClick={() => { setText(""); setKind(kindOf(replacing.kind)); }}>
+              Voir {KIND_LABEL[kindOf(replacing.kind)]}
+            </button>
+          </div>
+        )}
         {results.slice(0, limit).map((c) => {
           const n = deck ? [...deck.main, ...deck.extra, ...(deck.side ?? [])].filter((x) => x === c.code).length : 0;
           return (
@@ -313,3 +383,41 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
   );
 }
 
+
+/** Cartes d'un deck importé absentes de notre base : on clique pour chercher un équivalent. */
+function MissingSection({ missing, replacing, onPick, onDrop }: {
+  missing: MissingCard[]; replacing: MissingCard | null; onPick(m: MissingCard): void; onDrop(m: MissingCard): void;
+}) {
+  const pictures = usePictures();
+  const total = missing.reduce((n, m) => n + m.count, 0);
+  const current = replacing ? missing.find((m) => m.code === replacing.code && m.section === replacing.section) : null;
+  const where = { main: "Main", extra: "Extra", side: "Side" } as const;
+  return (
+    <div className="decksection missing">
+      <h3>À remplacer <b>{total}</b> <small>cartes absentes de notre base — cliquez sur une carte pour chercher un équivalent</small></h3>
+      <div className="decksection__grid">
+        {missing.map((m) => {
+          const on = current === m;
+          return (
+            <div key={`${m.section}-${m.code}`} className={`decktile missing__tile ${on ? "is-on" : ""}`} title={`${m.name}${m.nameEn && m.nameEn !== m.name ? ` (${m.nameEn})` : ""}`}>
+              <div className="card missing__card" onClick={() => onPick(m)}>
+                {pictures ? <img src={pictureUrl(m.code)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : null}
+                <span className="missing__name">{m.name}</span>
+              </div>
+              {m.count > 1 && <span className="decktile__count">×{m.count}</span>}
+              {m.section !== "main" && <span className="missing__where">{where[m.section]}</span>}
+              <button className="missing__drop" title="Retirer sans remplacer" onClick={() => onDrop(m)}>×</button>
+            </div>
+          );
+        })}
+      </div>
+      {current && (
+        <div className="missing__detail">
+          <b>{current.name}</b>{current.nameEn && current.nameEn !== current.name && <small> — {current.nameEn}</small>}
+          {current.kind && <span className="chip">{current.kind}</span>}
+          <p>{current.desc || "Texte indisponible."}</p>
+        </div>
+      )}
+    </div>
+  );
+}

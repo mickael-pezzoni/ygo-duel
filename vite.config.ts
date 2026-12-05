@@ -89,6 +89,40 @@ function cardPictures(): Plugin {
   };
 }
 
+interface RemoteCardText { name: string; nameEn: string; desc: string; kind: string }
+const cardTexts = new Map<number, RemoteCardText>();
+
+/**
+ * Sert /api/cardnames?ids=1,2,… : nom (français si possible), nom anglais et texte
+ * de cartes absentes de notre base (cartes trop récentes des decks en ligne),
+ * pris dans l'API publique de YGOPRODeck.
+ */
+async function cardNames(url: URL, res: import("node:http").ServerResponse) {
+  const ids = [...new Set((url.searchParams.get("ids") ?? "").split(",").filter((x) => /^\d{1,10}$/.test(x)).map(Number))].slice(0, 80);
+  const wanted = ids.filter((id) => !cardTexts.has(id));
+  if (wanted.length) {
+    const get = async (lang: string) => {
+      try {
+        const r = await fetch(`https://db.ygoprodeck.com/api/v7/cardinfo.php?id=${wanted.join(",")}${lang}`, { headers: { "User-Agent": "ygo-duel-local" } });
+        const body = (await r.json()) as { data?: { id: number; name: string; desc: string; type: string }[] };
+        return new Map((body.data ?? []).map((c) => [c.id, c]));
+      } catch {
+        return new Map<number, { id: number; name: string; desc: string; type: string }>();
+      }
+    };
+    const [en, fr] = await Promise.all([get(""), get("&language=fr")]);
+    for (const id of wanted) {
+      const e = en.get(id);
+      const f = fr.get(id);
+      if (e || f) cardTexts.set(id, { name: f?.name ?? e!.name, nameEn: e?.name ?? f!.name, desc: f?.desc ?? e!.desc, kind: e?.type ?? f!.type });
+    }
+  }
+  const out: Record<number, RemoteCardText> = {};
+  for (const id of ids) { const t = cardTexts.get(id); if (t) out[id] = t; }
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify(out));
+}
+
 /**
  * Sert /api/decks?name=&format=&offset= : relais vers la base de decks publiée
  * par les joueurs sur YGOPRODeck (le site ne permet pas l'appel direct depuis
@@ -98,6 +132,7 @@ function onlineDecks(): Plugin {
   const cache = new Map<string, { at: number; body: string }>();
   const middleware: Connect.NextHandleFunction = async (req, res, next) => {
     const url = new URL(req.url ?? "/", "http://local");
+    if (url.pathname === "/api/cardnames") return cardNames(url, res);
     if (url.pathname !== "/api/decks") return next();
     const query = new URLSearchParams();
     for (const key of ["name", "format", "offset"]) {

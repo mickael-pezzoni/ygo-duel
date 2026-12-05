@@ -4,7 +4,7 @@
  * base ne connaît pas (trop récentes, sans script) sont retirées et signalées.
  */
 import { useEffect, useMemo, useState } from "react";
-import type { DeckInfo } from "../protocol.ts";
+import type { DeckInfo, MissingCard } from "../protocol.ts";
 import { pictureUrl, usePictures } from "./pictures.ts";
 import type { CardIndex } from "./text.ts";
 
@@ -76,6 +76,23 @@ function toFound(d: RemoteDeck): Found {
 
 const formatLabel = (f: string) => FORMATS.find(([k]) => k === f)?.[1] ?? f;
 
+export type RemoteText = Pick<MissingCard, "name" | "nameEn" | "desc" | "kind">;
+
+/** Nom et texte de cartes absentes de notre base (relais /api/cardnames vers YGOPRODeck). */
+export async function fetchCardTexts(codes: number[]): Promise<Record<number, RemoteText>> {
+  const out: Record<number, RemoteText> = {};
+  const unique = [...new Set(codes)];
+  for (let i = 0; i < unique.length; i += 80) {
+    try {
+      const r = await fetch(`/api/cardnames?ids=${unique.slice(i, i + 80).join(",")}`);
+      if (r.ok) Object.assign(out, await r.json());
+    } catch {
+      // hors ligne : les cartes restent sans nom
+    }
+  }
+  return out;
+}
+
 export function OnlineDecks({ index, onImport, onClose }: {
   /** Cartes connues de notre base (catalogue). */
   index: CardIndex;
@@ -92,6 +109,7 @@ export function OnlineDecks({ index, onImport, onClose }: {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Found | null>(null);
+  const [texts, setTexts] = useState<Record<number, RemoteText>>({});
 
   // La recherche part 400 ms après la dernière frappe.
   useEffect(() => {
@@ -128,13 +146,35 @@ export function OnlineDecks({ index, onImport, onClose }: {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const unknown = (d: Found) => [...d.main, ...d.extra, ...d.side].filter((c) => !index.has(c)).length;
+  const unknownCodes = (d: Found) => [...d.main, ...d.extra, ...d.side].filter((c) => !index.has(c));
+  const unknown = (d: Found) => unknownCodes(d).length;
 
-  const importDeck = (d: Found) => {
+  // Noms des cartes inconnues du deck regardé.
+  useEffect(() => {
+    if (!picked) return;
+    const want = unknownCodes(picked).filter((c) => !texts[c]);
+    if (!want.length) return;
+    let live = true;
+    void fetchCardTexts(want).then((t) => { if (live) setTexts((old) => ({ ...old, ...t })); });
+    return () => { live = false; };
+  }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const importDeck = async (d: Found) => {
     const known = (list: number[]) => list.filter((c) => index.has(c));
+    const all = { ...texts, ...(await fetchCardTexts(unknownCodes(d).filter((c) => !texts[c]))) };
+    const missing: MissingCard[] = [];
+    for (const section of ["main", "extra", "side"] as const) {
+      const counts = new Map<number, number>();
+      for (const c of d[section]) if (!index.has(c)) counts.set(c, (counts.get(c) ?? 0) + 1);
+      for (const [code, count] of counts) {
+        const t = all[code];
+        missing.push({ code, section, count, name: t?.name ?? `Carte ${code}`, nameEn: t?.nameEn ?? "", desc: t?.desc ?? "", kind: t?.kind ?? "" });
+      }
+    }
     const deck: DeckInfo = {
       id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       name: d.name, main: known(d.main), extra: known(d.extra), side: known(d.side),
+      ...(missing.length ? { missing } : {}),
     };
     onImport(deck, unknown(d));
   };
@@ -175,15 +215,15 @@ export function OnlineDecks({ index, onImport, onClose }: {
             {!loading && !error && results.length === 0 && <li className="online__status">Aucun deck trouvé.</li>}
             {!loading && more && <li><button className="btn online__more" onClick={() => setOffset(results.length)}>Plus de decks</button></li>}
           </ul>
-          <DeckPreview deck={picked} unknown={picked ? unknown(picked) : 0} index={index} pictures={pictures} onImport={importDeck} />
+          <DeckPreview deck={picked} unknown={picked ? unknown(picked) : 0} index={index} texts={texts} pictures={pictures} onImport={(d) => void importDeck(d)} />
         </div>
       </div>
     </div>
   );
 }
 
-function DeckPreview({ deck, unknown, index, pictures, onImport }: {
-  deck: Found | null; unknown: number; index: CardIndex; pictures: boolean; onImport(d: Found): void;
+function DeckPreview({ deck, unknown, index, texts, pictures, onImport }: {
+  deck: Found | null; unknown: number; index: CardIndex; texts: Record<number, RemoteText>; pictures: boolean; onImport(d: Found): void;
 }) {
   const groups = useMemo(() => {
     if (!deck) return [];
@@ -206,7 +246,8 @@ function DeckPreview({ deck, unknown, index, pictures, onImport }: {
         <button className="btn btn--primary" onClick={() => onImport(deck)}>Importer dans Mes decks</button>
       </div>
       {unknown > 0 && (
-        <p className="online__warn">{unknown} carte(s) absente(s) de notre base (souvent trop récentes) : elles seront retirées.</p>
+        <p className="online__warn">{unknown} carte(s) absente(s) de notre base (souvent trop récentes, en pointillés) :
+          elles iront dans « À remplacer », où vous pourrez choisir une carte équivalente.</p>
       )}
       {groups.map(([title, total, cards]) => (
         <div key={title}>
@@ -215,7 +256,7 @@ function DeckPreview({ deck, unknown, index, pictures, onImport }: {
             {cards.map(([code, n]) => {
               const known = index.has(code);
               return (
-                <div key={code} className={`online__card ${known ? "" : "is-unknown"}`} title={index.get(code)?.name ?? `Carte inconnue (${code})`}>
+                <div key={code} className={`online__card ${known ? "" : "is-unknown"}`} title={index.get(code)?.name ?? `Absente de notre base : ${texts[code]?.name ?? code}`}>
                   {pictures ? <img src={pictureUrl(code)} alt="" loading="lazy" /> : <span>{index.get(code)?.name ?? code}</span>}
                   {n > 1 && <i>×{n}</i>}
                 </div>
