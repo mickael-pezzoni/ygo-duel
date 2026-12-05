@@ -1030,3 +1030,20 @@ select {
 @keyframes who-ping-warn { 0% { box-shadow: 0 0 0 0 rgba(255,169,77,.75); } 100% { box-shadow: 0 0 0 14px rgba(255,169,77,0); } }
 @keyframes who-in { from { transform: scale(.6); opacity: 0; } }
 @keyframes who-dot { to { opacity: .25; } }
+
+/* Plus de colonne de gauche : LP dans les coins du terrain, numéro du tour à gauche des phases */
+.duel { grid-template-columns: 1fr 360px; }
+.lpcorner { position: absolute; left: 14px; z-index: 4; width: 170px; }
+.lpcorner--opp { top: 12px; }
+.lpcorner--me { bottom: 12px; }
+.phasebar .phases__track { position: relative; }
+.phasebar__turn {
+  position: absolute; right: calc(100% + 14px); top: 50%; transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; white-space: nowrap;
+}
+.phasebar__turn span { font-size: 10px; text-transform: uppercase; letter-spacing: .14em; color: #7d8a99; }
+.phasebar__turn b { font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: .1em; color: rgb(var(--tint)); }
+.lpcorner { width: 128px; }
+.lpcorner .lp { padding: 6px 10px; gap: 2px; }
+.lpcorner .lp__value { font-size: 24px; }
+.lpcorner--opp .lp--active { border-color: #ff6050; box-shadow: 0 0 0 1px #ff6050, 0 0 16px rgba(255,96,80,.3); }
