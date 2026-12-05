@@ -1,0 +1,229 @@
+/**
+ * Decks publiés par les joueurs sur YGOPRODeck : on cherche, on regarde la liste,
+ * et « Importer » en fait une copie dans « Mes decks ». Les cartes que notre
+ * base ne connaît pas (trop récentes, sans script) sont retirées et signalées.
+ */
+import { useEffect, useMemo, useState } from "react";
+import type { DeckInfo } from "../protocol.ts";
+import { pictureUrl, usePictures } from "./pictures.ts";
+import type { CardIndex } from "./text.ts";
+
+/** Catégories du site ; on garde celles jouables avec les règles normales. */
+const FORMATS: [string, string][] = [
+  ["", "Toutes"],
+  ["Tournament Meta Decks", "Tournoi (méta)"],
+  ["Meta Decks", "Méta"],
+  ["Non-Meta Decks", "Hors méta"],
+  ["Fun/Casual Decks", "Fun"],
+  ["Anime Decks", "Anime"],
+  ["Master Duel Decks", "Master Duel"],
+  ["Goat Format Decks", "Goat (2005)"],
+  ["Edison Format Decks", "Edison (2010)"],
+  ["Theorycrafting Decks", "Théorie"],
+];
+
+interface RemoteDeck {
+  deckNum: number;
+  deck_name: string;
+  username: string;
+  format: string;
+  submit_date: string;
+  cover_card: string | number;
+  pretty_url: string;
+  deck_views: number;
+  main_deck: string;
+  extra_deck: string | null;
+  side_deck?: string | null;
+}
+
+interface Found {
+  id: number;
+  name: string;
+  author: string;
+  format: string;
+  date: string;
+  cover: number;
+  url: string;
+  views: number;
+  main: number[];
+  extra: number[];
+  side: number[];
+}
+
+/** Les noms viennent du site avec des entités HTML (&amp;…). */
+function decode(text: string): string {
+  const el = document.createElement("textarea");
+  el.innerHTML = text;
+  return el.value;
+}
+
+function codes(raw: string | null | undefined): number[] {
+  try {
+    const list = JSON.parse(raw ?? "[]") as unknown;
+    return Array.isArray(list) ? list.map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+function toFound(d: RemoteDeck): Found {
+  return {
+    id: d.deckNum, name: decode(d.deck_name), author: d.username, format: d.format, date: d.submit_date,
+    cover: Number(d.cover_card), url: `https://ygoprodeck.com/deck/${d.pretty_url}`, views: d.deck_views,
+    main: codes(d.main_deck), extra: codes(d.extra_deck), side: codes(d.side_deck),
+  };
+}
+
+const formatLabel = (f: string) => FORMATS.find(([k]) => k === f)?.[1] ?? f;
+
+export function OnlineDecks({ index, onImport, onClose }: {
+  /** Cartes connues de notre base (catalogue). */
+  index: CardIndex;
+  onImport(deck: DeckInfo, dropped: number): void;
+  onClose(): void;
+}) {
+  const pictures = usePictures();
+  const [name, setName] = useState("");
+  const [query, setQuery] = useState("");
+  const [format, setFormat] = useState("Tournament Meta Decks");
+  const [results, setResults] = useState<Found[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [more, setMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Found | null>(null);
+
+  // La recherche part 400 ms après la dernière frappe.
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(name.trim()), 400);
+    return () => clearTimeout(t);
+  }, [name]);
+
+  useEffect(() => { setResults([]); setOffset(0); setPicked(null); }, [query, format]);
+
+  useEffect(() => {
+    let live = true;
+    const params = new URLSearchParams({ offset: String(offset) });
+    if (query) params.set("name", query);
+    if (format) params.set("format", format);
+    setLoading(true);
+    setError(null);
+    fetch(`/api/decks?${params}`)
+      .then((r) => (r.ok ? r.json() as Promise<RemoteDeck[]> : Promise.reject(new Error(String(r.status)))))
+      .then((list) => {
+        if (!live) return;
+        const found = (Array.isArray(list) ? list : []).map(toFound).filter((d) => d.main.length > 0);
+        setResults((prev) => (offset === 0 ? found : [...prev, ...found.filter((f) => !prev.some((p) => p.id === f.id))]));
+        setMore(list.length >= 20);
+        setPicked((p) => p ?? found[0] ?? null);
+      })
+      .catch(() => { if (live) setError("Impossible de joindre YGOPRODeck (connexion ?)"); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [query, format, offset]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const unknown = (d: Found) => [...d.main, ...d.extra, ...d.side].filter((c) => !index.has(c)).length;
+
+  const importDeck = (d: Found) => {
+    const known = (list: number[]) => list.filter((c) => index.has(c));
+    const deck: DeckInfo = {
+      id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: d.name, main: known(d.main), extra: known(d.extra), side: known(d.side),
+    };
+    onImport(deck, unknown(d));
+  };
+
+  return (
+    <div className="online" onClick={onClose}>
+      <div className="online__box" onClick={(e) => e.stopPropagation()}>
+        <header className="online__head">
+          <h2>Decks en ligne <small>publiés par les joueurs sur YGOPRODeck</small></h2>
+          <button className="btn" onClick={onClose}>Fermer</button>
+        </header>
+        <div className="online__filters">
+          <input className="search__text" autoFocus placeholder="Nom du deck (en anglais : Blue-Eyes, Dark Magician, HERO…)"
+            value={name} onChange={(e) => setName(e.target.value)} />
+          <div className="online__formats">
+            {FORMATS.map(([key, label]) => (
+              <button key={key} className={`chip online__format ${format === key ? "is-on" : ""}`} onClick={() => setFormat(key)}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <div className="online__body">
+          <ul className="online__list">
+            {results.map((d) => {
+              const missing = unknown(d);
+              return (
+                <li key={d.id} className={`online__item ${picked?.id === d.id ? "is-picked" : ""}`} onClick={() => setPicked(d)}>
+                  {pictures ? <img className="online__cover" src={pictureUrl(d.cover)} alt="" loading="lazy" /> : <span className="online__cover" />}
+                  <div className="online__meta">
+                    <b>{d.name}</b>
+                    <span>{formatLabel(d.format)} · {d.author} · {d.date}</span>
+                    <span>{d.main.length} + {d.extra.length} cartes{missing > 0 && <em> · {missing} inconnue(s)</em>}</span>
+                  </div>
+                </li>
+              );
+            })}
+            {loading && <li className="online__status"><span className="spinner" /> Recherche…</li>}
+            {error && <li className="online__status">{error}</li>}
+            {!loading && !error && results.length === 0 && <li className="online__status">Aucun deck trouvé.</li>}
+            {!loading && more && <li><button className="btn online__more" onClick={() => setOffset(results.length)}>Plus de decks</button></li>}
+          </ul>
+          <DeckPreview deck={picked} unknown={picked ? unknown(picked) : 0} index={index} pictures={pictures} onImport={importDeck} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DeckPreview({ deck, unknown, index, pictures, onImport }: {
+  deck: Found | null; unknown: number; index: CardIndex; pictures: boolean; onImport(d: Found): void;
+}) {
+  const groups = useMemo(() => {
+    if (!deck) return [];
+    const count = (list: number[]) => {
+      const m = new Map<number, number>();
+      for (const c of list) m.set(c, (m.get(c) ?? 0) + 1);
+      return [...m];
+    };
+    return ([["Main Deck", deck.main], ["Extra Deck", deck.extra], ["Side Deck", deck.side]] as const)
+      .filter(([, l]) => l.length > 0).map(([title, l]) => [title, l.length, count(l)] as const);
+  }, [deck]);
+  if (!deck) return <div className="online__preview online__status">Choisissez un deck pour voir ses cartes.</div>;
+  return (
+    <div className="online__preview">
+      <div className="online__previewhead">
+        <div>
+          <b>{deck.name}</b>
+          <a href={deck.url} target="_blank" rel="noreferrer">voir sur YGOPRODeck ↗</a>
+        </div>
+        <button className="btn btn--primary" onClick={() => onImport(deck)}>Importer dans Mes decks</button>
+      </div>
+      {unknown > 0 && (
+        <p className="online__warn">{unknown} carte(s) absente(s) de notre base (souvent trop récentes) : elles seront retirées.</p>
+      )}
+      {groups.map(([title, total, cards]) => (
+        <div key={title}>
+          <h4 className="online__section">{title} <small>{total}</small></h4>
+          <div className="online__cards">
+            {cards.map(([code, n]) => {
+              const known = index.has(code);
+              return (
+                <div key={code} className={`online__card ${known ? "" : "is-unknown"}`} title={index.get(code)?.name ?? `Carte inconnue (${code})`}>
+                  {pictures ? <img src={pictureUrl(code)} alt="" loading="lazy" /> : <span>{index.get(code)?.name ?? code}</span>}
+                  {n > 1 && <i>×{n}</i>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

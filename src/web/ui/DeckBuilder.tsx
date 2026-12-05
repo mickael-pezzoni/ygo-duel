@@ -9,6 +9,7 @@ import { CardView } from "./CardView.tsx";
 import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts";
 import { addCard, deckProblems, fold, isExtraDeck, LIMITS, removeCard, toYdk, type Section } from "./deckRules.ts";
 import { CardDetail } from "./CardDetail.tsx";
+import { OnlineDecks } from "./OnlineDecks.tsx";
 import { ATTRIBUTES, RACES, isMonster, type CardIndex } from "./text.ts";
 
 export interface DeckBuilderProps {
@@ -33,6 +34,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [toSide, setToSide] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
+  const [online, setOnline] = useState(false);
 
   const deck = custom.find((d) => d.id === currentId) ?? builtIn.find((d) => d.id === currentId) ?? null;
   const editable = custom.some((d) => d.id === currentId);
@@ -95,6 +97,13 @@ export function DeckBuilder(props: DeckBuilderProps) {
     flash(unknown.length ? `Importé, mais ${new Set(unknown).size} carte(s) inconnue(s) de la base` : `${added.length} deck(s) importé(s)`);
   };
 
+  const importOnline = (d: DeckInfo, dropped: number) => {
+    save([...custom, d]);
+    setCurrentId(d.id);
+    setOnline(false);
+    flash(dropped ? `« ${d.name} » importé, ${dropped} carte(s) inconnue(s) retirée(s)` : `« ${d.name} » importé`);
+  };
+
   const add = (card: CatalogCard) => {
     if (!deck) return;
     if (!editable) return flash("Deck d'exemple : dupliquez-le pour le modifier");
@@ -115,6 +124,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
           <label className="btn import__file">Importer .ydk
             <input type="file" accept=".ydk,text/plain" multiple onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
           </label>
+          <button className="btn" disabled={!catalog} onClick={() => setOnline(true)}>Decks en ligne</button>
         </div>
         <DeckList title="Mes decks" decks={custom} current={currentId} onPick={setCurrentId} empty="Aucun deck : créez-en un ou dupliquez un exemple." />
         <DeckList title="Exemples" decks={builtIn} current={currentId} onPick={setCurrentId} />
@@ -145,6 +155,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
           <Search catalog={catalog} index={index} deck={deck} toSide={toSide} setToSide={setToSide} onAdd={add} onHover={setHover} editable={editable} />
         ) : <div className="center"><span className="spinner" /> Chargement des cartes…</div>}
       </section>
+      {online && catalog && <OnlineDecks index={index} onImport={importOnline} onClose={() => setOnline(false)} />}
     </div>
   );
 }

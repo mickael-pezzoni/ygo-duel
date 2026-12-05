@@ -89,8 +89,48 @@ function cardPictures(): Plugin {
   };
 }
 
+/**
+ * Sert /api/decks?name=&format=&offset= : relais vers la base de decks publiée
+ * par les joueurs sur YGOPRODeck (le site ne permet pas l'appel direct depuis
+ * le navigateur). Seuls ces paramètres passent ; réponses gardées 10 minutes.
+ */
+function onlineDecks(): Plugin {
+  const cache = new Map<string, { at: number; body: string }>();
+  const middleware: Connect.NextHandleFunction = async (req, res, next) => {
+    const url = new URL(req.url ?? "/", "http://local");
+    if (url.pathname !== "/api/decks") return next();
+    const query = new URLSearchParams();
+    for (const key of ["name", "format", "offset"]) {
+      const value = url.searchParams.get(key);
+      if (value) query.set(key, value.slice(0, 80));
+    }
+    const key = query.toString();
+    let hit = cache.get(key);
+    if (!hit || Date.now() - hit.at > 600_000) {
+      try {
+        const r = await fetch(`https://ygoprodeck.com/api/decks/getDecks.php?${key}`, { headers: { "User-Agent": "ygo-duel-local" } });
+        const body = await r.text();
+        if (!r.ok || !body.trimStart().startsWith("[")) throw new Error(String(r.status));
+        hit = { at: Date.now(), body };
+        cache.set(key, hit);
+      } catch {
+        res.statusCode = 502;
+        res.end("[]");
+        return;
+      }
+    }
+    res.setHeader("Content-Type", "application/json");
+    res.end(hit.body);
+  };
+  return {
+    name: "online-decks",
+    configureServer: (server) => { server.middlewares.use(middleware); },
+    configurePreviewServer: (server) => { server.middlewares.use(middleware); },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), cardScripts(), cardPictures()],
+  plugins: [react(), cardScripts(), cardPictures(), onlineDecks()],
   resolve: {
     alias: [{ find: /^@n1xx1\/ocgcore-wasm$/, replacement: ocgcoreEntry }],
   },

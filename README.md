@@ -41,6 +41,8 @@ des decks (`scripts.json`) et les decks de `decks/` (`decks.json`).
 - Onglet « Mes decks » : éditeur sur toutes les cartes jouables de la base (~14 000 ;
   recherche par nom, type, attribut, niveau), Main / Extra / Side, règles vérifiées
   (40-60 cartes, 15 en Extra et en Side, 3 exemplaires), import / export `.ydk`.
+  Bouton « Decks en ligne » : recherche dans les decks publiés sur YGOPRODeck (relais `/api/decks`
+  du serveur Vite, API non documentée du site) et import en un clic ; les cartes absentes de la base sont retirées.
   Les decks sont gardés dans le navigateur. Les 4 decks de `decks/` servent
   d'exemples (en lecture seule, à dupliquer pour les modifier).
 - Les scripts des cartes sont servis à la demande depuis `data/CardScripts` par un
