@@ -1332,7 +1332,9 @@ select {
 .deckbox__plus { font-size: 54px; font-weight: 300; line-height: 1; color: var(--accent); }
 .deckbox--new .deckbox__label { margin: 8px 0 0; white-space: normal; text-transform: none; font-size: 15px; color: var(--accent); background: none; border: 0; }
 .builder__back { flex: none; }
-/* Fiche de la carte survolée, flottante au-dessus du deck */
-.builder__sheet { top: 120px; bottom: 40px; }
-.builder__sheet--left { left: 18px; }
-.builder__sheet--right { right: 488px; }
+/* Fiche de la carte survolée, posée à côté de la carte */
+.builder__float {
+  position: fixed; z-index: 70; width: 300px; max-height: calc(100vh - 16px);
+  display: flex; pointer-events: none;
+}
+.builder__float .sheet { flex: 1 1 auto; min-height: 0; background: none; padding: 14px 14px 12px; }

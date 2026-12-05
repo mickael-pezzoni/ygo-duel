@@ -3,7 +3,7 @@
  * l'utilisateur), contenu du deck courant, recherche dans toutes les cartes.
  */
 import { OcgPosition, OcgType } from "@n1xx1/ocgcore-wasm";
-import { useEffect, useMemo, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import type { CardMeta, CatalogCard, DeckInfo, MissingCard } from "../protocol.ts";
 import { CardView } from "./CardView.tsx";
 import { pictureUrl, usePictures } from "./pictures.ts";
@@ -50,6 +50,8 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const [hover, setHoverState] = useState<{ code: number; from: "deck" | "search" } | null>(null);
   const hoverFrom = (from: "deck" | "search") => (code: number | null) => setHoverState(code ? { code, from } : null);
   const setHover = hoverFrom("deck");
+  /** Position de la tuile survolée : la fiche s'affiche juste à côté. */
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
   /** Galerie des decks, ou édition du deck courant. */
   const [editing, setEditing] = useState(false);
   const [online, setOnline] = useState(false);
@@ -228,7 +230,9 @@ export function DeckBuilder(props: DeckBuilderProps) {
   }
 
   return (
-    <div className="builder">
+    <div className="builder"
+      onMouseOver={(e) => { const t = (e.target as Element).closest(".decktile"); if (t) setAnchor(t.getBoundingClientRect()); }}
+      onScrollCapture={() => setHoverState(null)}>
       <section className="builder__deck">
         {deck ? (
           <>
@@ -267,12 +271,30 @@ export function DeckBuilder(props: DeckBuilderProps) {
         ) : <div className="center"><span className="spinner" /> Chargement des cartes…</div>}
       </section>
       {onlineModal}
-      {hover && index.get(hover.code) && (
-        // Fiche flottante, du côté opposé à la carte survolée (pour ne pas la cacher).
-        <div className={`hovercard builder__sheet builder__sheet--${hover.from === "search" ? "left" : "right"}`}>
-          <div className="hovercard__box"><CardSheet code={hover.code} cards={index} compact /></div>
-        </div>
-      )}
+      {hover && anchor && index.get(hover.code) && <FloatingSheet code={hover.code} cards={index} anchor={anchor} />}
+    </div>
+  );
+}
+
+/** Fiche de carte posée à côté de la tuile survolée (à droite si la place le permet, sinon à gauche). */
+function FloatingSheet({ code, cards, anchor }: { code: number; cards: CardIndex; anchor: DOMRect }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const w = el.offsetWidth, h = el.offsetHeight, gap = 12, margin = 8;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let left = anchor.right + gap;
+    if (left + w > vw - margin) left = anchor.left - gap - w;
+    left = Math.max(margin, left);
+    // Alignée sur le haut de la carte, remontée si elle dépasserait en bas.
+    const top = Math.max(margin, Math.min(anchor.top - 20, vh - h - margin));
+    setPos({ left, top });
+  }, [anchor, code, cards]);
+  return (
+    <div ref={ref} className="builder__float" style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden" }}>
+      <div className="hovercard__box"><CardSheet code={code} cards={cards} compact /></div>
     </div>
   );
 }
