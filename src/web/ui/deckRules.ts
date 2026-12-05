@@ -16,9 +16,19 @@ export function copies(deck: DeckInfo, code: number): number {
   return [...deck.main, ...deck.extra, ...(deck.side ?? [])].filter((c) => c === code).length;
 }
 
+/** Contraintes d'un format (voir useFormat) : exemplaires autorisés par carte, cartes autorisées. */
+export interface CardLimits {
+  limit(code: number): number;
+  legal(code: number): boolean;
+}
+const NO_FORMAT: CardLimits = { limit: () => LIMITS.copies, legal: () => true };
+
 /** Ajoute une carte ; renvoie le nouveau deck ou un message d'erreur. */
-export function addCard(deck: DeckInfo, code: number, type: number, toSide: boolean): DeckInfo | string {
-  if (copies(deck, code) >= LIMITS.copies) return `${LIMITS.copies} exemplaires au maximum par carte`;
+export function addCard(deck: DeckInfo, code: number, type: number, toSide: boolean, rules: CardLimits = NO_FORMAT): DeckInfo | string {
+  if (!rules.legal(code)) return "Carte hors format : sortie après la période de ce format";
+  const max = rules.limit(code);
+  if (max === 0) return "Carte interdite dans ce format (banlist)";
+  if (copies(deck, code) >= max) return max < LIMITS.copies ? `Banlist : ${max} exemplaire${max > 1 ? "s" : ""} au maximum` : `${max} exemplaires au maximum par carte`;
   if (toSide) {
     const side = deck.side ?? [];
     if (side.length >= LIMITS.sideMax) return `Side Deck plein (${LIMITS.sideMax} cartes)`;
@@ -41,7 +51,7 @@ export function removeCard(deck: DeckInfo, section: Section, code: number): Deck
 }
 
 /** Problèmes qui rendent le deck non conforme (le duel reste possible). */
-export function deckProblems(deck: DeckInfo): string[] {
+export function deckProblems(deck: DeckInfo, rules: CardLimits = NO_FORMAT): string[] {
   const out: string[] = [];
   if (deck.main.length < LIMITS.mainMin) out.push(`Main Deck : ${deck.main.length}/${LIMITS.mainMin} cartes minimum`);
   if (deck.main.length > LIMITS.mainMax) out.push(`Main Deck : ${LIMITS.mainMax} cartes maximum`);
@@ -49,8 +59,16 @@ export function deckProblems(deck: DeckInfo): string[] {
   if ((deck.side ?? []).length > LIMITS.sideMax) out.push(`Side Deck : ${LIMITS.sideMax} cartes maximum`);
   const counts = new Map<number, number>();
   for (const c of [...deck.main, ...deck.extra, ...(deck.side ?? [])]) counts.set(c, (counts.get(c) ?? 0) + 1);
-  const over = [...counts.values()].filter((n) => n > LIMITS.copies).length;
-  if (over) out.push(`${over} carte(s) en plus de ${LIMITS.copies} exemplaires`);
+  let forbidden = 0, over = 0, outside = 0;
+  for (const [code, n] of counts) {
+    const max = rules.limit(code);
+    if (!rules.legal(code)) outside++;
+    else if (max === 0) forbidden++;
+    else if (n > max) over++;
+  }
+  if (forbidden) out.push(`${forbidden} carte(s) interdite(s)`);
+  if (over) out.push(`${over} carte(s) au-delà de la limite${rules === NO_FORMAT ? ` de ${LIMITS.copies} exemplaires` : " (banlist)"}`);
+  if (outside) out.push(`${outside} carte(s) hors format`);
   return out;
 }
 

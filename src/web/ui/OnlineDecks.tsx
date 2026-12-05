@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import type { DeckInfo, MissingCard } from "../protocol.ts";
+import type { FormatId } from "../formats.ts";
 import { pictureUrl, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import type { CardIndex } from "./text.ts";
@@ -74,6 +75,11 @@ function toFound(d: RemoteDeck): Found {
     main: codes(d.main_deck), extra: codes(d.extra_deck), side: codes(d.side_deck),
   };
 }
+
+/** Format de jeu d'un deck publié, d'après sa catégorie (les autres sont importés en format libre). */
+const FORMAT_OF: Record<string, FormatId> = {
+  "Goat Format Decks": "goat", "Edison Format Decks": "edison", "Tournament Meta Decks": "tcg", "Meta Decks": "tcg", "Master Duel Decks": "tcg",
+};
 
 const formatLabel = (f: string) => FORMATS.find(([k]) => k === f)?.[1] ?? f;
 
@@ -176,6 +182,7 @@ export function OnlineDecks({ index, onImport, onClose }: {
       id: `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       name: d.name, main: known(d.main), extra: known(d.extra), side: known(d.side),
       ...(missing.length ? { missing } : {}),
+      ...(FORMAT_OF[d.format] ? { format: FORMAT_OF[d.format] } : {}),
     };
     onImport(deck, unknown(d));
   };

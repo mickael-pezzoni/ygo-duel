@@ -2,6 +2,7 @@
  * Messages échangés entre l'interface (thread principal) et le worker du duel.
  * Tout passe par structured clone (les bigint sont acceptés).
  */
+import type { FormatId, RulesId } from "./formats.ts";
 import type { DuelResponse } from "../engine/DuelEngine.ts";
 import type { DuelResult } from "../game/DuelSession.ts";
 import type { SelectRequest } from "../players/Player.ts";
@@ -15,6 +16,10 @@ export interface DeckInfo {
   side?: number[];
   /** Cartes d'un deck importé absentes de notre base, à remplacer dans l'éditeur. */
   missing?: MissingCard[];
+  /** Format du deck (absent : libre). */
+  format?: FormatId;
+  /** Banlist du format ignorée (cartes et règles d'époque gardées). */
+  ignoreBanlist?: boolean;
 }
 
 export interface MissingCard {
@@ -132,6 +137,8 @@ export interface StartOptions {
   /** true : l'humain joue en premier. */
   goFirst: boolean;
   ai: PlayerKind;
+  /** Règles du moteur (format du deck de l'humain). Absent : Master Rule 5. */
+  rules?: RulesId;
   seed: number;
   /** Pause (ms) après chaque action de l'IA, pour suivre la partie. */
   aiDelay: number;

@@ -20,6 +20,7 @@ import { DeckBuilder } from "./DeckBuilder.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import { useRoute } from "./router.ts";
+import { formatInfo, RULES_LABEL } from "../formats.ts";
 
 const SPEEDS = [
   { label: "Lente", delay: 1100 },
@@ -170,6 +171,7 @@ function DeckPicker({ side, label, value, all, onChange, options }: {
       <div className="vs__counts">
         <span className={n < 40 || n > 60 ? "warn" : ""}>{n} cartes</span>
         <span>Extra {deck?.extra.length ?? 0}</span>
+        {deck?.format && <span className={`fmt fmt--${deck.format}`}>{formatInfo(deck.format).short}</span>}
       </div>
       {(n < 40 || n > 60) && <small className="warn">Un deck fait 40 à 60 cartes</small>}
     </div>
@@ -209,6 +211,9 @@ function Setup({ decks: builtIn, loadMs, error, onStart, onManageDecks }: {
     const d = all.find((x) => x.id === id) ?? all[0]!;
     return { name: d.name, main: d.main, extra: d.extra };
   };
+  // Règles du duel : celles du format de votre deck.
+  const myFormat = formatInfo(all.find((x) => x.id === myDeck)?.format);
+  const oppFormat = formatInfo(all.find((x) => x.id === oppDeck)?.format);
   const deckOptions = (
     <>
       <optgroup label="Exemples">
@@ -239,15 +244,18 @@ function Setup({ decks: builtIn, loadMs, error, onStart, onManageDecks }: {
         <Segmented<PlayerKind> label="Adversaire" value={ai} onChange={setAi}
           options={[["heuristic", "Stratège"], ["random", "Débutant"]]} />
       </div>
+      {myFormat.id !== oppFormat.id && (myFormat.id !== "libre" || oppFormat.id !== "libre") && (
+        <p className="setup__format">Formats différents ({myFormat.label} / {oppFormat.label}) : le duel suit les règles de votre deck.</p>
+      )}
       {error && <p className="setup__error">⚠ {error}</p>}
       <button className="duelbtn" onClick={() => onStart({
-        myDeck: toChoice(myDeck), oppDeck: toChoice(oppDeck), ai,
+        myDeck: toChoice(myDeck), oppDeck: toChoice(oppDeck), ai, rules: myFormat.rules,
         goFirst: first === "random" ? Math.random() < 0.5 : first === "yes",
       })}>Duel !</button>
       <p className="setup__note">
         Créez ou importez vos decks dans{" "}
         <button className="linkbtn" onClick={onManageDecks}>Mes decks →</button>
-        {" "}· moteur EDOPro prêt en {loadMs} ms · Master Rule 5
+        {" "}· moteur EDOPro prêt en {loadMs} ms · {myFormat.id === "libre" ? "" : `${myFormat.label} : `}{RULES_LABEL[myFormat.rules]}
       </p>
     </div>
   );

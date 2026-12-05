@@ -12,6 +12,8 @@ import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts"
 import { addCard, deckProblems, fold, isExtraDeck, LIMITS, removeCard, toYdk, type Section } from "./deckRules.ts";
 import { CardSheet } from "./CardSheet.tsx";
 import { resolveMissing, similarCards } from "./similar.ts";
+import { deckRulesOf, FREE, useAllFormats, type FormatRules } from "./useFormat.ts";
+import { FORMATS, formatInfo, RULES_LABEL, type FormatId } from "../formats.ts";
 import { OnlineDecks } from "./OnlineDecks.tsx";
 import { ATTRIBUTES, RACES, isMonster, type CardIndex } from "./text.ts";
 
@@ -71,6 +73,15 @@ export function DeckBuilder(props: DeckBuilderProps) {
 
   const deck = custom.find((d) => d.id === currentId) ?? builtIn.find((d) => d.id === currentId) ?? null;
   const editable = custom.some((d) => d.id === currentId);
+  const allFormats = useAllFormats(catalog);
+  const rules = deck ? deckRulesOf(allFormats, deck) : FREE;
+  const counts = useMemo(() => {
+    const m = new Map<number, number>();
+    if (deck) for (const c of [...deck.main, ...deck.extra, ...(deck.side ?? [])]) m.set(c, (m.get(c) ?? 0) + 1);
+    return m;
+  }, [deck]);
+  /** Choix du format d'un nouveau deck. */
+  const [choosing, setChoosing] = useState(false);
 
   // Index pour l'affichage : catalogue (sans texte) complété par les cartes détaillées.
   const index = useMemo(() => {
@@ -90,8 +101,9 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const flash = (text: string) => { setMessage(text); setTimeout(() => setMessage((m) => (m === text ? null : m)), 2500); };
 
   const newId = () => `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const create = () => {
-    const d: DeckInfo = { id: newId(), name: "Nouveau deck", main: [], extra: [], side: [] };
+  const create = (format: FormatId) => {
+    setChoosing(false);
+    const d: DeckInfo = { id: newId(), name: "Nouveau deck", main: [], extra: [], side: [], ...(format !== "libre" ? { format } : {}) };
     save([...custom, d]);
     props.onOpenDeck(d.id);
   };
@@ -145,14 +157,14 @@ export function DeckBuilder(props: DeckBuilderProps) {
     if (!deck) return;
     if (!editable) return flash("Deck d'exemple : dupliquez-le pour le modifier");
     if (replacing) return replaceWith(card);
-    const result = addCard(deck, card.code, card.type, toSide);
+    const result = addCard(deck, card.code, card.type, toSide, rules);
     if (typeof result === "string") flash(result); else update(result);
   };
   const sameMissing = (a: MissingCard, b: MissingCard) => a.code === b.code && a.section === b.section;
   /** Remplace un exemplaire de la carte absente par `card`, dans la même partie du deck. */
   const replaceWith = (card: CatalogCard) => {
     if (!deck || !replacing) return;
-    const result = addCard({ ...deck, missing: undefined }, card.code, card.type, replacing.section === "side");
+    const result = addCard({ ...deck, missing: undefined }, card.code, card.type, replacing.section === "side", rules);
     if (typeof result === "string") return flash(result);
     const missing = (deck.missing ?? [])
       .map((m) => (sameMissing(m, replacing) ? { ...m, count: m.count - 1 } : m))
@@ -176,7 +188,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
     update({ ...deck, missing: missing.length ? missing : undefined });
     if (replacing && sameMissing(replacing, m)) setReplacing(null);
   };
-  useEffect(() => setReplacing(null), [currentId]);
+  useEffect(() => { setReplacing(null); setMessage(null); }, [currentId]);
   // Decks déjà importés : on retrouve par leur nom les cartes « absentes » qui sont en fait dans la base.
   useEffect(() => {
     if (!catalog || !deck || !editable || !deck.missing?.length) return;
@@ -203,12 +215,12 @@ export function DeckBuilder(props: DeckBuilderProps) {
     const toSide = target === "side";
     if (d.from === "search") {
       if (replacing) return;
-      const result = addCard(deck, d.code, type, toSide);
+      const result = addCard(deck, d.code, type, toSide, rules);
       if (typeof result === "string") flash(result); else update(result);
       return;
     }
     if ((d.from === "side") === toSide) return; // déjà dans cette partie
-    const result = addCard(removeCard(deck, d.from, d.code), d.code, type, toSide);
+    const result = addCard(removeCard(deck, d.from, d.code), d.code, type, toSide, rules);
     if (typeof result === "string") flash(result); else update(result);
   };
   dropRef.current = drop;
@@ -235,16 +247,17 @@ export function DeckBuilder(props: DeckBuilderProps) {
     return (
       <div className="gallery">
         {message && <div className="builder__msg gallery__msg">{message}</div>}
-        <DeckGallery title="Mes decks" decks={custom} index={index} onOpen={open}
+        <DeckGallery title="Mes decks" decks={custom} index={index} onOpen={open} formats={allFormats}
           actions={importButtons}
           first={(
-            <button className="deckbox deckbox--new" onClick={create} title="Créer un deck vide">
+            <button className="deckbox deckbox--new" onClick={() => setChoosing(true)} title="Créer un deck vide">
               <span className="deckbox__box"><span className="deckbox__plus">+</span><span className="deckbox__label">Nouveau deck</span></span>
               <span className="deckbox__meta">&nbsp;</span>
             </button>
           )} />
-        <DeckGallery title="Exemples" note="lecture seule : ouvrez-en un puis « Dupliquer pour modifier »" decks={builtIn} index={index} onOpen={open} />
+        <DeckGallery title="Exemples" note="lecture seule : ouvrez-en un puis « Dupliquer pour modifier »" decks={builtIn} index={index} onOpen={open} formats={allFormats} />
         {onlineModal}
+        {choosing && <FormatChooser onPick={create} onClose={() => setChoosing(false)} />}
       </div>
     );
   }
@@ -264,7 +277,8 @@ export function DeckBuilder(props: DeckBuilderProps) {
               {editable && <button className="btn btn--danger" onClick={remove}>Supprimer</button>}
               <button className="btn btn--primary" onClick={props.onPlay}>Jouer</button>
             </div>
-            <Problems deck={deck} />
+            <FormatBar deck={deck} rules={rules} editable={editable} onChange={(patch) => update({ ...deck, ...patch })} />
+            <Problems deck={deck} rules={rules} />
             {editable && (
               <p className="builder__help">
                 <b>Clic</b> sur une carte de droite : l'ajouter · <b>clic</b> sur une carte du deck : en retirer un exemplaire ·{" "}
@@ -275,9 +289,9 @@ export function DeckBuilder(props: DeckBuilderProps) {
             {deck.missing?.length ? (
               <MissingSection missing={deck.missing} replacing={replacing} onPick={startReplace} onDrop={dropMissing} />
             ) : null}
-            <DeckSection title="Main Deck" section="main" codes={deck.main} limit={`${LIMITS.mainMin}-${LIMITS.mainMax}`} index={index} onTake={take} onHover={setHover} {...dnd("main")} />
-            <DeckSection title="Extra Deck" section="extra" codes={deck.extra} limit={`${LIMITS.extraMax} max`} index={index} onTake={take} onHover={setHover} {...dnd("extra")} />
-            <DeckSection title="Side Deck" section="side" codes={deck.side ?? []} limit={`${LIMITS.sideMax} max`} index={index} onTake={take} onHover={setHover} {...dnd("side")} />
+            <DeckSection title="Main Deck" section="main" codes={deck.main} limit={`${LIMITS.mainMin}-${LIMITS.mainMax}`} index={index} rules={rules} counts={counts} onTake={take} onHover={setHover} {...dnd("main")} />
+            <DeckSection title="Extra Deck" section="extra" codes={deck.extra} limit={`${LIMITS.extraMax} max`} index={index} rules={rules} counts={counts} onTake={take} onHover={setHover} {...dnd("extra")} />
+            <DeckSection title="Side Deck" section="side" codes={deck.side ?? []} limit={`${LIMITS.sideMax} max`} index={index} rules={rules} counts={counts} onTake={take} onHover={setHover} {...dnd("side")} />
           </>
         ) : <p className="setup__note">Aucun deck sélectionné.</p>}
       </section>
@@ -285,7 +299,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
       <section className={`builder__search ${drag && drag.from !== "search" ? "is-bin" : ""} ${drag?.over === "search" && drag.from !== "search" ? "is-over" : ""}`}
         data-drop="search">
         {catalog ? (
-          <Search catalog={catalog} index={index} deck={deck} toSide={toSide} setToSide={setToSide} onAdd={add} onHover={hoverFrom("search")} editable={editable}
+          <Search catalog={catalog} index={index} deck={deck} rules={rules} toSide={toSide} setToSide={setToSide} onAdd={add} onHover={hoverFrom("search")} editable={editable}
             onPress={editable ? press : undefined}
             preset={preset} replacing={replacing} onCancelReplace={() => setReplacing(null)} />
         ) : <div className="center"><span className="spinner" /> Chargement des cartes…</div>}
@@ -340,8 +354,8 @@ function hueOf(id: string): number {
   return h;
 }
 
-function DeckGallery({ title, note, decks, index, onOpen, actions, first }: {
-  title: string; note?: string; decks: DeckInfo[]; index: CardIndex; onOpen(id: string): void;
+function DeckGallery({ title, note, decks, index, onOpen, actions, first, formats }: {
+  title: string; note?: string; decks: DeckInfo[]; index: CardIndex; onOpen(id: string): void; formats: Record<FormatId, FormatRules>;
   actions?: ReactNode; first?: ReactNode;
 }) {
   const pictures = usePictures();
@@ -356,7 +370,8 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first }: {
         {first}
         {decks.map((d) => {
           const cover = coverOf(d, index);
-          const ok = deckProblems(d).length === 0 && !d.missing?.length;
+          const ok = deckProblems(d, deckRulesOf(formats, d)).length === 0 && !d.missing?.length;
+          const fmt = formatInfo(d.format);
           return (
             <button key={d.id} className="deckbox" style={{ "--hue": hueOf(d.id) } as CSSProperties} onClick={() => onOpen(d.id)} title={`Ouvrir « ${d.name} »`}>
               <span className="deckbox__stack"><i /><i /><i /></span>
@@ -364,6 +379,7 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first }: {
                 <span className="deckbox__notch" />
                 <span className="deckbox__window">{pictures && cover ? <Pic src={pictureUrl(cover)} /> : null}</span>
                 <span className="deckbox__label">{d.name}</span>
+                {fmt.id !== "libre" && <span className={`deckbox__format fmt fmt--${fmt.id}`} title={fmt.description}>{fmt.short}</span>}
               </span>
               <span className="deckbox__meta">
                 {d.main.length} cartes{d.extra.length ? ` · Extra ${d.extra.length}` : ""}{d.side?.length ? ` · Side ${d.side.length}` : ""}
@@ -377,9 +393,9 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first }: {
   );
 }
 
-function Problems({ deck }: { deck: DeckInfo }) {
+function Problems({ deck, rules }: { deck: DeckInfo; rules: FormatRules }) {
   const left = (deck.missing ?? []).reduce((n, m) => n + m.count, 0);
-  const problems = [...deckProblems(deck), ...(left ? [`${left} carte(s) à remplacer`] : [])];
+  const problems = [...deckProblems(deck, rules), ...(left ? [`${left} carte(s) à remplacer`] : [])];
   if (!problems.length) return <div className="builder__ok">✓ Deck conforme</div>;
   return <div className="builder__problems">{problems.map((p) => <span key={p}>⚠ {p}</span>)}</div>;
 }
@@ -460,12 +476,14 @@ const pressable = (onPress: Press | undefined, d: Drag) => onPress ? {
   "data-grab": "",
 } : {};
 
-function DeckSection({ title, section, codes, limit, index, onTake, onHover, drag, onPress, lit, over }: {
-  title: string; section: Section; codes: number[]; limit: string; index: CardIndex;
+function DeckSection({ title, section, codes, limit, index, rules, counts, onTake, onHover, drag, onPress, lit, over }: {
+  title: string; section: Section; codes: number[]; limit: string; index: CardIndex; rules: FormatRules; counts: Map<number, number>;
   onTake(section: Section, code: number): void; onHover(code: number | null): void;
   drag: Dragging | null; onPress?: Press; lit: boolean; over: boolean;
 }) {
   const groups = sortCodes(codes, index);
+  // Exemplaires dans tout le deck (la limite de la banlist compte Main + Extra + Side).
+  const total = (code: number) => counts.get(code) ?? 0;
   const monsters = codes.filter((c) => (index.get(c)?.type ?? 0) & OcgType.MONSTER).length;
   const spells = codes.filter((c) => (index.get(c)?.type ?? 0) & OcgType.SPELL).length;
   const traps = codes.filter((c) => (index.get(c)?.type ?? 0) & OcgType.TRAP).length;
@@ -479,11 +497,12 @@ function DeckSection({ title, section, codes, limit, index, onTake, onHover, dra
       {groups.length === 0 ? <p className="setup__note">Vide — cliquez sur une carte à droite ou glissez-la ici.</p> : (
         <div className="decksection__grid">
           {groups.map(([code, n]) => (
-            <div key={code} className={`decktile ${drag?.code === code && drag.from === section ? "is-dragged" : ""}`}
+            <div key={code} className={`decktile ${drag?.code === code && drag.from === section ? "is-dragged" : ""} ${banClass(rules, code, total(code))}`}
               title="Clic : retirer un exemplaire · glisser : déplacer (vers la droite : retirer)" {...pressable(onPress, { code, from: section })}>
               <CardView card={{ code, position: OcgPosition.FACEUP_ATTACK, attack: 0, defense: 0, level: 0 }} cards={index}
                 onClick={() => onTake(section, code)} onHover={onHover} />
-              {n > 1 && <span className="decktile__count">×{n}</span>}
+              <BanMark rules={rules} code={code} />
+              <CopyCount rules={rules} code={code} n={n} total={total(code)} />
             </div>
           ))}
         </div>
@@ -492,8 +511,8 @@ function DeckSection({ title, section, codes, limit, index, onTake, onHover, dra
   );
 }
 
-function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, editable, preset, replacing, onCancelReplace, onPress }: {
-  catalog: CatalogCard[]; index: CardIndex; deck: DeckInfo | null; toSide: boolean; setToSide(v: boolean): void;
+function Search({ catalog, index, deck, rules, toSide, setToSide, onAdd, onHover, editable, preset, replacing, onCancelReplace, onPress }: {
+  catalog: CatalogCard[]; index: CardIndex; deck: DeckInfo | null; rules: FormatRules; toSide: boolean; setToSide(v: boolean): void;
   onAdd(card: CatalogCard): void; onHover(code: number | null): void; editable: boolean;
   preset: { text: string; n: number }; replacing: MissingCard | null; onCancelReplace(): void;
   onPress?: Press;
@@ -505,6 +524,10 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
   const [race, setRace] = useState(0);
   const [level, setLevel] = useState(0);
   const [limit, setLimit] = useState(PAGE);
+  /** Seulement les cartes autorisées dans le format du deck. */
+  const [inFormat, setInFormat] = useState(true);
+  /** Filtre banlist : toutes, interdites (0), limitées (1), semi-limitées (2), ou toute carte restreinte. */
+  const [ban, setBan] = useState<"all" | "0" | "1" | "2" | "any">("all");
 
   const results = useMemo(() => {
     const q = fold(text.trim());
@@ -517,6 +540,11 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
       if (attribute && !(c.attribute & attribute)) return false;
       if (race && !(c.race & race)) return false;
       if (level && c.level !== level) return false;
+      if (inFormat && rules.hasPool && !rules.legal(c.code)) return false;
+      if (ban !== "all") {
+        const st = rules.status(c.code);
+        if (st === null || (ban !== "any" && String(st) !== ban)) return false;
+      }
       if (words.length) {
         // Recherche en français comme en anglais.
         const name = fold(c.name === c.nameEn ? c.name : `${c.name} ${c.nameEn}`);
@@ -524,18 +552,19 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
       }
       return true;
     });
-  }, [catalog, text, kind, attribute, race, level]);
+  }, [catalog, text, kind, attribute, race, level, inFormat, ban, rules]);
 
-  useEffect(() => setLimit(PAGE), [text, kind, attribute, race, level]);
+  useEffect(() => setLimit(PAGE), [text, kind, attribute, race, level, inFormat, ban]);
   const similar = useMemo(() => (replacing ? similarCards(replacing, catalog) : []), [replacing, catalog]);
   const tile = (c: CatalogCard) => {
     const n = deck ? [...deck.main, ...deck.extra, ...(deck.side ?? [])].filter((x) => x === c.code).length : 0;
     return (
-      <div key={c.code} className="decktile" title={replacing ? "Clic : remplacer par cette carte" : "Clic : ajouter au deck · glisser : poser dans le Main/Extra ou le Side"}
+      <div key={c.code} className={`decktile ${banClass(rules, c.code, n)}`} title={replacing ? "Clic : remplacer par cette carte" : "Clic : ajouter au deck · glisser : poser dans le Main/Extra ou le Side"}
         {...pressable(replacing ? undefined : onPress, { code: c.code, from: "search" })}>
         <CardView card={{ code: c.code, position: OcgPosition.FACEUP_ATTACK, attack: 0, defense: 0, level: 0 }} cards={index}
           onClick={() => onAdd(c)} onHover={onHover} />
-        {n > 0 && <span className="decktile__count decktile__count--in">{n}</span>}
+        <BanMark rules={rules} code={c.code} />
+        {n > 0 && <CopyCount rules={rules} code={c.code} n={n} total={n} inSearch />}
       </div>
     );
   };
@@ -577,6 +606,18 @@ function Search({ catalog, index, deck, toSide, setToSide, onAdd, onHover, edita
             </>
           )}
         </div>
+        {rules.id !== "libre" && (
+          <div className="search__row search__meta">
+            {rules.hasPool && <label title="Cacher les cartes sorties après la période du format"><input type="checkbox" checked={inFormat} onChange={(e) => setInFormat(e.target.checked)} /> Cartes du format seulement</label>}
+            <select value={ban} onChange={(e) => setBan(e.target.value as typeof ban)} title="Filtrer selon la banlist">
+              <option value="all">Banlist : toutes</option>
+              <option value="any">Restreintes (0, 1, 2)</option>
+              <option value="0">Interdites</option>
+              <option value="1">Limitées (1)</option>
+              <option value="2">Semi-limitées (2)</option>
+            </select>
+          </div>
+        )}
         <div className="search__row search__meta">
           <span>{results.length.toLocaleString("fr")} résultat(s)</span>
           <label><input type="checkbox" checked={toSide} onChange={(e) => setToSide(e.target.checked)} /> Ajouter au Side Deck</label>
@@ -645,6 +686,85 @@ function MissingSection({ missing, replacing, onPick, onDrop }: {
           <p>{current.desc || "Texte indisponible."}</p>
         </div>
       )}
+    </div>
+  );
+}
+
+const BAN_LABEL = ["Interdite", "Limitée", "Semi-limitée"] as const;
+
+/** Classe d'une tuile selon la banlist : interdite, au-delà de la limite, hors format. */
+function banClass(rules: FormatRules, code: number, n: number): string {
+  if (!rules.legal(code)) return "is-outside";
+  const max = rules.limit(code);
+  if (max === 0) return "is-forbidden";
+  return n > max ? "is-overlimit" : "";
+}
+
+/** Pastille de banlist (coin haut gauche) : ⊘ interdite, 1 limitée, 2 semi-limitée, ou « hors format ». */
+function BanMark({ rules, code }: { rules: FormatRules; code: number }) {
+  if (!rules.legal(code)) return <span className="ban ban--out" title="Hors format : sortie après la période de ce format">hors format</span>;
+  const st = rules.status(code);
+  if (st === null) return null;
+  return <span className={`ban ban--${st}`} title={`${BAN_LABEL[st]} : ${st} exemplaire${st > 1 ? "s" : ""} au maximum`}>{st === 0 ? "⊘" : st}</span>;
+}
+
+/** Exemplaires : « ×2 », ou « 2/1 » quand la banlist limite la carte (rouge si dépassé). */
+function CopyCount({ rules, code, n, total, inSearch }: { rules: FormatRules; code: number; n: number; total: number; inSearch?: boolean }) {
+  const max = rules.limit(code);
+  const restricted = max < LIMITS.copies;
+  if (!restricted && n < 2 && !inSearch) return null;
+  const cls = `decktile__count ${inSearch ? "decktile__count--in" : ""} ${total > max ? "is-over" : total === max && restricted ? "is-full" : ""}`;
+  return <span className={cls} title={`${total} exemplaire(s) dans le deck · ${max} autorisé(s)`}>{restricted || inSearch ? `${inSearch ? n : total}/${max}` : `×${n}`}</span>;
+}
+
+/** Barre du format du deck : choix du format, règles du duel, option pour ignorer la banlist. */
+function FormatBar({ deck, rules, editable, onChange }: {
+  deck: DeckInfo; rules: FormatRules; editable: boolean; onChange(patch: Partial<DeckInfo>): void;
+}) {
+  const info = formatInfo(deck.format);
+  return (
+    <div className={`formatbar fmtbar--${info.id}`}>
+      <span className={`fmt fmt--${info.id}`}>{info.short}</span>
+      <select value={info.id} disabled={!editable} onChange={(e) => onChange({ format: e.target.value === "libre" ? undefined : e.target.value as FormatId })}
+        title="Format du deck : cartes autorisées, banlist et règles du duel">
+        {FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+      </select>
+      <span className="formatbar__desc">{info.description}{info.id !== "libre" && <> Duel en <b>{RULES_LABEL[info.rules]}</b>.</>}</span>
+      {info.remote && (
+        <label className={`formatbar__ignore ${deck.ignoreBanlist ? "is-on" : ""}`} title="Garder le format (cartes, règles) mais sans limite d'exemplaires">
+          <input type="checkbox" checked={!!deck.ignoreBanlist} disabled={!editable} onChange={(e) => onChange({ ignoreBanlist: e.target.checked || undefined })} />
+          Ignorer la banlist
+        </label>
+      )}
+      {rules.state === "loading" && <span className="formatbar__state"><span className="spinner" /> banlist…</span>}
+      {rules.state === "error" && <span className="formatbar__state is-error">⚠ banlist indisponible (hors ligne ?)</span>}
+      {rules.state === "ready" && rules.updated && <span className="formatbar__state" title="Banlist et cartes autorisées téléchargées depuis YGOPRODeck à cette date (mises à jour chaque semaine)">données du {new Date(rules.updated).toLocaleDateString("fr")}</span>}
+    </div>
+  );
+}
+
+/** Choix du format à la création d'un deck. */
+function FormatChooser({ onPick, onClose }: { onPick(f: FormatId): void; onClose(): void }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="overlay__box formatchooser" onClick={(e) => e.stopPropagation()}>
+        <h2>Nouveau deck : quel format ?</h2>
+        <div className="formatchooser__list">
+          {FORMATS.map((f) => (
+            <button key={f.id} className={`formatchooser__opt fmtopt--${f.id}`} onClick={() => onPick(f.id)}>
+              <span className={`fmt fmt--${f.id}`}>{f.short}</span>
+              <b>{f.label}</b>
+              <small>{f.description}</small>
+            </button>
+          ))}
+        </div>
+        <p className="setup__note">Le format se change ensuite dans l'éditeur ; la banlist peut y être ignorée.</p>
+      </div>
     </div>
   );
 }

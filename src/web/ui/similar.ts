@@ -79,7 +79,7 @@ export function similarCards(missing: MissingCard, catalog: CatalogCard[], limit
 
 /** Nom (anglais ou français, normalisé) → code de la carte originale du catalogue. */
 let namesCache: { catalog: CatalogCard[]; names: Map<string, number> } | null = null;
-function codeByName(catalog: CatalogCard[]): Map<string, number> {
+export function codeByName(catalog: CatalogCard[]): Map<string, number> {
   if (namesCache?.catalog === catalog) return namesCache.names;
   const names = new Map<string, number>();
   for (const c of catalog) {

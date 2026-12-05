@@ -206,8 +206,82 @@ function onlineDecks(): Plugin {
   };
 }
 
+const FORMATS_DIR = fileURLToPath(new URL("./data/formats/", import.meta.url));
+/** Formats connus : nom de la banlist chez YGOPRODeck, et format de la liste des cartes autorisées (sinon : toutes). */
+const FORMAT_SOURCES: Record<string, { banlist: string; pool?: string }> = {
+  tcg: { banlist: "TCG" },
+  ocg: { banlist: "OCG" },
+  edison: { banlist: "Edison", pool: "edison" },
+  goat: { banlist: "Goat", pool: "goat" },
+};
+
+/**
+ * Sert /api/format/<id> : banlist ([code, 0|1|2, nom]) et cartes autorisées ([code, nom], ou null),
+ * d'après YGOPRODeck. Téléchargé à la première demande puis gardé dans data/formats (rafraîchi après 7 jours,
+ * l'ancienne copie servant si le site ne répond pas).
+ */
+function formats(): Plugin {
+  const pending = new Map<string, Promise<string | null>>();
+  const download = async (id: string): Promise<string> => {
+    const src = FORMAT_SOURCES[id]!;
+    const get = async (url: string) => {
+      const r = await fetch(url, { headers: { "User-Agent": "ygo-duel-local" } });
+      if (!r.ok) throw new Error(`${url} : ${r.status}`);
+      return r.json();
+    };
+    const LIMIT: Record<string, number> = { Forbidden: 0, Limited: 1, "Semi-Limited": 2 };
+    const ban = (await get(`https://ygoprodeck.com/api/banlist/getBanList.php?list=${src.banlist}`)) as { id: number; name: string; status_text: string }[];
+    const banlist = ban.filter((c) => c.status_text in LIMIT).map((c) => [c.id, LIMIT[c.status_text], c.name]);
+    let pool: [number, string][] | null = null;
+    if (src.pool) {
+      const cards = (await get(`https://db.ygoprodeck.com/api/v7/cardinfo.php?format=${src.pool}`)) as { data: { id: number; name: string; card_images?: { id: number }[] }[] };
+      pool = [];
+      for (const c of cards.data) {
+        pool.push([c.id, c.name]);
+        for (const img of c.card_images ?? []) if (img.id !== c.id) pool.push([img.id, c.name]);
+      }
+    }
+    return JSON.stringify({ id, updated: new Date().toISOString().slice(0, 10), banlist, pool });
+  };
+  const load = (id: string) => {
+    let job = pending.get(id);
+    if (!job) {
+      const file = join(FORMATS_DIR, `${id}.json`);
+      job = (async () => {
+        const cached = await readFile(file, "utf8").catch(() => null);
+        const fresh = cached && Date.now() - Date.parse(JSON.parse(cached).updated) < 7 * 86_400_000;
+        if (cached && fresh) return cached;
+        try {
+          const body = await download(id);
+          await mkdir(FORMATS_DIR, { recursive: true });
+          await writeFile(file, body);
+          return body;
+        } catch {
+          return cached;
+        }
+      })();
+      pending.set(id, job);
+      void job.then(() => pending.delete(id));
+    }
+    return job;
+  };
+  const middleware: Connect.NextHandleFunction = async (req, res, next) => {
+    const match = /^\/api\/format\/([a-z]+)$/.exec(req.url?.split("?")[0] ?? "");
+    if (!match || !FORMAT_SOURCES[match[1]!]) return next();
+    const body = await load(match[1]!);
+    if (!body) { res.statusCode = 502; res.end("null"); return; }
+    res.setHeader("Content-Type", "application/json");
+    res.end(body);
+  };
+  return {
+    name: "formats",
+    configureServer: (server) => { server.middlewares.use(middleware); },
+    configurePreviewServer: (server) => { server.middlewares.use(middleware); },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), cardScripts(), cardPictures(), duelSounds(), onlineDecks()],
+  plugins: [react(), cardScripts(), cardPictures(), duelSounds(), onlineDecks(), formats()],
   resolve: {
     alias: [{ find: /^@n1xx1\/ocgcore-wasm$/, replacement: ocgcoreEntry }],
   },

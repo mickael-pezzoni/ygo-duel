@@ -22,6 +22,7 @@ import { RandomPlayer } from "../../players/RandomPlayer.ts";
 import { createRng } from "../../players/rng.ts";
 import type { BoardState, CardMeta, FxEvent, CatalogCard, DeckChoice, DeckInfo, FromWorker, LogEntry, SeenCard, SideState, StartOptions, ToWorker } from "../protocol.ts";
 import { HUMAN_REQUEST_TYPES } from "../requests.ts";
+import type { RulesId } from "../formats.ts";
 
 const BASE = `${import.meta.env.BASE_URL}data/`;
 
@@ -179,6 +180,13 @@ async function fetchScript(name: string): Promise<string | null> {
   return null;
 }
 
+/** Règles du moteur selon le format. */
+const RULE_FLAGS: Record<RulesId, bigint> = {
+  MR5: ocg.OcgDuelMode.MODE_MR5,
+  MR1: ocg.OcgDuelMode.MODE_MR1,
+  GOAT: ocg.OcgDuelMode.MODE_GOAT,
+};
+
 function start(options: StartOptions, replay: DuelResponse[]) {
   const res = resources!;
   game?.session.close();
@@ -207,6 +215,7 @@ function start(options: StartOptions, replay: DuelResponse[]) {
   };
   g.session = new DuelSession(res.engine, {
     seed: [u64(), u64(), u64(), u64()],
+    flags: RULE_FLAGS[options.rules ?? "MR5"],
     decks: [decks[0], decks[1]],
     cardReader: res.cards.cardReader,
     scriptReader: res.scripts.scriptReader,
