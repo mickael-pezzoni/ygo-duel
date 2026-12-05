@@ -290,8 +290,9 @@ function collectCodes(value: unknown, out: Set<number>) {
     for (const [k, v] of Object.entries(value)) {
       if (k === "code" && typeof v === "number" && v) out.add(v);
       else if (k === "description" && typeof v === "bigint" && v >> 20n) out.add(Number(v >> 20n));
-      else if (k === "options" && Array.isArray(v)) for (const o of v) if (typeof o === "bigint" && o >> 20n) out.add(Number(o >> 20n));
-      else collectCodes(v, out);
+      else if (k === "options" && Array.isArray(v)) {
+        for (const o of v) if (typeof o === "bigint" && o >> 20n) out.add(Number(o >> 20n));
+      } else collectCodes(v, out);
     }
   }
 }

@@ -8,6 +8,7 @@ import { Board, type PileKind } from "./Board.tsx";
 import { CardView } from "./CardView.tsx";
 import { commandActions, onBoard, refKey, selectableCards, selectablePlaces, selectionState, type Action, type CardRef } from "./interaction.ts";
 import { PromptPanel } from "./PromptPanel.tsx";
+import { PickModal } from "./PickModal.tsx";
 import { CardDetail } from "./CardDetail.tsx";
 import { cardName, describeEffect, hintText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
@@ -336,7 +337,11 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
     setSelected((s) => s.includes(i) ? s.filter((x) => x !== i) : max === 1 ? [i] : s.length < max ? [...s, i] : s);
   };
   const selection = request ? selectionState(request, selected) : null;
-  const pickOnBoard = !!selection && !!options?.some((c) => onBoard(c.location));
+  const isCardPick = request?.type === OcgMessageType.SELECT_CARD || request?.type === OcgMessageType.SELECT_TRIBUTE
+    || request?.type === OcgMessageType.SELECT_SUM || request?.type === OcgMessageType.SELECT_UNSELECT_CARD;
+  // Une carte au moins hors du terrain (deck, cimetière…) : fenêtre de choix avec toutes les cartes.
+  const pickInModal = isCardPick && !!options?.some((c) => !onBoard(c.location));
+  const pickOnBoard = isCardPick && !pickInModal && !!options?.length;
 
   const pickPlace = (place: SelectFieldPlace) => {
     if (!request || (request.type !== OcgMessageType.SELECT_PLACE && request.type !== OcgMessageType.SELECT_DISFIELD)) return;
@@ -388,13 +393,23 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   const opp = (1 - me) as 0 | 1;
   const myTurn = board.turnPlayer === me;
 
-  const prompt = state.status === "playing" ? (
-    <PromptPanel
-      request={request} hint={state.hint} retry={state.retry} cards={cards}
-      globalActions={otherActions} choices={state.choices} requestId={state.requestId} selected={selected} placesChosen={places.length}
-      onToggle={toggle} onRespond={send} onGlobal={act} onAutoPlace={autoPlace} onHover={setHover}
-    />
+  // Demandes sans affichage dédié sur le plateau : le panneau de réponse s'ouvre au centre du terrain.
+  const onBoardUi = !request || request.type === OcgMessageType.SELECT_IDLECMD || request.type === OcgMessageType.SELECT_BATTLECMD
+    || request.type === OcgMessageType.SELECT_CHAIN || request.type === OcgMessageType.SELECT_EFFECTYN
+    || request.type === OcgMessageType.SELECT_YESNO || request.type === OcgMessageType.SELECT_PLACE
+    || request.type === OcgMessageType.SELECT_DISFIELD || isCardPick;
+  const dialog = state.status === "playing" && request && !onBoardUi ? (
+    <div className="boarddialog">
+      <PromptPanel
+        request={request} hint={state.hint} retry={state.retry} cards={cards}
+        globalActions={otherActions} choices={state.choices} requestId={state.requestId} selected={selected} placesChosen={places.length}
+        onToggle={toggle} onRespond={send} onGlobal={act} onAutoPlace={autoPlace} onHover={setHover}
+      />
+    </div>
   ) : null;
+  const sum = request?.type === OcgMessageType.SELECT_SUM ? request : null;
+  const sumValue = (amount: number) => (amount >>> 16 ? `${amount & 0xffff} ou ${amount >>> 16}` : `${amount & 0xffff}`);
+  const unselect = request?.type === OcgMessageType.SELECT_UNSELECT_CARD ? request : null;
 
   return (
     <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}>
@@ -409,7 +424,8 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
           openMenu={openMenu} onCard={onCard}
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
           onAction={(a: Action) => send(a.response)} onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
-          phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act} />}
+          phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act}
+            extra={request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD ? otherActions : []} />}
         />
         {request?.type === OcgMessageType.SELECT_CHAIN && (
           <div className="boardprompt boardprompt--chain">
@@ -432,19 +448,37 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
             <button className="btn" onClick={() => send({ type: request.type === OcgMessageType.SELECT_EFFECTYN ? OcgResponseType.SELECT_EFFECTYN : OcgResponseType.SELECT_YESNO, yes: false } as DuelResponse)}>Non</button>
           </div>
         )}
-        {selection && pickOnBoard && (
+        {pickOnBoard && (selection || unselect) && (
           <div className="boardprompt">
             <span className="boardprompt__title">{hintText(state.hint, "Choisissez")}</span>
-            {!selection.single && <span className="boardprompt__progress">{selection.progress}</span>}
-            {!selection.single && (
+            {selection && !selection.single && <span className="boardprompt__progress">{selection.progress}</span>}
+            {selection && !selection.single && (
               <button className="btn btn--primary" disabled={!selection.ok} onClick={() => send(selection.submit)}>Valider</button>
             )}
-            {selection.cancel && <button className="btn" onClick={() => send(selection.cancel!)}>Annuler</button>}
+            {selection?.cancel && <button className="btn" onClick={() => send(selection.cancel!)}>Annuler</button>}
+            {unselect?.can_finish && <button className="btn btn--primary" onClick={() => send({ type: OcgResponseType.SELECT_UNSELECT_CARD, index: null })}>Terminer</button>}
+            {unselect?.can_cancel && !unselect.can_finish && <button className="btn" onClick={() => send({ type: OcgResponseType.SELECT_UNSELECT_CARD, index: null })}>Annuler</button>}
           </div>
         )}
+        {(request?.type === OcgMessageType.SELECT_PLACE || request?.type === OcgMessageType.SELECT_DISFIELD) && (
+          <div className="boardprompt">
+            <span className="boardprompt__title">
+              {hintText(state.hint, request.count > 1 ? `Choisissez ${request.count} zones` : "Choisissez une zone")}
+            </span>
+            {request.count > 1 && <span className="boardprompt__progress">{places.length}/{request.count}</span>}
+            <button className="btn" onClick={autoPlace}>Au plus simple</button>
+          </div>
+        )}
+        {pickInModal && request && options && (
+          <PickModal request={request} title={hintText(state.hint, "Choisissez")} options={options} cards={cards}
+            picked={(i) => unselect ? i >= unselect.select_cards.length : selected.includes(i)}
+            selection={selection} onPick={toggle} onRespond={send} onHover={setHover}
+            extra={sum ? (i) => <span className="pickmodal__value">{sumValue(sum.selects[i]!.amount)}</span> : undefined} />
+        )}
+        {dialog}
       </main>
       <aside className="duel__side">
-        <div className="actionbar">{prompt}</div>
+        <div className="actionbar"><StatusBox status={state.status} request={request} retry={state.retry} /></div>
         <CardDetail code={shown} cards={cards} />
         <h4 className="side__title">Journal</h4>
         <Log entries={state.log} />
@@ -504,9 +538,11 @@ function TurnBox({ turn, myTurn }: { turn: number; myTurn: boolean }) {
 }
 
 /** Barre des phases (entre le terrain et la main) : la phase en cours brille, les phases accessibles sont des boutons. */
-function PhaseTrack({ phase, myTurn, actions, onAction }: {
+function PhaseTrack({ phase, myTurn, actions, onAction, extra }: {
   phase: number; myTurn: boolean;
   actions: Partial<Record<PhaseKey, Action>>; onAction(a: Action): void;
+  /** Actions des cartes hors terrain (cimetière, bannies, Extra Deck…). */
+  extra: Action[];
 }) {
   const current = PHASES.findIndex((p) => p.ids.includes(phase));
   return (
@@ -529,6 +565,24 @@ function PhaseTrack({ phase, myTurn, actions, onAction }: {
           );
         })}
       </div>
+      {extra.length > 0 && (
+        <div className="phasebar__extra">
+          {extra.map((a, i) => <button key={i} className="btn btn--primary" onClick={() => onAction(a)}>{a.label}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Panneau latéral : seulement l'état (qui doit jouer) ; les réponses se font sur le terrain. */
+function StatusBox({ status, request, retry }: { status: string; request: unknown; retry: boolean }) {
+  if (status !== "playing") return null;
+  if (!request) return <div className="prompt prompt--wait"><span className="spinner" /> L'IA réfléchit…</div>;
+  return (
+    <div className="prompt">
+      {retry && <div className="prompt__retry">Choix refusé par le moteur, recommencez.</div>}
+      <h3 className="prompt__title">À vous de jouer</h3>
+      <p className="prompt__help">Tout se passe sur le terrain : cartes en surbrillance, barre des phases et fenêtres de choix.</p>
     </div>
   );
 }
