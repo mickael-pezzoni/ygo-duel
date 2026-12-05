@@ -2,6 +2,7 @@
 import { OcgPosition } from "@n1xx1/ocgcore-wasm";
 import { useState } from "react";
 import { missingPictures, pictureUrl, usePictures } from "./pictures.ts";
+import { Pic } from "./Pic.tsx";
 import type { SeenCard } from "../protocol.ts";
 import { cardKind, isMonster, type CardIndex } from "./text.ts";
 
@@ -71,7 +72,7 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
         onMouseLeave={() => onHover?.(null)}
         title={meta.name}
       >
-        <img src={pictureUrl(card.code)} alt={meta.name} loading="lazy" draggable={false}
+        <Pic src={pictureUrl(card.code)} loading="lazy" draggable={false}
           onError={() => { missingPictures.add(card.code); setBroken(true); }} />
         {statsBar}
         {badges}

@@ -18,6 +18,7 @@ import { useDuel } from "./useDuel.ts";
 import { loadCustomDecks } from "./customDecks.ts";
 import { DeckBuilder } from "./DeckBuilder.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
+import { Pic } from "./Pic.tsx";
 
 const SPEEDS = [
   { label: "Lente", delay: 1100 },
@@ -122,7 +123,7 @@ function DeckFan({ deck }: { deck: DeckInfo | undefined }) {
       {order.map((code, i) => code === undefined ? null : (
         <div key={`${i}-${code}`} className={`vs__card vs__card--${i}`}>
           {pictures && !missingPictures.has(code)
-            ? <img src={pictureUrl(code, i === 1 ? "full" : "small")} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+            ? <Pic src={pictureUrl(code, i === 1 ? "full" : "small")} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
             : <span className="vs__back" />}
         </div>
       ))}

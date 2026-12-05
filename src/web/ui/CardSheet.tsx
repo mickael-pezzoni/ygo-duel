@@ -4,6 +4,7 @@
  */
 import { OcgType } from "@n1xx1/ocgcore-wasm";
 import { missingPictures, pictureUrl, usePictures } from "./pictures.ts";
+import { Pic } from "./Pic.tsx";
 import { ATTRIBUTES, RACES, cardKind, isMonster, type CardIndex } from "./text.ts";
 
 const KIND_LABELS: Record<string, string> = {
@@ -38,7 +39,7 @@ export function CardSheet({ code, cards, compact }: { code: number | null; cards
     <div className={`sheet sheet--${kind} ${compact ? "sheet--compact" : ""}`}>
       <div className="sheet__stage">
         {pictures && !missingPictures.has(card.code)
-          ? <img className="sheet__pic" key={card.code} src={pictureUrl(card.code, "full")} alt="" />
+          ? <Pic className="sheet__pic" src={pictureUrl(card.code, "full")} />
           : <div className={`sheet__pic sheet__pic--none card--${kind}`} />}
       </div>
       <div className="sheet__plate">

@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { DeckInfo, MissingCard } from "../protocol.ts";
 import { pictureUrl, usePictures } from "./pictures.ts";
+import { Pic } from "./Pic.tsx";
 import type { CardIndex } from "./text.ts";
 
 /** Catégories du site ; on garde celles jouables avec les règles normales. */
@@ -201,7 +202,7 @@ export function OnlineDecks({ index, onImport, onClose }: {
               const missing = unknown(d);
               return (
                 <li key={d.id} className={`online__item ${picked?.id === d.id ? "is-picked" : ""}`} onClick={() => setPicked(d)}>
-                  {pictures ? <img className="online__cover" src={pictureUrl(d.cover)} alt="" loading="lazy" /> : <span className="online__cover" />}
+                  {pictures ? <Pic className="online__cover" src={pictureUrl(d.cover)} loading="lazy" /> : <span className="online__cover" />}
                   <div className="online__meta">
                     <b>{d.name}</b>
                     <span>{formatLabel(d.format)} · {d.author} · {d.date}</span>
@@ -257,7 +258,7 @@ function DeckPreview({ deck, unknown, index, texts, pictures, onImport }: {
               const known = index.has(code);
               return (
                 <div key={code} className={`online__card ${known ? "" : "is-unknown"}`} title={index.get(code)?.name ?? `Absente de notre base : ${texts[code]?.name ?? code}`}>
-                  {pictures ? <img src={pictureUrl(code)} alt="" loading="lazy" /> : <span>{index.get(code)?.name ?? code}</span>}
+                  {pictures ? <Pic src={pictureUrl(code)} loading="lazy" /> : <span>{index.get(code)?.name ?? code}</span>}
                   {n > 1 && <i>×{n}</i>}
                 </div>
               );

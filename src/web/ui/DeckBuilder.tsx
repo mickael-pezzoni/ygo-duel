@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { CardMeta, CatalogCard, DeckInfo, MissingCard } from "../protocol.ts";
 import { CardView } from "./CardView.tsx";
 import { pictureUrl, usePictures } from "./pictures.ts";
+import { Pic } from "./Pic.tsx";
 import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts";
 import { addCard, deckProblems, fold, isExtraDeck, LIMITS, removeCard, toYdk, type Section } from "./deckRules.ts";
 import { CardSheet } from "./CardSheet.tsx";
@@ -349,7 +350,7 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first }: {
               <span className="deckbox__stack"><i /><i /><i /></span>
               <span className="deckbox__box">
                 <span className="deckbox__notch" />
-                <span className="deckbox__window" style={pictures && cover ? { backgroundImage: `url(${pictureUrl(cover)})` } : undefined} />
+                <span className="deckbox__window">{pictures && cover ? <Pic src={pictureUrl(cover)} /> : null}</span>
                 <span className="deckbox__label">{d.name}</span>
               </span>
               <span className="deckbox__meta">
@@ -602,7 +603,7 @@ function MissingSection({ missing, replacing, onPick, onDrop }: {
           return (
             <div key={`${m.section}-${m.code}`} className={`decktile missing__tile ${on ? "is-on" : ""}`} title={`${m.name}${m.nameEn && m.nameEn !== m.name ? ` (${m.nameEn})` : ""}`}>
               <div className="card missing__card" onClick={() => onPick(m)}>
-                {pictures ? <img src={pictureUrl(m.code)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : null}
+                {pictures ? <Pic src={pictureUrl(m.code)} loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} /> : null}
                 <span className="missing__name">{m.name}</span>
               </div>
               {m.count > 1 && <span className="decktile__count">×{m.count}</span>}
