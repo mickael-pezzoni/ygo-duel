@@ -138,7 +138,8 @@ export interface StartOptions {
 }
 
 export type ToWorker =
-  | { type: "start"; options: StartOptions }
+  /** replay : réponses de l'humain déjà données (reprise d'un duel après rechargement de la page). */
+  | { type: "start"; options: StartOptions; replay?: DuelResponse[] }
   | { type: "respond"; response: DuelResponse }
   | { type: "setDelay"; aiDelay: number }
   | { type: "catalog" }

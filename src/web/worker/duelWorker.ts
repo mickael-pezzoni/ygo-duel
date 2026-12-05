@@ -8,7 +8,7 @@ import { OcgLocation, OcgMessageType } from "@n1xx1/ocgcore-wasm";
 import sqlWasmUrl from "sql.js/dist/sql-wasm.wasm?url";
 import { CardDatabase } from "../../data/CardDatabase.ts";
 import { ScriptStore } from "../../data/ScriptStore.ts";
-import type { DuelMessage } from "../../engine/DuelEngine.ts";
+import type { DuelMessage, DuelResponse } from "../../engine/DuelEngine.ts";
 import { OcgcoreEngine, type CreateCore } from "../../engine/OcgcoreEngine.ts";
 import { DuelSession } from "../../game/DuelSession.ts";
 import type { DuelView, VisibleCard } from "../../game/DuelView.ts";
@@ -45,6 +45,20 @@ interface Game {
   fx: FxEvent[];
   sentCards: Set<number>;
   journal: WebLog;
+  /**
+   * Reprise : réponses de l'humain à rejouer telles quelles. Le moteur et l'IA ne dépendent que de la
+   * graine du duel, donc les mêmes réponses redonnent exactement la même partie.
+   */
+  replay: DuelResponse[];
+  /** Vrai jusqu'à la première demande après la reprise : pas de pause de l'IA ni d'animations. */
+  resuming: boolean;
+}
+
+/** Fin de la reprise : on arrive sur la position sauvegardée sans rejouer les animations déjà vues. */
+function endResume(g: Game) {
+  if (!g.resuming) return;
+  g.resuming = false;
+  g.fx = [];
 }
 
 let resources: Resources | null = null;
@@ -88,7 +102,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
   const msg = event.data;
   try {
     await ready;
-    if (msg.type === "start") await prepareAndStart(msg.options);
+    if (msg.type === "start") await prepareAndStart(msg.options, msg.replay ?? []);
     else if (msg.type === "setDelay") { if (game) game.options.aiDelay = msg.aiDelay; }
     else if (msg.type === "catalog") post({ type: "catalog", cards: catalog() });
     else if (msg.type === "cardInfo") post({ type: "cards", cards: msg.codes.map(cardMeta).filter((c): c is CardMeta => c !== null) });
@@ -103,7 +117,7 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
 };
 
 /** Vérifie les decks et récupère les scripts manquants avant de lancer le duel. */
-async function prepareAndStart(options: StartOptions) {
+async function prepareAndStart(options: StartOptions, replay: DuelResponse[]) {
   const res = resources!;
   const problems: string[] = [];
   for (const deck of [options.myDeck, options.oppDeck]) {
@@ -116,7 +130,7 @@ async function prepareAndStart(options: StartOptions) {
     return;
   }
   await ensureScripts([...options.myDeck.main, ...options.myDeck.extra, ...options.oppDeck.main, ...options.oppDeck.extra]);
-  start(options);
+  start(options, replay);
 }
 
 /**
@@ -165,7 +179,7 @@ async function fetchScript(name: string): Promise<string | null> {
   return null;
 }
 
-function start(options: StartOptions) {
+function start(options: StartOptions, replay: DuelResponse[]) {
   const res = resources!;
   game?.session.close();
   const deckOf = (deck: DeckChoice) => ({ main: deck.main, extra: deck.extra, side: [] });
@@ -186,6 +200,8 @@ function start(options: StartOptions) {
     log: [],
     fx: [],
     sentCards: new Set(),
+    replay: [...replay],
+    resuming: replay.length > 0,
     journal: new WebLog(me, (code) => res.cards.name(code)),
     session: null as unknown as DuelSession,
   };
@@ -216,6 +232,7 @@ async function run(g: Game) {
   while (game === g) {
     const step = g.session.advance();
     if (step.kind === "end") {
+      endResume(g);
       post({ type: "end", ...flush(g), result: step.result });
       g.session.close();
       return;
@@ -225,7 +242,7 @@ async function run(g: Game) {
       g.ai.observe?.(req, g.session.view);
       g.session.respond(g.ai.respond(req, g.session.view));
       // Pause seulement si l'action de l'IA a produit quelque chose de visible.
-      if ((g.log.length || g.fx.length) && g.options.aiDelay > 0 && !isSilent(req)) {
+      if (!g.resuming && (g.log.length || g.fx.length) && g.options.aiDelay > 0 && !isSilent(req)) {
         post({ type: "update", ...flush(g), request: null, hint: null, retry: false });
         await sleep(g.options.aiDelay);
       }
@@ -240,6 +257,9 @@ async function run(g: Game) {
       g.log.push({ kind: "info", text: "(choix automatique : demande pas encore gérée par l'interface)" });
       continue;
     }
+    const replayed = g.replay.shift();
+    if (replayed) { g.session.respond(replayed); continue; }
+    endResume(g);
     const choices = req.type === OcgMessageType.ANNOUNCE_CARD ? announceChoices(req.opcodes) : undefined;
     post({ type: "update", ...flush(g), request: req, hint: g.session.view.lastSelectHint(g.me), retry: step.retry, choices });
     return;

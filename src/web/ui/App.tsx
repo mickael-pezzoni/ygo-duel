@@ -19,6 +19,7 @@ import { loadCustomDecks } from "./customDecks.ts";
 import { DeckBuilder } from "./DeckBuilder.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
+import { useRoute } from "./router.ts";
 
 const SPEEDS = [
   { label: "Lente", delay: 1100 },
@@ -28,10 +29,20 @@ const SPEEDS = [
 ];
 
 export function App() {
-  const { state, start, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn } = useDuel();
+  const { state, start, resume, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn } = useDuel();
   const [animated, setAnimated] = useState(animationsOn);
   const [sounds, setSoundsState] = useState(soundsOn);
-  const [view, setView] = useState<"play" | "decks">("play");
+  const [route, navigate] = useRoute();
+  const view = route.page === "decks" ? "decks" : "play";
+  const inDuel = state.status === "playing" || state.status === "ended";
+  // Adresse et état du duel accordés : /duel reprend le duel sauvegardé (ou renvoie à la préparation),
+  // / pendant un duel mène au duel.
+  useEffect(() => {
+    if (state.status === "loading" || state.status === "error") return;
+    if (route.page === "duel" && state.status === "setup" && !resume()) navigate({ page: "setup" }, { replace: true });
+    if (route.page === "setup" && state.status === "playing") navigate({ page: "duel" }, { replace: true });
+  }, [route.page, state.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toSetup = () => { backToSetup(); navigate({ page: "setup" }); };
   const [speed, setSpeed] = useState(1);
   const [manualZones, setManualZones] = useState(false);
   const [pictures, setPictures] = useState(loadPicturesSetting);
@@ -41,6 +52,7 @@ export function App() {
     const full = { ...options, seed: Math.floor(Math.random() * 2 ** 31), aiDelay: SPEEDS[speed]!.delay };
     lastOptions.current = full;
     start(full);
+    navigate({ page: "duel" });
   };
 
   return (
@@ -51,14 +63,14 @@ export function App() {
           <h1 className="logo"><span className="logo__mark" aria-hidden="true" /><b>Duel</b><small>contre l'IA</small></h1>
           {state.status !== "loading" && state.status !== "error" && (
             <nav className="tabs">
-              <button className={view === "play" ? "is-current" : ""} onClick={() => setView("play")}>
+              <button className={view === "play" ? "is-current" : ""} onClick={() => navigate({ page: inDuel ? "duel" : "setup" })}>
                 {state.status === "playing" ? "Duel en cours" : "Jouer"}
               </button>
-              <button className={view === "decks" ? "is-current" : ""} onClick={() => setView("decks")}>Mes decks</button>
+              <button className={view === "decks" ? "is-current" : ""} onClick={() => navigate({ page: "decks", deckId: null })}>Mes decks</button>
             </nav>
           )}
         </div>
-        {view === "play" && (state.status === "playing" || state.status === "ended") && (
+        {view === "play" && inDuel && (
           <div className="topbar__tools">
             <div className="speed" title="Vitesse de jeu de l'IA">
               <span>IA</span>
@@ -76,7 +88,7 @@ export function App() {
             <button className={`toggle ${manualZones ? "is-on" : ""}`}
               title="Choisir soi-même la zone où poser chaque carte (sinon : automatiquement, du centre vers les bords)"
               onClick={() => setManualZones(!manualZones)}>Zones manuelles</button>
-            <button className="toggle toggle--quit" onClick={backToSetup}>Quitter le duel</button>
+            <button className="toggle toggle--quit" onClick={toSetup}>Quitter le duel</button>
           </div>
         )}
       </header>
@@ -86,18 +98,21 @@ export function App() {
       {view === "decks" && state.status !== "loading" && state.status !== "error" && (
         <DeckBuilder builtIn={state.decks} catalog={state.catalog} cards={state.cards}
           requestCatalog={requestCatalog} requestCards={requestCards}
-          onPlay={() => { setView("play"); if (state.status === "ended") backToSetup(); }} />
+          deckId={route.page === "decks" ? route.deckId : null}
+          onOpenDeck={(id) => navigate({ page: "decks", deckId: id })}
+          onPlay={() => { if (state.status === "ended") toSetup(); else navigate({ page: inDuel ? "duel" : "setup" }); }} />
       )}
-      {view === "play" && state.status === "setup" && (
-        <Setup decks={state.decks} loadMs={state.loadMs} error={state.setupError} onStart={launch} onManageDecks={() => setView("decks")} />
+      {route.page === "duel" && state.status === "setup" && <div className="center"><span className="spinner" /> Reprise du duel…</div>}
+      {route.page === "setup" && state.status === "setup" && (
+        <Setup decks={state.decks} loadMs={state.loadMs} error={state.setupError} onStart={launch} onManageDecks={() => navigate({ page: "decks", deckId: null })} />
       )}
-      {view === "play" && (state.status === "playing" || state.status === "ended") && (
+      {view === "play" && inDuel && (
         <Duel
           manualZones={manualZones}
           state={state}
           respond={respond}
           onReplay={() => lastOptions.current && launch(lastOptions.current)}
-          onSetup={backToSetup}
+          onSetup={toSetup}
         />
       )}
     </div>

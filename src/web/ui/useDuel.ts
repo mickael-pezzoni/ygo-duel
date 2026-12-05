@@ -48,6 +48,7 @@ export function useDuel() {
     workerRef.current = worker;
     worker.onmessage = (event: MessageEvent<FromWorker>) => {
       const msg = event.data;
+      if (msg.type === "end") clearSavedDuel();
       if (msg.type === "update" || msg.type === "end") {
         // Mis en file : joués dans l'ordre, animations comprises (voir pump).
         queue.current.push(msg);
@@ -68,6 +69,7 @@ export function useDuel() {
             return { ...s, cards };
           }
           case "startError":
+            clearSavedDuel();
             return { ...s, status: "setup", setupError: msg.message };
           default:
             return s;
@@ -90,6 +92,8 @@ export function useDuel() {
   const generation = useRef(0);
   const cardsRef = useRef<Map<number, CardMeta>>(new Map());
   const animations = useRef(loadAnimationsSetting());
+  /** Duel en cours tel qu'il est sauvegardé : options de départ et réponses de l'humain. */
+  const saved = useRef<SavedDuel | null>(null);
 
   const pump = useCallback(async () => {
     if (busy.current) return;
@@ -154,15 +158,27 @@ export function useDuel() {
     saveAnimationsSetting(on);
   }, []);
 
-  const start = useCallback((options: StartOptions) => {
+  /** Lance un duel ; replay : reprise d'un duel sauvegardé (réponses déjà données). */
+  const start = useCallback((options: StartOptions, replay?: DuelResponse[]) => {
+    saved.current = { options, responses: replay ? [...replay] : [] };
+    storeDuel(saved.current);
     generation.current++;
     queue.current = [];
     clearFx();
     setState((s) => ({ ...s, status: "playing", setupError: null, board: null, log: [], request: null, result: null, retry: false }));
-    send({ type: "start", options });
+    send({ type: "start", options, replay });
   }, []);
 
+  /** Reprend le duel sauvegardé (après un rechargement de la page). Faux s'il n'y en a pas. */
+  const resume = useCallback((): boolean => {
+    const s = loadSavedDuel();
+    if (!s) return false;
+    start(s.options, s.responses);
+    return true;
+  }, [start]);
+
   const respond = useCallback((response: DuelResponse) => {
+    if (saved.current) { saved.current.responses.push(response); storeDuel(saved.current); }
     setState((s) => ({ ...s, request: null, retry: false }));
     send({ type: "respond", response });
   }, []);
@@ -171,9 +187,13 @@ export function useDuel() {
   /** Demande le texte complet de cartes (pour le détail), si on ne l'a pas déjà. */
   const requestCards = useCallback((codes: number[]) => send({ type: "cardInfo", codes }), []);
   const setDelay = useCallback((aiDelay: number) => send({ type: "setDelay", aiDelay }), []);
-  const backToSetup = useCallback(() => setState((s) => ({ ...s, status: "setup" })), []);
+  const backToSetup = useCallback(() => {
+    saved.current = null;
+    clearSavedDuel();
+    setState((s) => ({ ...s, status: "setup" }));
+  }, []);
 
-  return { state, start, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn: animations.current };
+  return { state, start, resume, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn: animations.current };
 }
 
 
@@ -190,4 +210,26 @@ export function loadAnimationsSetting(): boolean {
 }
 function saveAnimationsSetting(on: boolean) {
   try { localStorage.setItem(ANIM_KEY, on ? "on" : "off"); } catch { /* stockage indisponible */ }
+}
+
+/**
+ * Sauvegarde du duel en cours (localStorage) : de quoi le rejouer à l'identique au rechargement.
+ * Les réponses peuvent contenir des BigInt, écrits sous la forme { "$big": "…" }.
+ */
+interface SavedDuel { options: StartOptions; responses: DuelResponse[] }
+const DUEL_KEY = "ygo.duel.v1";
+function storeDuel(d: SavedDuel) {
+  try {
+    localStorage.setItem(DUEL_KEY, JSON.stringify(d, (_, v) => (typeof v === "bigint" ? { $big: v.toString() } : v)));
+  } catch { /* stockage indisponible ou plein : pas de reprise possible */ }
+}
+export function loadSavedDuel(): SavedDuel | null {
+  try {
+    const raw = localStorage.getItem(DUEL_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw, (_, v) => (v && typeof v === "object" && typeof v.$big === "string" ? BigInt(v.$big) : v)) as SavedDuel;
+  } catch { return null; }
+}
+function clearSavedDuel() {
+  try { localStorage.removeItem(DUEL_KEY); } catch { /* rien */ }
 }

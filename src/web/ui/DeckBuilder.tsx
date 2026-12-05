@@ -22,6 +22,10 @@ export interface DeckBuilderProps {
   requestCatalog(): void;
   requestCards(codes: number[]): void;
   onPlay(): void;
+  /** Deck ouvert dans l'éditeur (adresse /decks/<id>), ou null : galerie des decks. */
+  deckId: string | null;
+  /** Ouvre un deck (id) ou revient à la galerie (null). */
+  onOpenDeck(id: string | null): void;
 }
 
 type KindFilter = "all" | "monster" | "spell" | "trap" | "extra";
@@ -45,7 +49,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
   useEffect(() => { if (!catalog) requestCatalog(); }, [catalog, requestCatalog]);
 
   const [custom, setCustom] = useState<DeckInfo[]>(loadCustomDecks);
-  const [currentId, setCurrentId] = useState<string>(() => custom[0]?.id ?? builtIn[0]?.id ?? "");
+  const currentId = props.deckId ?? "";
   const [message, setMessage] = useState<string | null>(null);
   const [toSide, setToSide] = useState(false);
   const [hover, setHoverState] = useState<{ code: number; from: "deck" | "search" } | null>(null);
@@ -54,7 +58,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
   /** Position de la tuile survolée : la fiche s'affiche juste à côté. */
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   /** Galerie des decks, ou édition du deck courant. */
-  const [editing, setEditing] = useState(false);
+  const editing = props.deckId !== null;
   const [online, setOnline] = useState(false);
   /** Carte en cours de glisser-déposer, et d'où elle vient. */
   const dropRef = useRef<(d: Drag, target: DropTarget) => void>(() => {});
@@ -88,23 +92,21 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const create = () => {
     const d: DeckInfo = { id: newId(), name: "Nouveau deck", main: [], extra: [], side: [] };
     save([...custom, d]);
-    setCurrentId(d.id);
-    setEditing(true);
+    props.onOpenDeck(d.id);
   };
-  const open = (id: string) => { setCurrentId(id); setEditing(true); setHoverState(null); };
+  const open = (id: string) => { props.onOpenDeck(id); setHoverState(null); };
   const duplicate = () => {
     if (!deck) return;
     const d: DeckInfo = { ...deck, id: newId(), name: editable ? `${deck.name} (copie)` : deck.name, side: [...(deck.side ?? [])] };
     save([...custom, d]);
-    setCurrentId(d.id);
+    props.onOpenDeck(d.id);
     flash(editable ? "Deck dupliqué" : "Copie créée : vous pouvez la modifier");
   };
   const remove = () => {
     if (!deck || !editable || !confirm(`Supprimer « ${deck.name} » ?`)) return;
     const next = custom.filter((d) => d.id !== deck.id);
     save(next);
-    setCurrentId(next[0]?.id ?? builtIn[0]?.id ?? "");
-    setEditing(false);
+    props.onOpenDeck(null);
   };
   const rename = (name: string) => { if (deck && editable) update({ ...deck, name }); };
   const exportYdk = () => {
@@ -123,16 +125,14 @@ export function DeckBuilder(props: DeckBuilderProps) {
     }
     if (!added.length) return flash("Aucune carte trouvée dans ce fichier");
     save([...custom, ...added]);
-    setCurrentId(added[0]!.id);
-    setEditing(true);
+    props.onOpenDeck(added[0]!.id);
     const unknown = added.flatMap((d) => [...d.main, ...d.extra, ...(d.side ?? [])]).filter((c) => catalog && !index.has(c));
     flash(unknown.length ? `Importé, mais ${new Set(unknown).size} carte(s) inconnue(s) de la base` : `${added.length} deck(s) importé(s)`);
   };
 
   const importOnline = (d: DeckInfo, dropped: number) => {
     save([...custom, d]);
-    setCurrentId(d.id);
-    setEditing(true);
+    props.onOpenDeck(d.id);
     setOnline(false);
     flash(dropped ? `« ${d.name} » importé : ${dropped} carte(s) à remplacer (voir en haut du deck)` : `« ${d.name} » importé`);
   };
@@ -245,7 +245,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
         {deck ? (
           <>
             <div className="builder__head">
-              <button className="btn builder__back" onClick={() => { setEditing(false); setHoverState(null); }} title="Revenir à la liste des decks">← Mes decks</button>
+              <button className="btn builder__back" onClick={() => { props.onOpenDeck(null); setHoverState(null); }} title="Revenir à la liste des decks">← Mes decks</button>
               <input className="builder__name" value={deck.name} disabled={!editable} onChange={(e) => rename(e.target.value)} />
               <button className="btn" onClick={duplicate}>{editable ? "Dupliquer" : "Dupliquer pour modifier"}</button>
               <button className="btn" onClick={exportYdk}>Exporter .ydk</button>
