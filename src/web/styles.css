@@ -1271,3 +1271,17 @@ select {
 .positions__slot .card { width: var(--cw); height: var(--ch); }
 .positions__label { font-size: 13px; font-weight: 700; letter-spacing: .04em; color: #e9dcc0; }
 .positions__opt:hover .positions__label { color: #ffe6a6; }
+
+/* Éditeur de decks : boutons en haut, la colonne de gauche laisse la place à la fiche de carte */
+.builder { grid-template-rows: auto minmax(0, 1fr); }
+.builder__bar {
+  grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; padding: 8px 12px;
+  border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.builder__decks { overflow: hidden; }
+.builder__lists { flex: 0 1 auto; min-height: 90px; overflow: auto; }
+.builder__decks:has(.detail:not(.detail--empty)) .builder__lists { max-height: 20%; }
+.builder__decks .detail { flex: 1 1 auto; margin-top: 0; max-height: none; min-height: 0; overflow: auto; }
+.builder__decks .detail__top { flex-direction: row; align-items: flex-start; flex-wrap: wrap; }
+.builder__decks .detail .detail__pic { width: 96px; }
+.builder__decks .detail__info { width: auto; flex: 1 1 110px; }

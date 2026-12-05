@@ -167,16 +167,18 @@ export function DeckBuilder(props: DeckBuilderProps) {
 
   return (
     <div className="builder">
+      <div className="builder__bar">
+        <button className="btn btn--primary" onClick={create}>Nouveau deck</button>
+        <label className="btn import__file">Importer .ydk
+          <input type="file" accept=".ydk,text/plain" multiple onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
+        </label>
+        <button className="btn" disabled={!catalog} onClick={() => setOnline(true)}>Decks en ligne</button>
+      </div>
       <aside className="builder__decks">
-        <div className="builder__actions">
-          <button className="btn btn--primary" onClick={create}>Nouveau deck</button>
-          <label className="btn import__file">Importer .ydk
-            <input type="file" accept=".ydk,text/plain" multiple onChange={(e) => { void importFiles(e.target.files); e.target.value = ""; }} />
-          </label>
-          <button className="btn" disabled={!catalog} onClick={() => setOnline(true)}>Decks en ligne</button>
+        <div className="builder__lists">
+          <DeckList title="Mes decks" decks={custom} current={currentId} onPick={setCurrentId} empty="Aucun deck : créez-en un ou dupliquez un exemple." />
+          <DeckList title="Exemples" decks={builtIn} current={currentId} onPick={setCurrentId} />
         </div>
-        <DeckList title="Mes decks" decks={custom} current={currentId} onPick={setCurrentId} empty="Aucun deck : créez-en un ou dupliquez un exemple." />
-        <DeckList title="Exemples" decks={builtIn} current={currentId} onPick={setCurrentId} />
         <CardDetail code={hover} cards={index} />
       </aside>
 
