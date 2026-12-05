@@ -10,6 +10,8 @@ import { commandActions, onBoard, refKey, selectableCards, selectablePlaces, sel
 import { PromptPanel } from "./PromptPanel.tsx";
 import { PickModal } from "./PickModal.tsx";
 import { CardSheet } from "./CardSheet.tsx";
+import { LinkModal, myExtra } from "./LinkModal.tsx";
+import { isExtraType, linkedExtra } from "./links.ts";
 import { setSounds, sfx, soundsOn } from "./sounds.ts";
 import { cardName, describeEffect, hintText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
@@ -260,6 +262,18 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   }, []);
   // Fiches épinglées au clic droit : deux au plus, [gauche, droite].
   const [pins, setPins] = useState<[number | null, number | null]>([null, null]);
+  // Menu du clic droit sur une carte, et fenêtre des monstres liés.
+  const [ctxMenu, setCtxMenu] = useState<{ code: number; x: number; y: number } | null>(null);
+  const [linksOf, setLinksOf] = useState<number | null>(null);
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.(".ctxmenu")) setCtxMenu(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setCtxMenu(null); };
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("keydown", key);
+    window.addEventListener("wheel", close, true);
+    return () => { window.removeEventListener("pointerdown", close, true); window.removeEventListener("keydown", key); window.removeEventListener("wheel", close, true); };
+  }, [ctxMenu]);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const [places, setPlaces] = useState<SelectFieldPlace[]>([]);
@@ -442,7 +456,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
       onContextMenu={(e) => {
         if ((e.target as HTMLElement).closest(".card") === null || hover === null || !cards.has(hover)) return;
         e.preventDefault();
-        togglePin(hover);
+        setCtxMenu({ code: hover, x: e.clientX, y: e.clientY });
       }}>
       <main className="duel__board" ref={boardRef}>
         <div className="lpcorner lpcorner--opp">
@@ -525,11 +539,31 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
         <div className={`hovercard hovercard--${hoverSide ? "right" : "left"}`}>
           <div className="hovercard__box">
             <CardSheet code={hover} cards={cards} compact />
-            <div className="hovercard__hint">Clic droit : épingler{pins[0] !== null && pins[1] !== null ? " (remplace celle de ce côté)" : ""}</div>
+            <div className="hovercard__hint">Clic droit : épingler, monstres liés…</div>
           </div>
         </div>
       )}
       <div className="floatlog"><LogDock entries={state.log} /></div>
+      {ctxMenu && (() => {
+        const meta = cards.get(ctxMenu.code)!;
+        const extraCard = isExtraType(meta.type);
+        const n = extraCard ? 0 : linkedExtra(meta, myExtra(board, cards)).length;
+        const close = () => setCtxMenu(null);
+        return (
+          <div className="ctxmenu" style={{ left: Math.min(ctxMenu.x, window.innerWidth - 270), top: Math.min(ctxMenu.y, window.innerHeight - 110) }}>
+            <div className="ctxmenu__title">{meta.name}</div>
+            <button onClick={() => { togglePin(ctxMenu.code); close(); }}>
+              {pins.includes(ctxMenu.code) ? "Désépingler la fiche" : "Épingler la fiche"}
+            </button>
+            {extraCard
+              ? <button onClick={() => { setLinksOf(ctxMenu.code); close(); }}>Matériaux et ce que j'ai</button>
+              : <button disabled={n === 0} onClick={() => { setLinksOf(ctxMenu.code); close(); }}>
+                  {n ? `Monstres liés de l'Extra Deck (${n})` : "Aucun monstre lié dans l'Extra Deck"}
+                </button>}
+          </div>
+        );
+      })()}
+      {linksOf !== null && <LinkModal code={linksOf} board={board} cards={cards} onClose={() => setLinksOf(null)} onHover={setHover} />}
 
       {pile && <PileModal board={board} pile={pile} cards={cards} onClose={() => setPile(null)} onHover={setHover} />}
       {state.status === "ended" && state.result && (
