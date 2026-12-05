@@ -693,7 +693,7 @@ function useCardSize() {
       const { clientWidth: w, clientHeight: h } = el;
       // Hauteur ≈ 6,7 hauteurs de carte (main adverse réduite + 5 rangées + votre main) + marges ;
       // largeur = 8 colonnes de zones (une zone fait une hauteur de carte, pour la position de défense).
-      const ch = Math.min((h - 140) / 6.7, (w - 120) / 8);
+      const ch = Math.min((h - 156) / 6.7, (w - 120) / 8);
       const cw = Math.max(40, Math.min(150, ch / 1.46));
       el.style.setProperty("--cw", `${cw.toFixed(1)}px`);
       el.style.setProperty("--ch", `${(cw * 1.46).toFixed(1)}px`);

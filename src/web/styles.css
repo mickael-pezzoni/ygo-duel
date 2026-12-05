@@ -1088,3 +1088,13 @@ select {
 .logdock .log__line--damage { color: #d98880; font-weight: 400; }
 .logdock .log__line--me { color: #a9c6df; }
 .logdock .log__line--opp { color: #d8bfb3; }
+
+/* Perte / gain de LP : gros chiffre au centre du camp du joueur */
+.fxlp {
+  position: fixed; z-index: 60; pointer-events: none; white-space: nowrap;
+  font-size: 72px; font-weight: 900; letter-spacing: .02em; font-variant-numeric: tabular-nums;
+  -webkit-text-stroke: 2px rgba(0,0,0,.55); paint-order: stroke fill;
+}
+.fxlp--hit { color: #ff5a4a; text-shadow: 0 0 18px rgba(255,60,40,.75), 0 4px 0 rgba(80,0,0,.6); }
+.fxlp--heal { color: #4fe08a; text-shadow: 0 0 18px rgba(60,220,120,.65), 0 4px 0 rgba(0,60,20,.6); }
+.fxlp--big { font-size: 96px; }

@@ -286,6 +286,26 @@ async function attack(card: HTMLElement, target: HTMLElement, direct: boolean, t
 }
 
 /** Bandeau central (début de tour, Battle Phase…). */
+/** Gros chiffre de perte (ou gain) de LP au centre du camp du joueur concerné. */
+function lpFloat(player: number, delta: number, ms: number) {
+  const mine = document.querySelector(`.lpcorner--me [data-lp="${player}"]`) !== null;
+  const half = document.querySelector(mine ? ".half--me" : ".half--opp");
+  if (!half) return;
+  const { x, y } = center(half);
+  const el = document.createElement("div");
+  el.className = `fxlp ${delta < 0 ? "fxlp--hit" : "fxlp--heal"} ${Math.abs(delta) >= 2000 ? "fxlp--big" : ""}`;
+  el.textContent = `${delta < 0 ? "−" : "+"}${Math.abs(delta)}`;
+  layer().appendChild(el);
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  el.animate([
+    { opacity: 0, transform: "translate(-50%,-50%) scale(2.2)" },
+    { opacity: 1, transform: "translate(-50%,-50%) scale(1)", offset: 0.12 },
+    { opacity: 1, transform: "translate(-50%,-50%) scale(1.04)", offset: 0.7 },
+    { opacity: 0, transform: `translate(-50%,${mine ? "-20%" : "-80%"}) scale(.96)` },
+  ], { duration: ms, easing: "ease-out" }).finished.then(() => el.remove(), () => el.remove());
+}
+
 async function banner(text: string, cls: string, ms: number) {
   const board = document.querySelector(".duel__board");
   if (!board) return;
@@ -443,6 +463,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
       }
       case "lp": {
         ctx.onLp(e.player, e.delta);
+        lpFloat(e.player, e.delta, Math.max(900, t(1700)));
         if (e.delta <= -2000) document.querySelector(".field")?.animate(
           [{ transform: "translate(0,0)" }, { transform: "translate(-6px,3px)" }, { transform: "translate(5px,-3px)" }, { transform: "translate(-3px,2px)" }, { transform: "translate(0,0)" }],
           { duration: 350 });
