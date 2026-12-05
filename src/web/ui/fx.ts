@@ -77,11 +77,36 @@ function place(el: HTMLElement, x: number, y: number) {
 }
 
 /** Masque la carte affichée dans `el` le temps de l'animation (rend une fonction pour la réafficher). */
+const hidden = new Set<HTMLElement>();
+
 function hideCard(el: HTMLElement | null): () => void {
   const card = el?.querySelector<HTMLElement>(":scope > .card") ?? (el?.classList.contains("card") ? el : null);
   if (!card) return () => {};
   card.style.visibility = "hidden";
-  return () => { card.style.visibility = ""; };
+  hidden.add(card);
+  return () => { card.style.visibility = ""; hidden.delete(card); };
+}
+
+function revealAll() {
+  for (const card of hidden) card.style.visibility = "";
+  hidden.clear();
+}
+
+/** Cartes de main piochées par un événement (les dernières de la main). */
+function drawTargets(player: number, count: number): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>(`[data-hand="${player}"] [data-ref]`)].slice(-count);
+}
+
+/**
+ * Le plateau est déjà à jour quand les effets commencent : on cache tout de suite
+ * les cartes qui vont arriver (pioches, déplacements vers une zone ou la main),
+ * sinon elles seraient visibles pendant les effets qui précèdent (bandeau de tour…).
+ */
+function hideArrivals(events: readonly FxEvent[]) {
+  for (const e of events) {
+    if (e.kind === "draw") drawTargets(e.player, e.codes.length).forEach(hideCard);
+    else if (e.kind === "move" && !((e.to.location & ~OcgLocation.OVERLAY) & PILES) && find(e.from) !== find(e.to)) hideCard(find(e.to));
+  }
 }
 
 async function fly(code: number, faceDown: boolean, from: HTMLElement, to: HTMLElement, ms: number, opts: { destroyed?: boolean } = {}) {
@@ -190,6 +215,7 @@ function chainBadge(chain: number, at: HTMLElement) {
 }
 
 export function clearFx() {
+  revealAll();
   for (const b of chainBadges.values()) b.remove();
   chainBadges.clear();
   document.getElementById("fx-layer")?.replaceChildren();
@@ -198,6 +224,8 @@ export function clearFx() {
 /** Joue les événements dans l'ordre ; se termine quand tout est posé. */
 export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promise<void> {
   const t = (ms: number) => Math.round(ms * ctx.speed);
+  hideArrivals(events);
+  try {
   for (const e of events) {
     switch (e.kind) {
       case "turn":
@@ -208,11 +236,8 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         break;
       case "draw": {
         const deck = find({ controller: e.player, location: OcgLocation.DECK, sequence: 0 });
-        const slots = [...document.querySelectorAll<HTMLElement>(`[data-hand="${e.player}"] [data-ref]`)];
-        const targets = slots.slice(-e.codes.length);
+        const targets = drawTargets(e.player, e.codes.length);
         if (!deck || targets.length === 0) break;
-        // Toutes les cartes piochées sont masquées d'emblée ; chacune réapparaît quand son fantôme se pose.
-        for (const s of targets) hideCard(s);
         await Promise.all(targets.map(async (slot, i) => {
           await wait(i * t(110));
           await fly(e.codes[i] ?? 0, e.player !== ctx.me, deck, slot, t(420));
@@ -310,5 +335,9 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         await banner(`Dé : ${e.results.join(", ")}`, "fxbanner--luck", t(1100));
         break;
     }
+  }
+  } finally {
+    // Une carte dont l'animation n'a pas eu lieu (emplacement introuvable…) ne doit pas rester cachée.
+    revealAll();
   }
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { DuelResult } from "../../game/DuelSession.ts";
 import type { SelectRequest } from "../../players/Player.ts";
+import { flushSync } from "react-dom";
 import { clearFx, playFx } from "./fx.ts";
 import type { BoardState, CardMeta, CatalogCard, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
 
@@ -97,7 +98,7 @@ export function useDuel() {
     const gen = generation.current;
     for (const c of msg.cards) cardsRef.current.set(c.code, c);
     const playing = animations.current && msg.fx.length > 0;
-    setState((s) => {
+    const apply = (s: DuelState): DuelState => {
       const cards = msg.cards.length ? new Map(s.cards) : s.cards;
       for (const c of msg.cards) (cards as Map<number, CardMeta>).set(c.code, c);
       const log = [...s.log, ...msg.log].slice(-LOG_LIMIT);
@@ -107,9 +108,12 @@ export function useDuel() {
         board = withLp(msg.board, [s.board.players[0].lp, s.board.players[1].lp]);
       }
       return { ...s, cards, log, board, request: null };
-    });
+    };
+    // Avec animations : plateau appliqué tout de suite, pour que playFx cache les cartes
+    // qui arrivent avant le prochain affichage (sinon on les voit avant leur animation).
+    if (playing) flushSync(() => setState(apply));
+    else setState(apply);
     if (playing) {
-      await nextFrame();
       try {
         await playFx(msg.fx, {
           cards: cardsRef.current,
@@ -169,7 +173,6 @@ export function useDuel() {
   return { state, start, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn: animations.current };
 }
 
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
 function withLp(board: BoardState, lp: readonly [number, number]): BoardState {
   return {
