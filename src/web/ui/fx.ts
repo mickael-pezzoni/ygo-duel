@@ -252,7 +252,6 @@ async function attack(card: HTMLElement, target: HTMLElement, direct: boolean, t
   const dy = (b.y - a.y) * 0.82;
   const back = Math.min(18, Math.hypot(dx, dy) * 0.08);
   const ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1);
-  sfx("charge");
   await clone.animate([
     { transform: "translate(0,0) scale(1) rotate(0deg)" },
     { transform: `translate(${-ux * back}px, ${-uy * back}px) scale(1.18) rotate(${ux > 0 ? -6 : 6}deg)` },

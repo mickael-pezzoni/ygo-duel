@@ -1,13 +1,13 @@
 /**
- * Bruitages du duel. Attaque : son façon Yu-Gi-Oh! servis par
- * /data/sounds (téléchargés une fois depuis myinstants.com et gardés en local, jamais versionnés).
- * Le reste, ou si un fichier manque, est synthétisé à la volée (Web Audio).
+ * Bruitages du duel, synthétisés à la volée (Web Audio). FILES peut en remplacer certains par des
+ * sons façon Yu-Gi-Oh! servis par /data/sounds (téléchargés une fois depuis myinstants.com, gardés
+ * en local, jamais versionnés) : liste vide pour l'instant.
  * Activés / coupés par le bouton « Sons » (mémorisé dans localStorage).
  */
 
 export type Sfx =
   | "draw" | "place" | "set" | "destroy" | "activate"
-  | "charge" | "impact" | "direct" | "damage" | "bigDamage" | "heal"
+  | "impact" | "direct" | "damage" | "bigDamage" | "heal"
   | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose";
 
 /**
@@ -15,7 +15,6 @@ export type Sfx =
  * les volumes) et durée maximale jouée (coupée en fondu).
  */
 const FILES: Record<string, { from: number; peak: number; max?: number }> = {
-  attack: { from: 0.33, peak: 1 },
 };
 const buffers = new Map<string, AudioBuffer>();
 let loading = false;
@@ -153,10 +152,6 @@ export function sfx(name: Sfx) {
       notes(c, [659, 988, 1319, 1760], 0.055, { dur: 0.4, vol: 0.13 });
       noise(c, { type: "highpass", f0: 5000, dur: 0.3, vol: 0.06, attack: 0.05 });
       break;
-    case "charge": // élan de l'attaquant
-      if (file(c, "attack", 0.8)) break;
-      noise(c, { type: "bandpass", f0: 300, f1: 2400, q: 1.2, dur: 0.38, vol: 0.4, attack: 0.15 });
-      break;
     case "impact":
       tone(c, { type: "sine", f0: 160, f1: 40, dur: 0.3, vol: 0.6 });
       noise(c, { type: "lowpass", f0: 3000, f1: 300, dur: 0.22, vol: 0.55 });
@@ -224,7 +219,7 @@ export function sfxForEvents(events: { kind: string; [k: string]: unknown }[], m
     else if (k === "draw") once("draw");
     else if (k === "activate") once("activate");
     else if (k === "negated") once("negated");
-    else if (k === "attack") { once("charge"); once(e.to ? "impact" : "direct", 250); }
+    else if (k === "attack") once(e.to ? "impact" : "direct", 250);
     else if (k === "move") once(e.destroyed ? "destroy" : "place", 60);
     else if (k === "lp") once((e.delta as number) < 0 ? ((e.delta as number) <= -2000 ? "bigDamage" : "damage") : "heal", 120);
     else if (k === "coin" || k === "dice") once("chance");

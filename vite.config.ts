@@ -48,7 +48,6 @@ const PIC_SOURCES = {
 const SOUNDS_DIR = fileURLToPath(new URL("./data/sounds/", import.meta.url));
 /** Bruitages façon Yu-Gi-Oh! (myinstants.com) : téléchargés à la première demande, gardés en local (data/ n'est pas versionné). */
 const SOUND_SOURCES: Record<string, string> = {
-  attack: "yu-gi-oh-attack",
 };
 
 /** Sert /data/sounds/<nom>.mp3, en le téléchargeant une fois depuis myinstants.com. */
