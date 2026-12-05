@@ -102,7 +102,3 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 
 Seuls `src/data/loadFromDisk.ts`, `src/engine/nodeCore.ts`, `src/cli/`, `src/main.ts`, `src/bench.ts`
 et `scripts/` dépendent de Node ; le moteur, les joueurs et la boucle de duel tournent tels quels dans le worker.
-
-## Crédits
-
-- Bruitages de cartes et de dés : pack « Casino Audio » de [Kenney](https://kenney.nl) (CC0, voir `public/sounds/LICENSE-kenney.txt`).

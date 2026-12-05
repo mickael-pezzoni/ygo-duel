@@ -1,47 +1,12 @@
 /**
- * Bruitages du duel. Cartes et dés : vrais enregistrements (pack « Casino Audio » de Kenney, CC0,
- * dans public/sounds) ; le reste (attaques, dégâts, invocations…) est synthétisé à la volée (Web Audio).
+ * Bruitages du duel, synthétisés à la volée (Web Audio) : aucun fichier son.
  * Activés / coupés par le bouton « Sons » (mémorisé dans localStorage).
  */
 
 export type Sfx =
   | "draw" | "place" | "set" | "destroy" | "summon" | "special" | "activate"
   | "charge" | "impact" | "direct" | "damage" | "bigDamage" | "heal"
-  | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose" | "shuffle" | "slide";
-
-/** Enregistrements : nom de base → nombre de variantes (fichiers public/sounds/<nom>-<n>.ogg). */
-const SAMPLES: Record<string, number> = { "card-slide": 8, "card-place": 4, "card-shove": 4, "dice-throw": 3, "card-shuffle": 0 };
-const buffers = new Map<string, AudioBuffer>();
-let loading = false;
-
-function loadSamples(c: AudioContext) {
-  if (loading) return;
-  loading = true;
-  const base = import.meta.env.BASE_URL + "sounds/";
-  for (const [name, n] of Object.entries(SAMPLES)) {
-    const files = n === 0 ? [name] : Array.from({ length: n }, (_, i) => `${name}-${i + 1}`);
-    for (const f of files) {
-      void fetch(`${base}${f}.ogg`).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b))
-        .then((buf) => buffers.set(f, buf)).catch(() => { /* son indisponible : on se tait */ });
-    }
-  }
-}
-
-/** Joue une variante au hasard d'un enregistrement, avec une légère variation de hauteur. */
-function sample(c: AudioContext, name: string, vol = 1, at = 0): boolean {
-  const n = SAMPLES[name] ?? 0;
-  const key = n === 0 ? name : `${name}-${1 + Math.floor(Math.random() * n)}`;
-  const buf = buffers.get(key);
-  if (!buf) return false;
-  const src = c.createBufferSource();
-  src.buffer = buf;
-  src.playbackRate.value = 0.94 + Math.random() * 0.12;
-  const g = c.createGain();
-  g.gain.value = vol;
-  src.connect(g).connect(master!);
-  src.start(c.currentTime + at);
-  return true;
-}
+  | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose";
 
 const KEY = "ygo.sounds";
 let enabled = localStorage.getItem(KEY) !== "0";
@@ -64,7 +29,6 @@ function audio(): AudioContext | null {
     // Un léger compresseur évite que les sons superposés saturent.
     const comp = ctx.createDynamicsCompressor();
     master.connect(comp).connect(ctx.destination);
-    loadSamples(ctx);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -119,24 +83,16 @@ export function sfx(name: Sfx) {
   const c = audio();
   if (!c) return;
   switch (name) {
-    case "draw": // carte tirée du deck
-    case "slide": // carte qui glisse (vers la main, le cimetière…)
-      if (!sample(c, "card-slide", name === "draw" ? 1.6 : 1.2)) noise(c, { type: "bandpass", f0: 1800, f1: 5200, q: 1.4, dur: 0.16, vol: 0.35, attack: 0.02 });
+    case "draw": // frottement de carte qui glisse
+      noise(c, { type: "bandpass", f0: 1800, f1: 5200, q: 1.4, dur: 0.16, vol: 0.35, attack: 0.02 });
       break;
     case "place": // carte posée sur le tapis
-      if (!sample(c, "card-place", 1.6)) {
-        noise(c, { type: "lowpass", f0: 900, f1: 200, dur: 0.09, vol: 0.5 });
-        tone(c, { f0: 150, f1: 70, dur: 0.09, vol: 0.35 });
-      }
+      noise(c, { type: "lowpass", f0: 900, f1: 200, dur: 0.09, vol: 0.5 });
+      tone(c, { f0: 150, f1: 70, dur: 0.09, vol: 0.35 });
       break;
-    case "set": // carte posée face cachée, poussée sur le tapis
-      if (!sample(c, "card-shove", 1.6)) {
-        noise(c, { type: "lowpass", f0: 600, f1: 150, dur: 0.08, vol: 0.4 });
-        tone(c, { f0: 110, f1: 60, dur: 0.08, vol: 0.3 });
-      }
-      break;
-    case "shuffle":
-      sample(c, "card-shuffle", 1.4);
+    case "set":
+      noise(c, { type: "lowpass", f0: 600, f1: 150, dur: 0.08, vol: 0.4 });
+      tone(c, { f0: 110, f1: 60, dur: 0.08, vol: 0.3 });
       break;
     case "destroy": // éclatement
       noise(c, { type: "highpass", f0: 2500, f1: 700, dur: 0.35, vol: 0.45 });
@@ -199,7 +155,6 @@ export function sfx(name: Sfx) {
       tone(c, { type: "square", f0: 140, at: 0.13, dur: 0.2, vol: 0.08 });
       break;
     case "chance":
-      if (sample(c, "dice-throw", 1.4)) break;
       for (let i = 0; i < 5; i++) noise(c, { type: "bandpass", f0: 3000, q: 4, at: i * 0.07, dur: 0.03, vol: 0.25 });
       break;
     case "win":
@@ -231,7 +186,7 @@ export function sfxForEvents(events: { kind: string; [k: string]: unknown }[], m
     else if (k === "activate") once("activate");
     else if (k === "negated") once("negated");
     else if (k === "attack") { once("charge"); once(e.to ? "impact" : "direct", 250); }
-    else if (k === "move") once(e.destroyed ? "destroy" : e.faceDown ? "set" : "place", 60);
+    else if (k === "move") once(e.destroyed ? "destroy" : "place", 60);
     else if (k === "lp") once((e.delta as number) < 0 ? ((e.delta as number) <= -2000 ? "bigDamage" : "damage") : "heal", 120);
     else if (k === "coin" || k === "dice") once("chance");
   }

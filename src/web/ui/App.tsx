@@ -246,9 +246,6 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
 }) {
   const { board, request, cards } = state;
   const [hover, setHover] = useState<number | null>(null);
-  // Début du duel : bruit de mélange des decks.
-  const hasBoard = !!board;
-  useEffect(() => { if (hasBoard) sfx("shuffle"); }, [hasBoard]);
   // Fin du duel : petite fanfare ou air triste.
   const winner = state.status === "ended" ? state.result?.winner : undefined;
   useEffect(() => {
