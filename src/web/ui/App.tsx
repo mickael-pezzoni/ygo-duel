@@ -218,15 +218,26 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
     }
     return { phaseActions, otherActions };
   }, [commands]);
-  const skipBattle = useRef(false);
-  const act = (a: Action) => { skipBattle.current = !!a.skipBattle; send(a.response); };
+  /**
+   * « M2 » depuis la Main Phase 1. Les règles interdisent d'aller directement en
+   * Main Phase 2 : on entre réellement en Battle Phase (l'adversaire peut réagir
+   * à l'Étape de Début), puis on en sort sans attaquer. Si quoi que ce soit se
+   * passe pendant l'Étape de Début, on s'arrête en Battle Phase et le joueur décide.
+   */
+  const skipBattle = useRef<{ since: LogEntry | undefined } | null>(null);
+  const act = (a: Action) => {
+    skipBattle.current = a.skipBattle ? { since: state.log.at(-1) } : null;
+    send(a.response);
+  };
   useEffect(() => {
-    if (!request || !skipBattle.current) return;
-    if (request.type === OcgMessageType.SELECT_BATTLECMD) {
-      skipBattle.current = false;
-      if (request.to_m2) respond({ type: OcgResponseType.SELECT_BATTLECMD, action: SelectBattleCMDAction.TO_M2, index: null });
-    } else if (request.type === OcgMessageType.SELECT_IDLECMD) skipBattle.current = false;
-  }, [request, respond]);
+    const skip = skipBattle.current;
+    if (!request || !skip) return;
+    skipBattle.current = null;
+    if (request.type !== OcgMessageType.SELECT_BATTLECMD || !request.to_m2) return;
+    const start = skip.since ? state.log.lastIndexOf(skip.since) : -1;
+    const happened = state.log.slice(start + 1).some((e) => e.kind !== "info" && e.kind !== "turn");
+    if (!happened) respond({ type: OcgResponseType.SELECT_BATTLECMD, action: SelectBattleCMDAction.TO_M2, index: null });
+  }, [request, respond, state.log]);
   const options = useMemo(() => (request ? selectableCards(request) : null), [request]);
   const freePlaces = useMemo(() => (request ? selectablePlaces(request) : null), [request]);
 
@@ -396,7 +407,9 @@ function PhaseTrack({ phase, turn, myTurn, actions, onAction }: {
           const state = i === current ? "is-current" : i < current ? "is-past" : "";
           return action ? (
             <button key={p.short} className={`phase phase--go ${state}`} onClick={() => onAction(action)}
-              title={p.key === "ep" ? "Terminer le tour" : `Passer en ${p.name} Phase`}>
+              title={p.key === "ep" ? "Terminer le tour"
+                : p.key === "m2" && phase === OcgPhase.MAIN1 ? "Entrer en Battle Phase sans attaquer, puis Main Phase 2 (on ne peut pas sauter la Battle Phase)"
+                : `Passer en ${p.name} Phase`}>
               <span className="phase__short">{p.short}</span><span className="phase__name">{p.key === "ep" ? "Fin du tour" : p.name}</span>
             </button>
           ) : (
