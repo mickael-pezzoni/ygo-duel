@@ -103,7 +103,7 @@ export type FxEvent =
   | { kind: "turn"; player: number }
   | { kind: "phase"; phase: number }
   | { kind: "draw"; player: number; codes: number[] }
-  | { kind: "move"; code: number; from: FxRef; to: FxRef; faceDown: boolean; destroyed: boolean }
+  | { kind: "move"; code: number; from: FxRef; to: FxRef; faceDown: boolean; destroyed: boolean; fromDefense: boolean; toDefense: boolean }
   | { kind: "summon"; code: number; at: FxRef; special: boolean }
   | { kind: "activate"; code: number; player: number; at: FxRef; chain: number }
   | { kind: "solving"; chain: number }

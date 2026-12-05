@@ -32,6 +32,9 @@ export function fxFor(msg: DuelMessage): FxEvent | null {
         kind: "move", code: msg.card, from: ref(msg.from), to: ref(msg.to),
         faceDown: (msg.to.position & OcgPosition.FACEDOWN) !== 0 || msg.card === 0,
         destroyed: leavesField && msg.to.location === OcgLocation.GRAVE,
+        // Monstre couché (défense) au départ ou à l'arrivée : la carte volante pivote en conséquence.
+        fromDefense: msg.from.location === OcgLocation.MZONE && (msg.from.position & OcgPosition.DEFENSE) !== 0,
+        toDefense: msg.to.location === OcgLocation.MZONE && (msg.to.position & OcgPosition.DEFENSE) !== 0,
       };
     }
     case OcgMessageType.SUMMONING:

@@ -126,6 +126,7 @@ function placeStandIns(events: readonly FxEvent[]) {
     const r = zone.getBoundingClientRect();
     const g = ghost(e.code, e.faceDown);
     g.classList.add("fxstandin");
+    if (e.fromDefense) g.style.transform = "rotate(-90deg)";
     place(g, r.left + r.width / 2, r.top + r.height / 2);
     standIns.set(i, g);
     standInAt.set(id, g);
@@ -145,29 +146,33 @@ function hideArrivals(events: readonly FxEvent[]) {
   }
 }
 
-async function fly(code: number, faceDown: boolean, from: HTMLElement, to: HTMLElement, ms: number, opts: { destroyed?: boolean } = {}) {
+async function fly(code: number, faceDown: boolean, from: HTMLElement, to: HTMLElement, ms: number,
+  opts: { destroyed?: boolean; fromDefense?: boolean; toDefense?: boolean } = {}) {
+  const r0 = opts.fromDefense ? -90 : 0;
+  const r1 = opts.toDefense ? -90 : 0;
   const a = center(from);
   const b = center(to);
   const g = ghost(code, faceDown);
   place(g, a.x, a.y);
+  g.style.transform = `rotate(${r0}deg)`;
   const reveal = hideCard(to);
   if (opts.destroyed) {
     g.classList.add("fxcard--destroyed");
     await g.animate([
-      { transform: "translateX(0)", filter: "brightness(1)" },
-      { transform: "translateX(-5px)", filter: "brightness(2) sepia(1) hue-rotate(-40deg) saturate(4)" },
-      { transform: "translateX(5px)" },
-      { transform: "translateX(-3px)" },
-      { transform: "translateX(0)", filter: "brightness(1.4) sepia(1) hue-rotate(-40deg) saturate(3)" },
+      { transform: `translateX(0) rotate(${r0}deg)`, filter: "brightness(1)" },
+      { transform: `translateX(-5px) rotate(${r0}deg)`, filter: "brightness(2) sepia(1) hue-rotate(-40deg) saturate(4)" },
+      { transform: `translateX(5px) rotate(${r0}deg)` },
+      { transform: `translateX(-3px) rotate(${r0}deg)` },
+      { transform: `translateX(0) rotate(${r0}deg)`, filter: "brightness(1.4) sepia(1) hue-rotate(-40deg) saturate(3)" },
     ], { duration: 320 }).finished;
   }
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lift = Math.min(60, Math.hypot(dx, dy) / 5);
   await g.animate([
-    { transform: "translate(0,0) scale(1)", opacity: 1 },
-    { transform: `translate(${dx / 2}px, ${dy / 2 - lift}px) scale(1.12)`, opacity: 1, offset: 0.5 },
-    { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: opts.destroyed ? 0.5 : 1 },
+    { transform: `translate(0,0) scale(1) rotate(${r0}deg)`, opacity: 1 },
+    { transform: `translate(${dx / 2}px, ${dy / 2 - lift}px) scale(1.12) rotate(${(r0 + r1) / 2}deg)`, opacity: 1, offset: 0.5 },
+    { transform: `translate(${dx}px, ${dy}px) scale(1) rotate(${r1}deg)`, opacity: opts.destroyed ? 0.5 : 1 },
   ], { duration: ms, easing: "cubic-bezier(.45,.05,.35,1)", fill: "forwards" }).finished;
   reveal();
   g.remove();
@@ -380,7 +385,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         const from = find(e.from);
         const to = find(e.to);
         if (!from || !to || from === to) break;
-        await fly(e.code, e.faceDown, from, to, t(e.destroyed ? 420 : 380), { destroyed: e.destroyed });
+        await fly(e.code, e.faceDown, from, to, t(e.destroyed ? 420 : 380), { destroyed: e.destroyed, fromDefense: e.fromDefense, toDefense: e.toDefense });
         break;
       }
       case "summon": {
