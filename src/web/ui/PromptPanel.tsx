@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { SelectRequest } from "../../players/Player.ts";
 import type { Action, CardRef } from "./interaction.ts";
-import { selectableCards } from "./interaction.ts";
+import { selectableCards, selectionState } from "./interaction.ts";
 import { isAtLeastMode, isValidSum, currentSum } from "../../players/sumSelect.ts";
 import { ATTRIBUTES, cardName, describeEffect, hintText, POSITION_NAMES, RACES, type CardIndex } from "./text.ts";
 
@@ -149,20 +149,17 @@ export function PromptPanel(props: PromptPanelProps) {
     case OcgMessageType.SELECT_CARD:
     case OcgMessageType.SELECT_TRIBUTE: {
       const options = selectableCards(req) ?? [];
-      const weight = props.selected.reduce((s, i) => s + (options[i]?.weight ?? 1), 0);
-      const ok = req.type === OcgMessageType.SELECT_TRIBUTE
-        ? weight >= req.min && props.selected.length <= req.max
-        : props.selected.length >= req.min && props.selected.length <= req.max;
-      const rtype = req.type === OcgMessageType.SELECT_CARD ? OcgResponseType.SELECT_CARD : OcgResponseType.SELECT_TRIBUTE;
+      const sel = selectionState(req, props.selected)!;
       title = hintText(props.hint, req.type === OcgMessageType.SELECT_TRIBUTE ? "Choisissez les Tributs" : "Choisissez");
       body = (
         <>
-          <p className="prompt__help">{req.min === req.max ? `${req.min} carte(s)` : `De ${req.min} à ${req.max} cartes`} — sélection : {props.selected.length}</p>
+          <p className="prompt__help">
+            {sel.single ? "Cliquez sur la carte (sur le terrain ou ci-dessous)." : `Sélection : ${sel.progress} — cliquez sur les cartes puis validez.`}
+          </p>
           <CardList {...props} options={options} picked={(i) => props.selected.includes(i)} onPick={props.onToggle} />
           <div className="prompt__buttons">
-            <button className="btn btn--primary" disabled={!ok}
-              onClick={() => props.onRespond({ type: rtype, indicies: [...props.selected].sort((a, b) => a - b) } as DuelResponse)}>Valider</button>
-            {req.can_cancel && <button className="btn" onClick={() => props.onRespond({ type: rtype, indicies: null } as DuelResponse)}>Annuler</button>}
+            {!sel.single && <button className="btn btn--primary" disabled={!sel.ok} onClick={() => props.onRespond(sel.submit)}>Valider</button>}
+            {sel.cancel && <button className="btn" onClick={() => props.onRespond(sel.cancel!)}>Annuler</button>}
           </div>
         </>
       );

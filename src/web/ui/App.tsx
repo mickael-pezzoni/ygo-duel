@@ -6,10 +6,10 @@ import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
 import { Board, type PileKind } from "./Board.tsx";
 import { CardView } from "./CardView.tsx";
-import { commandActions, refKey, selectableCards, selectablePlaces, type Action, type CardRef } from "./interaction.ts";
+import { commandActions, onBoard, refKey, selectableCards, selectablePlaces, selectionState, type Action, type CardRef } from "./interaction.ts";
 import { PromptPanel } from "./PromptPanel.tsx";
 import { CardDetail } from "./CardDetail.tsx";
-import { type CardIndex } from "./text.ts";
+import { hintText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { loadCustomDecks } from "./customDecks.ts";
 import { DeckBuilder } from "./DeckBuilder.tsx";
@@ -266,8 +266,13 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
     if (request.type === OcgMessageType.SELECT_CHAIN) return send({ type: OcgResponseType.SELECT_CHAIN, index: i });
     const max = request.type === OcgMessageType.SELECT_CARD || request.type === OcgMessageType.SELECT_TRIBUTE ? request.max
       : request.type === OcgMessageType.SELECT_SUM ? Infinity : 1;
+    // Une seule carte à choisir : le clic (sur le terrain ou dans la liste) suffit.
+    const single = selectionState(request, [i]);
+    if (single?.single && single.ok) return send(single.submit);
     setSelected((s) => s.includes(i) ? s.filter((x) => x !== i) : max === 1 ? [i] : s.length < max ? [...s, i] : s);
   };
+  const selection = request ? selectionState(request, selected) : null;
+  const pickOnBoard = !!selection && !!options?.some((c) => onBoard(c.location));
 
   const pickPlace = (place: SelectFieldPlace) => {
     if (!request || (request.type !== OcgMessageType.SELECT_PLACE && request.type !== OcgMessageType.SELECT_DISFIELD)) return;
@@ -339,6 +344,16 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
           onAction={(a: Action) => send(a.response)} onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
         />
+        {selection && pickOnBoard && (
+          <div className="boardprompt">
+            <span className="boardprompt__title">{hintText(state.hint, "Choisissez")}</span>
+            {!selection.single && <span className="boardprompt__progress">{selection.progress}</span>}
+            {!selection.single && (
+              <button className="btn btn--primary" disabled={!selection.ok} onClick={() => send(selection.submit)}>Valider</button>
+            )}
+            {selection.cancel && <button className="btn" onClick={() => send(selection.cancel!)}>Annuler</button>}
+          </div>
+        )}
       </main>
       <aside className="duel__side">
         <div className="actionbar">{prompt}</div>

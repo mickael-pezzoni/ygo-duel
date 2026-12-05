@@ -14,6 +14,7 @@ import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { SelectRequest } from "../../players/Player.ts";
 import { freePlaces } from "../../players/fieldPlaces.ts";
 import { cardName, describeEffect, type CardIndex } from "./text.ts";
+import { currentSum, isValidSum } from "../../players/sumSelect.ts";
 
 export interface Action {
   label: string;
@@ -108,4 +109,49 @@ export function selectablePlaces(req: SelectRequest): SelectFieldPlace[] | null 
   // Zones affichées par le plateau : 5 principales + 2 Extra, 5 magie/piège + terrain.
   return freePlaces(req.player, req.field_mask).filter((p) =>
     p.location === OcgLocation.MZONE ? p.sequence <= 6 : p.sequence <= 5);
+}
+
+/** État d'une sélection multiple (cartes, Tributs, somme) : validable ? que répondre ? */
+export interface Selection {
+  ok: boolean;
+  /** Une seule carte à choisir : un clic suffit. */
+  single: boolean;
+  /** Avancement affiché (« 1/2 », « somme 6/8 »…). */
+  progress: string;
+  submit: DuelResponse;
+  cancel: DuelResponse | null;
+}
+
+export function selectionState(req: SelectRequest, selected: readonly number[]): Selection | null {
+  const indicies = [...selected].sort((a, b) => a - b);
+  switch (req.type) {
+    case OcgMessageType.SELECT_CARD:
+      return {
+        ok: selected.length >= req.min && selected.length <= req.max,
+        single: req.max === 1,
+        progress: req.min === req.max ? `${selected.length}/${req.max}` : `${selected.length} (de ${req.min} à ${req.max})`,
+        submit: { type: OcgResponseType.SELECT_CARD, indicies },
+        cancel: req.can_cancel ? { type: OcgResponseType.SELECT_CARD, indicies: null } : null,
+      };
+    case OcgMessageType.SELECT_TRIBUTE: {
+      const weight = selected.reduce((s, i) => s + (req.selects[i]?.release_param ?? 1), 0);
+      return {
+        ok: weight >= req.min && selected.length <= req.max,
+        single: req.max === 1,
+        progress: `${weight}/${req.min}`,
+        submit: { type: OcgResponseType.SELECT_TRIBUTE, indicies },
+        cancel: req.can_cancel ? { type: OcgResponseType.SELECT_TRIBUTE, indicies: null } : null,
+      };
+    }
+    case OcgMessageType.SELECT_SUM:
+      return {
+        ok: isValidSum(req, selected),
+        single: false,
+        progress: `total ${currentSum(req, selected)}/${req.amount}`,
+        submit: { type: OcgResponseType.SELECT_SUM, indicies },
+        cancel: null,
+      };
+    default:
+      return null;
+  }
 }
