@@ -1258,3 +1258,16 @@ select {
 .links .card { width: var(--cw); height: var(--ch); flex: none; }
 .overlay--top { z-index: 80; }
 .links__owned .card__stats, .links__owned .card__badges { display: none; }
+
+/* Choix de la position : la carte elle-même, verticale (attaque) ou couchée (défense) */
+.positions { display: flex; gap: 18px; justify-content: center; padding: 6px 4px 2px; --cw: 92px; --ch: calc(var(--cw) * 1.46); }
+.positions__opt {
+  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 14px 10px; cursor: pointer;
+  background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 14px; color: inherit; font: inherit;
+  transition: transform .15s, border-color .15s, background .15s, box-shadow .15s;
+}
+.positions__opt:hover { transform: translateY(-3px); border-color: #ffc54d; background: rgba(255,197,77,.08); box-shadow: 0 0 22px rgba(255,197,77,.3); }
+.positions__slot { width: var(--ch); height: var(--ch); display: grid; place-items: center; }
+.positions__slot .card { width: var(--cw); height: var(--ch); }
+.positions__label { font-size: 13px; font-weight: 700; letter-spacing: .04em; color: #e9dcc0; }
+.positions__opt:hover .positions__label { color: #ffe6a6; }

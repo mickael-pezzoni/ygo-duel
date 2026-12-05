@@ -1,5 +1,5 @@
 /**
- * Bruitages du duel. Invocations (normale, spéciale, Fusion) : sons façon Yu-Gi-Oh! servis par
+ * Bruitages du duel. Invocations (normale, spéciale, Fusion) et attaque : sons façon Yu-Gi-Oh! servis par
  * /data/sounds (téléchargés une fois depuis myinstants.com et gardés en local, jamais versionnés).
  * Le reste, ou si un fichier manque, est synthétisé à la volée (Web Audio).
  * Activés / coupés par le bouton « Sons » (mémorisé dans localStorage).
@@ -17,6 +17,7 @@ export type Sfx =
  */
 const FILES: Record<string, { from: number; peak: number; max?: number }> = {
   summon: { from: 0.36, peak: 0.96 }, special: { from: 0.37, peak: 0.98 }, fusion: { from: 0.29, peak: 0.92 },
+  attack: { from: 0.33, peak: 1 },
 };
 const buffers = new Map<string, AudioBuffer>();
 let loading = false;
@@ -168,6 +169,7 @@ export function sfx(name: Sfx) {
       noise(c, { type: "highpass", f0: 5000, dur: 0.3, vol: 0.06, attack: 0.05 });
       break;
     case "charge": // élan de l'attaquant
+      if (file(c, "attack", 0.8)) break;
       noise(c, { type: "bandpass", f0: 300, f1: 2400, q: 1.2, dur: 0.38, vol: 0.4, attack: 0.15 });
       break;
     case "impact":

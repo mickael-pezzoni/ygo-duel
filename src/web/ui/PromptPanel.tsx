@@ -7,6 +7,7 @@ import type { Action, CardRef } from "./interaction.ts";
 import { selectableCards, selectionState } from "./interaction.ts";
 import { isAtLeastMode, isValidSum, currentSum } from "../../players/sumSelect.ts";
 import { ATTRIBUTES, cardName, describeEffect, hintText, POSITION_NAMES, RACES, type CardIndex } from "./text.ts";
+import { CardView } from "./CardView.tsx";
 
 export interface PromptPanelProps {
   request: SelectRequest | null;
@@ -92,9 +93,15 @@ export function PromptPanel(props: PromptPanelProps) {
     case OcgMessageType.SELECT_POSITION:
       title = `Position de « ${cardName(req.code, cards)} »`;
       body = (
-        <div className="prompt__buttons">
+        <div className="positions">
           {POSITION_NAMES.filter(([p]) => req.positions & p).map(([p, label]) => (
-            <button key={p} className="btn" onClick={() => props.onRespond({ type: OcgResponseType.SELECT_POSITION, position: p })}>{label}</button>
+            <button key={p} className="positions__opt" title={label}
+              onClick={() => props.onRespond({ type: OcgResponseType.SELECT_POSITION, position: p })}>
+              <span className="positions__slot">
+                <CardView card={{ code: req.code, position: p, attack: 0, defense: 0, level: 0 }} cards={cards} onHover={props.onHover} />
+              </span>
+              <span className="positions__label">{label}</span>
+            </button>
           ))}
         </div>
       );

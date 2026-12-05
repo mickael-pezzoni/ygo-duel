@@ -67,10 +67,10 @@ export function hintText(hint: number | null, fallback: string): string {
 }
 
 export const POSITION_NAMES: [OcgPosition, string][] = [
-  [OcgPosition.FACEUP_ATTACK, "Attaque recto"],
-  [OcgPosition.FACEDOWN_ATTACK, "Attaque verso"],
-  [OcgPosition.FACEUP_DEFENSE, "Défense recto"],
-  [OcgPosition.FACEDOWN_DEFENSE, "Défense verso"],
+  [OcgPosition.FACEUP_ATTACK, "Attaque"],
+  [OcgPosition.FACEDOWN_ATTACK, "Attaque face cachée"],
+  [OcgPosition.FACEUP_DEFENSE, "Défense"],
+  [OcgPosition.FACEDOWN_DEFENSE, "Défense face cachée"],
 ];
 
 export const ATTRIBUTES: Record<number, string> = {
