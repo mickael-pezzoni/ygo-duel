@@ -76,3 +76,40 @@ export function similarCards(missing: MissingCard, catalog: CatalogCard[], limit
   }
   return scored.sort((a, b) => b[1] - a[1] || a[0].name.localeCompare(b[0].name)).slice(0, limit).map(([c]) => c);
 }
+
+/** Nom (anglais ou français, normalisé) → code de la carte originale du catalogue. */
+let namesCache: { catalog: CatalogCard[]; names: Map<string, number> } | null = null;
+function codeByName(catalog: CatalogCard[]): Map<string, number> {
+  if (namesCache?.catalog === catalog) return namesCache.names;
+  const names = new Map<string, number>();
+  for (const c of catalog) {
+    if (c.nameEn) names.set(fold(c.nameEn), c.code);
+    if (!names.has(fold(c.name))) names.set(fold(c.name), c.code);
+  }
+  namesCache = { catalog, names };
+  return names;
+}
+
+/**
+ * Cartes « absentes » qui sont en fait dans notre base sous un autre numéro (variante d'illustration,
+ * réimpression) : retrouvées par leur nom et remises dans le deck. Renvoie le deck corrigé et leur nombre.
+ */
+export function resolveMissing<D extends { main: number[]; extra: number[]; side?: number[]; missing?: MissingCard[] }>(
+  deck: D, catalog: CatalogCard[],
+): { deck: D; found: number } {
+  if (!deck.missing?.length) return { deck, found: 0 };
+  const names = codeByName(catalog);
+  const next = { main: [...deck.main], extra: [...deck.extra], side: [...(deck.side ?? [])] };
+  const left: MissingCard[] = [];
+  let found = 0;
+  for (const m of deck.missing) {
+    const code = (m.nameEn && names.get(fold(m.nameEn))) || names.get(fold(m.name));
+    if (!code) { left.push(m); continue; }
+    for (let i = 0; i < m.count; i++) next[m.section].push(code);
+    found += m.count;
+  }
+  if (!found) return { deck, found: 0 };
+  const out = { ...deck, ...next } as D;
+  if (left.length) out.missing = left; else delete out.missing;
+  return { deck: out, found };
+}

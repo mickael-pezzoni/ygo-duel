@@ -11,7 +11,7 @@ import { Pic } from "./Pic.tsx";
 import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts";
 import { addCard, deckProblems, fold, isExtraDeck, LIMITS, removeCard, toYdk, type Section } from "./deckRules.ts";
 import { CardSheet } from "./CardSheet.tsx";
-import { similarCards } from "./similar.ts";
+import { resolveMissing, similarCards } from "./similar.ts";
 import { OnlineDecks } from "./OnlineDecks.tsx";
 import { ATTRIBUTES, RACES, isMonster, type CardIndex } from "./text.ts";
 
@@ -131,7 +131,10 @@ export function DeckBuilder(props: DeckBuilderProps) {
     flash(unknown.length ? `Importé, mais ${new Set(unknown).size} carte(s) inconnue(s) de la base` : `${added.length} deck(s) importé(s)`);
   };
 
-  const importOnline = (d: DeckInfo, dropped: number) => {
+  const importOnline = (raw: DeckInfo, droppedRaw: number) => {
+    // Variantes d'illustration et réimpressions : même carte que l'originale de notre base.
+    const { deck: d, found } = catalog ? resolveMissing(raw, catalog) : { deck: raw, found: 0 };
+    const dropped = droppedRaw - found;
     save([...custom, d]);
     props.onOpenDeck(d.id);
     setOnline(false);
@@ -174,6 +177,14 @@ export function DeckBuilder(props: DeckBuilderProps) {
     if (replacing && sameMissing(replacing, m)) setReplacing(null);
   };
   useEffect(() => setReplacing(null), [currentId]);
+  // Decks déjà importés : on retrouve par leur nom les cartes « absentes » qui sont en fait dans la base.
+  useEffect(() => {
+    if (!catalog || !deck || !editable || !deck.missing?.length) return;
+    const { deck: fixed, found } = resolveMissing(deck, catalog);
+    if (!found) return;
+    update(fixed);
+    flash(`${found} carte(s) retrouvée(s) dans notre base sous un autre numéro (autre illustration) : remises dans le deck`);
+  }, [catalog, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const take = (section: Section, code: number) => {
     if (!deck) return;
