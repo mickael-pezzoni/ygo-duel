@@ -23,10 +23,15 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
   const classes = ["card", defense ? "card--def" : "", className];
 
   if (!meta) {
+    return <div className={[...classes, "card--back"].join(" ")} onClick={onClick} />;
+  }
+
+  // Nos cartes posées : on voit le dos comme l'adversaire, mais le survol montre la fiche.
+  if (faceDown) {
     return (
-      <div className={[...classes, "card--back"].join(" ")} onClick={onClick}>
-        <div className="card__back-oval" />
-      </div>
+      <div className={[...classes, "card--back", "card--mine"].join(" ")} onClick={onClick}
+        onMouseEnter={() => onHover?.(card.code)} onMouseLeave={() => onHover?.(null)}
+        title={`Posée : ${meta.name}`} />
     );
   }
 
@@ -69,9 +74,7 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
         <img src={pictureUrl(card.code)} alt={meta.name} loading="lazy" draggable={false}
           onError={() => { missingPictures.add(card.code); setBroken(true); }} />
         {statsBar}
-      {badges}
         {badges}
-        {faceDown && <div className="card__set-badge">posée</div>}
       </div>
     );
   }
@@ -91,7 +94,6 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
       </div>
       {statsBar}
       {badges}
-      {faceDown && <div className="card__set-badge">posée</div>}
     </div>
   );
 }

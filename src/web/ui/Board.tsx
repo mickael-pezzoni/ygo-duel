@@ -160,7 +160,7 @@ function Pile(props: BoardProps & { label: string; count: number; top?: SeenCard
   return (
     <div data-pile={props.pile} className={`zone pile ${props.onClick && props.count ? "pile--open" : ""}`} onClick={props.count ? props.onClick : undefined}>
       {props.count > 0 && (props.back || !props.top
-        ? <div className="card card--back"><div className="card__back-oval" /></div>
+        ? <div className="card card--back" />
         : <CardView card={{ ...props.top, position: 1 }} cards={props.cards} onHover={props.onHover} />)}
       <div className="pile__label">{props.label} <b>{props.count}</b></div>
     </div>

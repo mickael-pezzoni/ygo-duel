@@ -876,3 +876,15 @@ select {
 }
 .vs__fan { margin-bottom: 14px; }
 .speed button { letter-spacing: 0; font-weight: 700; font-size: 11px; padding: 3px 8px; }
+
+/* Vrai dos de carte (image mise en cache comme les autres), dessin CSS en secours */
+.card--back, .fxcard--back, .vs__back {
+  background:
+    url(/data/pics/full/back_high.jpg) center / 100% 100% no-repeat,
+    radial-gradient(ellipse at 50% 50%, #1a0a02 0 22%, #c46a1c 30%, #3a1806 48%, #1a0a02 70%),
+    #2a1408;
+}
+.card--back { border: 1px solid #1a0c03; }
+.card--mine { cursor: help; }
+.card--mine:hover { box-shadow: 0 0 0 2px rgba(79,179,255,.8), 0 0 14px rgba(79,179,255,.5); }
+.card--mine.is-actionable, .card--mine.is-selectable { cursor: pointer; }

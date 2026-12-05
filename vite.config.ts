@@ -74,7 +74,7 @@ function cardPictures(): Plugin {
     return job;
   };
   const middleware: Connect.NextHandleFunction = async (req, res, next) => {
-    const match = /^\/data\/pics\/(small|full)\/(\d+)\.jpg$/.exec(req.url?.split("?")[0] ?? "");
+    const match = /^\/data\/pics\/(small|full)\/(\d+|back_high)\.jpg$/.exec(req.url?.split("?")[0] ?? "");
     if (!match) return next();
     const data = await fetchPicture(match[1] as keyof typeof PIC_SOURCES, match[2]!);
     if (!data) { res.statusCode = 404; res.end(); return; }
