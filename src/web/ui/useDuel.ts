@@ -5,6 +5,7 @@ import type { DuelResult } from "../../game/DuelSession.ts";
 import type { SelectRequest } from "../../players/Player.ts";
 import { flushSync } from "react-dom";
 import { clearFx, playFx } from "./fx.ts";
+import { sfxForEvents } from "./sounds.ts";
 import type { BoardState, CardMeta, CatalogCard, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
 
 export type DuelStatus = "loading" | "setup" | "playing" | "ended" | "error";
@@ -113,6 +114,8 @@ export function useDuel() {
     // qui arrivent avant le prochain affichage (sinon on les voit avant leur animation).
     if (playing) flushSync(() => setState(apply));
     else setState(apply);
+    // Sans animations : un son par type d'action, d'un coup.
+    if (!playing && msg.fx.length) sfxForEvents(msg.fx, msg.board.me);
     if (playing) {
       try {
         await playFx(msg.fx, {

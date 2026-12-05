@@ -4,6 +4,7 @@
  * « arrivent » sont masquées jusqu'à ce que leur fantôme se pose.
  */
 import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
+import { sfx } from "./sounds.ts";
 import type { FxEvent, FxRef } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "./pictures.ts";
 import type { CardIndex } from "./text.ts";
@@ -251,6 +252,7 @@ async function attack(card: HTMLElement, target: HTMLElement, direct: boolean, t
   const dy = (b.y - a.y) * 0.82;
   const back = Math.min(18, Math.hypot(dx, dy) * 0.08);
   const ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1);
+  sfx("charge");
   await clone.animate([
     { transform: "translate(0,0) scale(1) rotate(0deg)" },
     { transform: `translate(${-ux * back}px, ${-uy * back}px) scale(1.18) rotate(${ux > 0 ? -6 : 6}deg)` },
@@ -261,6 +263,7 @@ async function attack(card: HTMLElement, target: HTMLElement, direct: boolean, t
   ], { duration: t(200), easing: "cubic-bezier(.5,0,1,.6)", fill: "forwards" }).finished;
   // 3. Impact
   arrow.remove();
+  sfx(direct ? "direct" : "impact");
   burst(target, "#ff5a4f", 2.4);
   sparks({ x: a.x + dx, y: a.y + dy });
   const tc = target.querySelector<HTMLElement>(":scope > .card") ?? stand ?? null;
@@ -384,9 +387,11 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
   for (const [index, e] of events.entries()) {
     switch (e.kind) {
       case "turn":
+        sfx(e.player === ctx.me ? "myTurn" : "oppTurn");
         await banner(e.player === ctx.me ? "Votre tour" : "Tour de l'IA", e.player === ctx.me ? "fxbanner--me" : "fxbanner--opp", t(1000));
         break;
       case "phase":
+        if (e.phase === OcgPhase.BATTLE_START) sfx("battle");
         if (e.phase === OcgPhase.BATTLE_START) await banner("Battle Phase", "fxbanner--battle", t(700));
         break;
       case "draw": {
@@ -395,6 +400,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         if (!deck || targets.length === 0) break;
         await Promise.all(targets.map(async (slot, i) => {
           await wait(i * t(110));
+          sfx("draw");
           await fly(e.codes[i] ?? 0, e.player !== ctx.me, deck, slot, t(420));
         }));
         break;
@@ -405,12 +411,17 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         const from = find(e.from);
         const to = find(e.to);
         if (!from || !to || from === to) break;
+        const onField = e.to.location === OcgLocation.MZONE || e.to.location === OcgLocation.SZONE;
+        if (e.destroyed) sfx("destroy");
+        else if (!onField) sfx("draw");
         await fly(e.code, e.faceDown, from, to, t(e.destroyed ? 420 : 380), { destroyed: e.destroyed, fromDefense: e.fromDefense, toDefense: e.toDefense });
+        if (onField && !e.destroyed) sfx(e.faceDown ? "set" : "place");
         break;
       }
       case "summon": {
         const at = find(e.at);
         if (!at) break;
+        sfx(e.special ? "special" : "summon");
         burst(at, e.special ? "#5fd3ff" : "#ffd25e", e.special ? 2.8 : 2.2);
         const card = at.querySelector<HTMLElement>(":scope > .card");
         if (card) {
@@ -424,6 +435,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         break;
       }
       case "activate": {
+        sfx("activate");
         const at = find(e.at);
         if (at) {
           at.querySelector(".card")?.animate(
@@ -442,6 +454,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
       }
       case "negated": {
         const b = chainBadges.get(e.chain);
+        sfx("negated");
         if (b) { b.classList.add("fxchain--negated"); b.textContent = "✕"; }
         await wait(t(300));
         break;
@@ -463,6 +476,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
       }
       case "lp": {
         ctx.onLp(e.player, e.delta);
+        sfx(e.delta < 0 ? (e.delta <= -2000 ? "bigDamage" : "damage") : "heal");
         lpFloat(e.player, e.delta, Math.max(900, t(1700)));
         if (e.delta <= -2000) document.querySelector(".field")?.animate(
           [{ transform: "translate(0,0)" }, { transform: "translate(-6px,3px)" }, { transform: "translate(5px,-3px)" }, { transform: "translate(-3px,2px)" }, { transform: "translate(0,0)" }],
@@ -471,9 +485,11 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         break;
       }
       case "coin":
+        sfx("chance");
         await banner(`Pièce : ${e.results.map((r) => (r ? "Face" : "Pile")).join(", ")}`, "fxbanner--luck", t(1100));
         break;
       case "dice":
+        sfx("chance");
         await banner(`Dé : ${e.results.join(", ")}`, "fxbanner--luck", t(1100));
         break;
     }

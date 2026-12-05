@@ -10,6 +10,7 @@ import { commandActions, onBoard, refKey, selectableCards, selectablePlaces, sel
 import { PromptPanel } from "./PromptPanel.tsx";
 import { PickModal } from "./PickModal.tsx";
 import { CardSheet } from "./CardSheet.tsx";
+import { setSounds, sfx, soundsOn } from "./sounds.ts";
 import { cardName, describeEffect, hintText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { loadCustomDecks } from "./customDecks.ts";
@@ -26,6 +27,7 @@ const SPEEDS = [
 export function App() {
   const { state, start, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn } = useDuel();
   const [animated, setAnimated] = useState(animationsOn);
+  const [sounds, setSoundsState] = useState(soundsOn);
   const [view, setView] = useState<"play" | "decks">("play");
   const [speed, setSpeed] = useState(1);
   const [manualZones, setManualZones] = useState(false);
@@ -66,6 +68,8 @@ export function App() {
               onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>Images</button>
             <button className={`toggle ${animated ? "is-on" : ""}`} title="Déplacements, invocations, activations, attaques…"
               onClick={() => { setAnimated(!animated); setAnimations(!animated); }}>Animations</button>
+            <button className={`toggle ${sounds ? "is-on" : ""}`} title="Bruitages : pioche, invocations, attaques, dégâts…"
+              onClick={() => { setSounds(!sounds); setSoundsState(!sounds); }}>Sons</button>
             <button className={`toggle ${manualZones ? "is-on" : ""}`}
               title="Choisir soi-même la zone où poser chaque carte (sinon : automatiquement, du centre vers les bords)"
               onClick={() => setManualZones(!manualZones)}>Zones manuelles</button>
@@ -240,6 +244,13 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
 }) {
   const { board, request, cards } = state;
   const [hover, setHover] = useState<number | null>(null);
+  // Fin du duel : petite fanfare ou air triste.
+  const winner = state.status === "ended" ? state.result?.winner : undefined;
+  useEffect(() => {
+    if (winner === undefined || !board) return;
+    if (winner !== null) sfx(winner === board.me ? "win" : "lose");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [winner]);
   // Abscisse de la souris (sans re-rendu) : la fiche de survol s'ouvre du côté opposé.
   const mouseX = useRef(0);
   useEffect(() => {
