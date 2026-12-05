@@ -958,3 +958,15 @@ select {
 .replacing { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; background: rgba(255,138,91,.15); border: 1px solid rgba(255,138,91,.6); color: #ffd6bf; font-size: 12px; }
 .replacing__empty { grid-column: 1 / -1; padding: 10px; border-radius: 8px; background: rgba(255,138,91,.08); color: #ffd6bf; font-size: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .replacing__empty p { margin: 0; }
+
+/* Attaque : visée, charge, impact */
+.fxaim { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: visible; }
+.fxaim__line { stroke: #ff4d3d; stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 6px rgba(255,77,61,.9)); animation: fxaim-draw .3s ease-out forwards; }
+@keyframes fxaim-draw { to { stroke-dashoffset: 0; } }
+.fxaim__reticle { fill: none; stroke: #ff4d3d; stroke-width: 3; filter: drop-shadow(0 0 5px rgba(255,77,61,.9)); animation: fxaim-lock .4s ease-out both; transform-box: fill-box; }
+.fxaim__reticle circle { animation: fxaim-pulse .5s ease-in-out infinite alternate; transform-origin: center; transform-box: fill-box; }
+@keyframes fxaim-lock { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fxaim-pulse { from { transform: scale(1.25); } to { transform: scale(.9); } }
+.card.is-attacking { box-shadow: 0 0 0 3px #ff4d3d, 0 0 22px rgba(255,77,61,.9) !important; }
+.fxattacker { z-index: 61; box-shadow: 0 0 0 3px #ff4d3d, 0 0 30px rgba(255,77,61,.9), 0 16px 30px rgba(0,0,0,.7); pointer-events: none; }
+.fxspark { position: fixed; width: 7px; height: 7px; border-radius: 50%; z-index: 62; pointer-events: none; background: radial-gradient(#fff6c8, #ffb03a 50%, #ff4d3d); box-shadow: 0 0 8px #ffb03a; }

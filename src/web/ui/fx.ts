@@ -102,6 +102,42 @@ function drawTargets(player: number, count: number): HTMLElement[] {
  * les cartes qui vont arriver (pioches, déplacements vers une zone ou la main),
  * sinon elles seraient visibles pendant les effets qui précèdent (bandeau de tour…).
  */
+/**
+ * Cartes qui quittent le terrain pendant les effets : le plateau est déjà à jour, leur zone
+ * est donc vide. Une copie reste affichée à leur place jusqu'à leur départ (indice de l'événement).
+ */
+const standIns = new Map<number, HTMLElement>();
+/** Copie présente sur une zone (pour la cible d'une attaque). */
+const standInAt = new Map<string, HTMLElement>();
+const refId = (r: { controller: number; location: number; sequence: number }) => `${r.controller}-${r.location & ~OcgLocation.OVERLAY}-${r.sequence}`;
+
+function placeStandIns(events: readonly FxEvent[]) {
+  const taken = new Set<string>();
+  events.forEach((e, i) => {
+    if (e.kind !== "move") return;
+    const loc = e.from.location & ~OcgLocation.OVERLAY;
+    if (loc !== OcgLocation.MZONE && loc !== OcgLocation.SZONE) return;
+    if ((e.from.location & OcgLocation.OVERLAY) !== 0) return; // matériel Xyz : sous le monstre
+    const id = refId(e.from);
+    if (taken.has(id)) return;
+    taken.add(id);
+    const zone = find(e.from);
+    if (!zone || zone.querySelector(":scope > .card")) return; // une carte y est encore affichée
+    const r = zone.getBoundingClientRect();
+    const g = ghost(e.code, e.faceDown);
+    g.classList.add("fxstandin");
+    place(g, r.left + r.width / 2, r.top + r.height / 2);
+    standIns.set(i, g);
+    standInAt.set(id, g);
+  });
+}
+
+function clearStandIns() {
+  for (const g of standIns.values()) g.remove();
+  standIns.clear();
+  standInAt.clear();
+}
+
 function hideArrivals(events: readonly FxEvent[]) {
   for (const e of events) {
     if (e.kind === "draw") drawTargets(e.player, e.codes.length).forEach(hideCard);
@@ -150,6 +186,98 @@ function burst(at: HTMLElement, color: string, size = 2.2) {
     { transform: "scale(.2)", opacity: 0.9 },
     { transform: "scale(1)", opacity: 0 },
   ], { duration: 600, easing: "ease-out" }).finished.then(() => ring.remove());
+}
+
+/** Flèche de visée de l'attaquant vers sa cible, avec un viseur sur la cible. */
+function aimArrow(a: { x: number; y: number }, b: { x: number; y: number }, direct: boolean): HTMLElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "fxaim");
+  svg.setAttribute("width", String(window.innerWidth));
+  svg.setAttribute("height", String(window.innerHeight));
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+  const end = { x: b.x - ux * 18, y: b.y - uy * 18 };
+  svg.innerHTML = `
+    <defs><marker id="fxaim-head" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ff4d3d"/></marker></defs>
+    <line class="fxaim__line" x1="${a.x}" y1="${a.y}" x2="${end.x}" y2="${end.y}" marker-end="url(#fxaim-head)"
+      style="stroke-dasharray:${len};stroke-dashoffset:${len}"/>
+    ${direct ? "" : `<g class="fxaim__reticle" transform="translate(${b.x} ${b.y})">
+      <circle r="26"/><line x1="-36" y1="0" x2="-16" y2="0"/><line x1="16" y1="0" x2="36" y2="0"/>
+      <line x1="0" y1="-36" x2="0" y2="-16"/><line x1="0" y1="16" x2="0" y2="36"/></g>`}`;
+  layer().appendChild(svg);
+  return svg as unknown as HTMLElement;
+}
+
+/** Étincelles projetées depuis un point d'impact. */
+function sparks(at: { x: number; y: number }, n = 14) {
+  for (let i = 0; i < n; i++) {
+    const s = document.createElement("div");
+    s.className = "fxspark";
+    layer().appendChild(s);
+    s.style.left = `${at.x - 3}px`;
+    s.style.top = `${at.y - 3}px`;
+    const angle = (Math.PI * 2 * i) / n + Math.random() * 0.4;
+    const dist = 50 + Math.random() * 70;
+    void s.animate([
+      { transform: "translate(0,0) scale(1)", opacity: 1 },
+      { transform: `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist}px) scale(.2)`, opacity: 0 },
+    ], { duration: 420 + Math.random() * 200, easing: "cubic-bezier(.2,.7,.3,1)" }).finished.then(() => s.remove());
+  }
+}
+
+/** Attaque : visée, élan, charge au-dessus du plateau, impact, retour. */
+async function attack(card: HTMLElement, target: HTMLElement, direct: boolean, t: (ms: number) => number, stand?: HTMLElement) {
+  const r = card.getBoundingClientRect();
+  const a = center(card);
+  const b = center(target);
+  // 1. Visée
+  card.classList.add("is-attacking");
+  const arrow = aimArrow(a, b, direct);
+  await wait(t(420));
+  // 2. Une copie de la carte charge au-dessus de tout (le plateau défile et coupe les débordements).
+  const clone = card.cloneNode(true) as HTMLElement;
+  clone.classList.add("fxattacker");
+  Object.assign(clone.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: "0" });
+  layer().appendChild(clone);
+  const reveal = hideCard(card);
+  const dx = (b.x - a.x) * 0.82;
+  const dy = (b.y - a.y) * 0.82;
+  const back = Math.min(18, Math.hypot(dx, dy) * 0.08);
+  const ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1);
+  await clone.animate([
+    { transform: "translate(0,0) scale(1) rotate(0deg)" },
+    { transform: `translate(${-ux * back}px, ${-uy * back}px) scale(1.18) rotate(${ux > 0 ? -6 : 6}deg)` },
+  ], { duration: t(220), easing: "ease-out", fill: "forwards" }).finished;
+  await clone.animate([
+    { transform: `translate(${-ux * back}px, ${-uy * back}px) scale(1.18) rotate(${ux > 0 ? -6 : 6}deg)` },
+    { transform: `translate(${dx}px, ${dy}px) scale(1.25) rotate(0deg)` },
+  ], { duration: t(200), easing: "cubic-bezier(.5,0,1,.6)", fill: "forwards" }).finished;
+  // 3. Impact
+  arrow.remove();
+  burst(target, "#ff5a4f", 2.4);
+  sparks({ x: a.x + dx, y: a.y + dy });
+  const tc = target.querySelector<HTMLElement>(":scope > .card") ?? stand ?? null;
+  const base = tc ? getComputedStyle(tc).transform : "none";
+  const tr = base === "none" ? "" : base;
+  tc?.animate([
+    { transform: `${tr} translate(0,0)`, filter: "brightness(3) saturate(0)" },
+    { transform: `${tr} translate(-7px,3px)` }, { transform: `${tr} translate(6px,-3px)` },
+    { transform: `${tr} translate(-4px,2px)` }, { transform: `${tr} translate(0,0)`, filter: "brightness(1)" },
+  ], { duration: t(380) });
+  document.querySelector(".field")?.animate(
+    [{ transform: "translate(0,0)" }, { transform: "translate(-4px,2px)" }, { transform: "translate(3px,-2px)" }, { transform: "translate(0,0)" }],
+    { duration: t(260) });
+  await wait(t(160));
+  // 4. Retour
+  await clone.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(1.25)` },
+    { transform: "translate(0,0) scale(1)" },
+  ], { duration: t(300), easing: "ease-in-out", fill: "forwards" }).finished;
+  clone.remove();
+  reveal();
+  card.classList.remove("is-attacking");
 }
 
 /** Bandeau central (début de tour, Battle Phase…). */
@@ -216,6 +344,7 @@ function chainBadge(chain: number, at: HTMLElement) {
 
 export function clearFx() {
   revealAll();
+  clearStandIns();
   for (const b of chainBadges.values()) b.remove();
   chainBadges.clear();
   document.getElementById("fx-layer")?.replaceChildren();
@@ -225,8 +354,9 @@ export function clearFx() {
 export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promise<void> {
   const t = (ms: number) => Math.round(ms * ctx.speed);
   hideArrivals(events);
+  placeStandIns(events);
   try {
-  for (const e of events) {
+  for (const [index, e] of events.entries()) {
     switch (e.kind) {
       case "turn":
         await banner(e.player === ctx.me ? "Votre tour" : "Tour de l'IA", e.player === ctx.me ? "fxbanner--me" : "fxbanner--opp", t(1000));
@@ -245,6 +375,8 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         break;
       }
       case "move": {
+        const stand = standIns.get(index);
+        if (stand) { stand.remove(); standIns.delete(index); standInAt.delete(refId(e.from)); }
         const from = find(e.from);
         const to = find(e.to);
         if (!from || !to || from === to) break;
@@ -301,23 +433,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         if (!from || !card) break;
         const target = e.to ? find(e.to) : document.querySelector<HTMLElement>(`[data-hand="${1 - e.from.controller}"]`);
         if (!target) break;
-        const a = center(from);
-        const b = center(target);
-        const dx = (b.x - a.x) * 0.75;
-        const dy = (b.y - a.y) * 0.75;
-        card.style.zIndex = "20";
-        const lunge = card.animate([
-          { transform: "translate(0,0) scale(1)" },
-          { transform: `translate(${-dx * 0.08}px, ${-dy * 0.08}px) scale(1.12)`, offset: 0.3 },
-          { transform: `translate(${dx}px, ${dy}px) scale(1.12)`, offset: 0.6 },
-          { transform: "translate(0,0) scale(1)" },
-        ], { duration: t(650), easing: "ease-in-out" });
-        await wait(t(390));
-        burst(target, "#ff5a4f", 1.6);
-        const tc = target.querySelector<HTMLElement>(":scope > .card");
-        tc?.animate([{ transform: tc.style.transform }, { filter: "brightness(2.5)" }, { filter: "brightness(1)" }], { duration: t(250) });
-        await lunge.finished;
-        card.style.zIndex = "";
+        await attack(card, target, !e.to, t, e.to ? standInAt.get(refId(e.to)) : undefined);
         break;
       }
       case "lp": {
@@ -339,5 +455,6 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
   } finally {
     // Une carte dont l'animation n'a pas eu lieu (emplacement introuvable…) ne doit pas rester cachée.
     revealAll();
+    clearStandIns();
   }
 }
