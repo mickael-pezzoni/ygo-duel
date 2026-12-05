@@ -4,6 +4,8 @@ Duel Yu-Gi-Oh complet (règles EDOPro) contre une IA : phase 0 = moteur + joueur
 aléatoires (Node) ; phase 1 = IA heuristique ; phase 2 = interface React dans le
 navigateur, moteur et IA dans un Web Worker.
 
+Documentation (briques, API utilisées, données, schémas Mermaid) : [docs/](docs/README.md).
+
 - Moteur : [`@n1xx1/ocgcore-wasm`](https://jsr.io/@n1xx1/ocgcore-wasm) (cœur d'EDOPro en WASM), variante **synchrone** (sans JSPI)
 - Scripts : [ProjectIgnis/CardScripts](https://github.com/ProjectIgnis/CardScripts), préchargés dans une `Map`
 - Cartes : `cards.cdb` de [ProjectIgnis/BabelCDB](https://github.com/ProjectIgnis/BabelCDB), lue avec sql.js
