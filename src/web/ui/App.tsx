@@ -334,7 +334,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
     <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}>
       <div className="rail">
         <LpBox player={opp} label="IA" lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length} />
-        <PhaseTrack phase={board.phase} turn={board.turn} myTurn={myTurn} actions={phaseActions} onAction={act} />
+        <TurnBox turn={board.turn} myTurn={myTurn} />
         <LpBox player={me} label="Vous" lp={board.players[me].lp} active={myTurn} />
       </div>
       <main className="duel__board" ref={boardRef}>
@@ -343,6 +343,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
           openMenu={openMenu} onCard={onCard}
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
           onAction={(a: Action) => send(a.response)} onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
+          phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act} />}
         />
         {selection && pickOnBoard && (
           <div className="boardprompt">
@@ -404,18 +405,25 @@ function phaseKey(a: Action): PhaseKey | null {
   return null;
 }
 
-/** Piste des phases : la phase en cours brille, les phases accessibles sont des boutons. */
-function PhaseTrack({ phase, turn, myTurn, actions, onAction }: {
-  phase: number; turn: number; myTurn: boolean;
-  actions: Partial<Record<PhaseKey, Action>>; onAction(a: Action): void;
-}) {
-  const current = PHASES.findIndex((p) => p.ids.includes(phase));
+function TurnBox({ turn, myTurn }: { turn: number; myTurn: boolean }) {
   return (
     <div className={`phases ${myTurn ? "phases--me" : "phases--opp"}`}>
       <div className="phases__turn">
         <span className="phases__num">Tour {turn}</span>
         <b>{myTurn ? "Votre tour" : "Tour de l'IA"}</b>
       </div>
+    </div>
+  );
+}
+
+/** Barre des phases (entre le terrain et la main) : la phase en cours brille, les phases accessibles sont des boutons. */
+function PhaseTrack({ phase, myTurn, actions, onAction }: {
+  phase: number; myTurn: boolean;
+  actions: Partial<Record<PhaseKey, Action>>; onAction(a: Action): void;
+}) {
+  const current = PHASES.findIndex((p) => p.ids.includes(phase));
+  return (
+    <div className={`phasebar ${myTurn ? "phases--me" : "phases--opp"}`}>
       <div className="phases__track">
         {PHASES.map((p, i) => {
           const action = p.key ? actions[p.key] : undefined;
@@ -533,7 +541,7 @@ function useCardSize() {
       const { clientWidth: w, clientHeight: h } = el;
       // Hauteur ≈ 6,7 hauteurs de carte (main adverse réduite + 5 rangées + votre main) + marges ;
       // largeur = 8 colonnes de zones (une zone fait une hauteur de carte, pour la position de défense).
-      const ch = Math.min((h - 96) / 6.7, (w - 120) / 8);
+      const ch = Math.min((h - 140) / 6.7, (w - 120) / 8);
       const cw = Math.max(40, Math.min(150, ch / 1.46));
       el.style.setProperty("--cw", `${cw.toFixed(1)}px`);
       el.style.setProperty("--ch", `${(cw * 1.46).toFixed(1)}px`);

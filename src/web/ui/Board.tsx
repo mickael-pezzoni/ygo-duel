@@ -26,6 +26,8 @@ export interface BoardProps {
   onAction(action: Action): void;
   onPile(player: 0 | 1, pile: PileKind): void;
   onHover(code: number | null): void;
+  /** Barre affichée entre le terrain et notre main (phases). */
+  phaseBar?: ReactNode;
 }
 
 export function Board(props: BoardProps) {
@@ -40,6 +42,7 @@ export function Board(props: BoardProps) {
         <ExtraMonsterRow {...props} />
         <FieldHalf {...props} player={me} side={board.players[me]} />
       </div>
+      {props.phaseBar}
       <HandRow {...props} player={me} side={board.players[me]} />
     </div>
   );
