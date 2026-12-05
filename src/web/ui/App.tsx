@@ -1,6 +1,6 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
@@ -13,13 +13,13 @@ import { cardName, describeEffect, hintText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { loadCustomDecks } from "./customDecks.ts";
 import { DeckBuilder } from "./DeckBuilder.tsx";
-import { PicturesContext, loadPicturesSetting, savePicturesSetting } from "./pictures.ts";
+import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 
 const SPEEDS = [
   { label: "Lente", delay: 1100 },
   { label: "Normale", delay: 550 },
   { label: "Rapide", delay: 150 },
-  { label: "Instantanée", delay: 0 },
+  { label: "Instant", delay: 0 },
 ];
 
 export function App() {
@@ -42,7 +42,7 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <div className="topbar__left">
-          <h1>Duel <span>contre l'IA</span></h1>
+          <h1 className="logo"><span className="logo__mark" aria-hidden="true" /><b>Duel</b><small>contre l'IA</small></h1>
           {state.status !== "loading" && state.status !== "error" && (
             <nav className="tabs">
               <button className={view === "play" ? "is-current" : ""} onClick={() => setView("play")}>
@@ -54,24 +54,21 @@ export function App() {
         </div>
         {view === "play" && (state.status === "playing" || state.status === "ended") && (
           <div className="topbar__tools">
-            <label>Vitesse de l'IA
-              <select value={speed} onChange={(e) => { const i = Number(e.target.value); setSpeed(i); setDelay(SPEEDS[i]!.delay); }}>
-                {SPEEDS.map((s, i) => <option key={i} value={i}>{s.label}</option>)}
-              </select>
-            </label>
-            <label>
-              <input type="checkbox" checked={pictures} onChange={(e) => { setPictures(e.target.checked); savePicturesSetting(e.target.checked); }} />
-              Images
-            </label>
-            <label title="Déplacements, invocations, activations, attaques…">
-              <input type="checkbox" checked={animated} onChange={(e) => { setAnimated(e.target.checked); setAnimations(e.target.checked); }} />
-              Animations
-            </label>
-            <label title="Sinon les cartes sont placées automatiquement, du centre vers les bords">
-              <input type="checkbox" checked={manualZones} onChange={(e) => setManualZones(e.target.checked)} />
-              Choisir les zones
-            </label>
-            <button className="btn" onClick={backToSetup}>Nouveau duel</button>
+            <div className="speed" title="Vitesse de jeu de l'IA">
+              <span>IA</span>
+              {SPEEDS.map((s, i) => (
+                <button key={i} className={i === speed ? "is-on" : ""} title={s.label}
+                  onClick={() => { setSpeed(i); setDelay(s.delay); }}>{s.label}</button>
+              ))}
+            </div>
+            <button className={`toggle ${pictures ? "is-on" : ""}`} title="Images des cartes"
+              onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>Images</button>
+            <button className={`toggle ${animated ? "is-on" : ""}`} title="Déplacements, invocations, activations, attaques…"
+              onClick={() => { setAnimated(!animated); setAnimations(!animated); }}>Animations</button>
+            <button className={`toggle ${manualZones ? "is-on" : ""}`}
+              title="Choisir soi-même la zone où poser chaque carte (sinon : automatiquement, du centre vers les bords)"
+              onClick={() => setManualZones(!manualZones)}>Zones manuelles</button>
+            <button className="toggle toggle--quit" onClick={backToSetup}>Quitter le duel</button>
           </div>
         )}
       </header>
@@ -97,6 +94,77 @@ export function App() {
       )}
     </div>
     </PicturesContext.Provider>
+  );
+}
+
+/** Carte emblème d'un deck : les cartes les plus jouées (à 3 exemplaires d'abord). */
+function signatureCards(deck: DeckInfo | undefined, n = 3): number[] {
+  if (!deck) return [];
+  const count = new Map<number, number>();
+  for (const c of deck.main) count.set(c, (count.get(c) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1]).slice(0, n).map(([c]) => c);
+}
+
+function DeckFan({ deck }: { deck: DeckInfo | undefined }) {
+  const pictures = usePictures();
+  const codes = signatureCards(deck);
+  // Ordre d'affichage : la carte principale au centre, devant.
+  const order = [codes[1], codes[0], codes[2]];
+  return (
+    <div className="vs__fan">
+      {order.map((code, i) => code === undefined ? null : (
+        <div key={`${i}-${code}`} className={`vs__card vs__card--${i}`}>
+          {pictures && !missingPictures.has(code)
+            ? <img src={pictureUrl(code, i === 1 ? "full" : "small")} alt="" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+            : <span className="vs__back" />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DeckPicker({ side, label, value, all, onChange, options }: {
+  side: "me" | "ai"; label: string; value: string; all: DeckInfo[]; options: ReactNode; onChange(id: string): void;
+}) {
+  const deck = all.find((d) => d.id === value);
+  const step = (k: number) => {
+    const i = all.findIndex((d) => d.id === value);
+    onChange(all[(i + k + all.length) % all.length]!.id);
+  };
+  const n = deck?.main.length ?? 0;
+  return (
+    <div className={`vs__side vs__side--${side}`}>
+      <div className="vs__who">{label}</div>
+      <DeckFan deck={deck} />
+      <div className="vs__pick">
+        <button className="vs__arrow" onClick={() => step(-1)} aria-label="Deck précédent">‹</button>
+        <div className="vs__name">
+          <span>{deck?.name ?? "—"}</span>
+          <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>{options}</select>
+        </div>
+        <button className="vs__arrow" onClick={() => step(1)} aria-label="Deck suivant">›</button>
+      </div>
+      <div className="vs__counts">
+        <span className={n < 40 || n > 60 ? "warn" : ""}>{n} cartes</span>
+        <span>Extra {deck?.extra.length ?? 0}</span>
+      </div>
+      {(n < 40 || n > 60) && <small className="warn">Un deck fait 40 à 60 cartes</small>}
+    </div>
+  );
+}
+
+function Segmented<T extends string>({ label, value, options, onChange }: {
+  label: string; value: T; options: [T, string][]; onChange(v: T): void;
+}) {
+  return (
+    <div className="seg">
+      <span className="seg__label">{label}</span>
+      <div className="seg__opts">
+        {options.map(([v, text]) => (
+          <button key={v} className={v === value ? "is-on" : ""} onClick={() => onChange(v)}>{text}</button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -130,48 +198,34 @@ function Setup({ decks: builtIn, loadMs, error, onStart, onManageDecks }: {
       )}
     </>
   );
-  const sizeWarning = (id: string) => {
-    const n = all.find((d) => d.id === id)?.main.length ?? 40;
-    return n < 40 || n > 60 ? <small className="warn">{n} cartes (un deck fait 40 à 60 cartes)</small> : null;
-  };
 
   return (
     <div className="setup">
-      <h2>Préparer le duel</h2>
-      <div className="setup__grid">
-        <label>Votre deck
-          <select value={myDeck} onChange={(e) => setMyDeck(e.target.value)}>{deckOptions}</select>
-          {sizeWarning(myDeck)}
-        </label>
-        <label>Deck de l'IA
-          <select value={oppDeck} onChange={(e) => setOppDeck(e.target.value)}>{deckOptions}</select>
-          {sizeWarning(oppDeck)}
-        </label>
-        <label>Qui commence ?
-          <select value={first} onChange={(e) => setFirst(e.target.value as typeof first)}>
-            <option value="random">Tirage au sort</option>
-            <option value="yes">Moi</option>
-            <option value="no">L'IA</option>
-          </select>
-        </label>
-        <label>Niveau de l'IA
-          <select value={ai} onChange={(e) => setAi(e.target.value as PlayerKind)}>
-            <option value="heuristic">Heuristique</option>
-            <option value="random">Aléatoire (débutant)</option>
-          </select>
-        </label>
+      <div className="setup__title">
+        <small>Préparer le duel</small>
+        <h2>Choisissez vos armes</h2>
+      </div>
+      <div className="vs">
+        <DeckPicker side="me" label="Vous" value={myDeck} all={all} options={deckOptions} onChange={setMyDeck} />
+        <div className="vs__mid"><span>VS</span></div>
+        <DeckPicker side="ai" label="L'IA" value={oppDeck} all={all} options={deckOptions} onChange={setOppDeck} />
+      </div>
+      <div className="setup__options">
+        <Segmented<"yes" | "no" | "random"> label="Qui commence ?" value={first} onChange={setFirst}
+          options={[["random", "Pile ou face"], ["yes", "Moi"], ["no", "L'IA"]]} />
+        <Segmented<PlayerKind> label="Adversaire" value={ai} onChange={setAi}
+          options={[["heuristic", "Stratège"], ["random", "Débutant"]]} />
       </div>
       {error && <p className="setup__error">⚠ {error}</p>}
-      <button className="btn btn--primary btn--big" onClick={() => onStart({
+      <button className="duelbtn" onClick={() => onStart({
         myDeck: toChoice(myDeck), oppDeck: toChoice(oppDeck), ai,
         goFirst: first === "random" ? Math.random() < 0.5 : first === "yes",
-      })}>Lancer le duel</button>
-
+      })}>Duel !</button>
       <p className="setup__note">
-        Créez vos decks à partir de toutes les cartes, ou importez des fichiers .ydk :{" "}
+        Créez ou importez vos decks dans{" "}
         <button className="linkbtn" onClick={onManageDecks}>Mes decks →</button>
+        {" "}· moteur EDOPro prêt en {loadMs} ms · Master Rule 5
       </p>
-      <p className="setup__note">Moteur ocgcore (EDOPro) chargé en {loadMs} ms · règles Master Rule 5</p>
     </div>
   );
 }
