@@ -140,13 +140,15 @@ export function sfx(name: Sfx) {
     case "slide": // frottement de carte qui glisse
       noise(c, { type: "bandpass", f0: 1800, f1: 5200, q: 1.4, dur: 0.16, vol: 0.35, attack: 0.02 });
       break;
-    case "place": // carte posée sur le tapis
-      noise(c, { type: "lowpass", f0: 900, f1: 200, dur: 0.09, vol: 0.5 });
-      tone(c, { f0: 150, f1: 70, dur: 0.09, vol: 0.35 });
+    case "place": // carte claquée sur le tapis : claquement net (audible même sur de petits haut-parleurs) + corps
+      noise(c, { type: "bandpass", f0: 3200, f1: 1400, q: 1.2, dur: 0.05, vol: 0.75, attack: 0.002 });
+      noise(c, { type: "bandpass", f0: 900, f1: 400, q: 1, dur: 0.11, vol: 0.6, attack: 0.003 });
+      tone(c, { type: "triangle", f0: 320, f1: 140, dur: 0.1, vol: 0.3 });
       break;
-    case "set":
-      noise(c, { type: "lowpass", f0: 600, f1: 150, dur: 0.08, vol: 0.4 });
-      tone(c, { f0: 110, f1: 60, dur: 0.08, vol: 0.3 });
+    case "set": // posée face cachée : plus feutré, glissé puis petit claquement
+      noise(c, { type: "bandpass", f0: 2400, f1: 4200, q: 1.4, dur: 0.07, vol: 0.25, attack: 0.02 });
+      noise(c, { type: "bandpass", f0: 2200, f1: 1000, q: 1.2, at: 0.06, dur: 0.05, vol: 0.55, attack: 0.002 });
+      noise(c, { type: "bandpass", f0: 700, f1: 300, q: 1, at: 0.06, dur: 0.09, vol: 0.45, attack: 0.003 });
       break;
     case "destroy": // éclatement
       noise(c, { type: "highpass", f0: 2500, f1: 700, dur: 0.35, vol: 0.45 });
