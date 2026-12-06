@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 export const PicturesContext = createContext(true);
 export const usePictures = () => useContext(PicturesContext);
 
-export const pictureUrl = (code: number, size: "small" | "full" = "small") =>
+export const pictureUrl = (code: number, size: "small" | "full" | "cropped" = "small") =>
   `${import.meta.env.BASE_URL}data/pics/${size}/${code}.jpg`;
 
 /** Codes dont l'image est introuvable : on n'essaie plus. */

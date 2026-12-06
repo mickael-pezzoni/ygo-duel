@@ -2,7 +2,7 @@
  * Routes serveur du jeu, partagées par le serveur de développement (Vite, voir vite.config.ts)
  * et le serveur de production (server/main.ts) :
  *   /data/scripts/<official|pre-release>/cXXXX.lua  scripts Lua des cartes (decks importés)
- *   /data/pics/<small|full>/<code>.jpg              images des cartes (cache local, sinon YGOPRODeck)
+ *   /data/pics/<small|full|cropped>/<code>.jpg      images des cartes (cache local, sinon YGOPRODeck ; cropped : illustration seule)
  *   /data/sounds/<nom>.mp3                          bruitages déposés à la main (jamais versionnés)
  *   /api/decks, /api/cardnames                       relais vers YGOPRODeck (decks en ligne, textes)
  *   /api/format/<id>                                 banlists et cartes autorisées des formats
@@ -44,10 +44,12 @@ function cardScripts(dir: string): Handler {
 const PIC_SOURCES = {
   small: "https://images.ygoprodeck.com/images/cards_small/",
   full: "https://images.ygoprodeck.com/images/cards/",
+  /** Illustration seule, sans le cadre (fond du terrain pour les Magies de Terrain). */
+  cropped: "https://images.ygoprodeck.com/images/cards_cropped/",
 } as const;
 
 /**
- * Sert /data/pics/<small|full>/<code>.jpg : image prise dans le cache local, ou téléchargée une
+ * Sert /data/pics/<small|full|cropped>/<code>.jpg : image prise dans le cache local, ou téléchargée une
  * seule fois depuis la banque d'images de YGOPRODeck (qui demande qu'on héberge ses propres copies).
  */
 function cardPictures(dir: string): Handler {
@@ -79,7 +81,7 @@ function cardPictures(dir: string): Handler {
     return job;
   };
   return async (req, res, next) => {
-    const match = /^\/data\/pics\/(small|full)\/(\d+|back_high)\.jpg$/.exec(req.url?.split("?")[0] ?? "");
+    const match = /^\/data\/pics\/(small|full|cropped)\/(\d+|back_high)\.jpg$/.exec(req.url?.split("?")[0] ?? "");
     if (!match) return next();
     const data = await fetchPicture(match[1] as keyof typeof PIC_SOURCES, match[2]!);
     if (!data) { res.statusCode = 404; res.end(); return; }

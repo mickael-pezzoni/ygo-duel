@@ -4,7 +4,8 @@
  */
 import { ActionLabel } from "./icons.tsx";
 import { OcgLocation, OcgPosition } from "@n1xx1/ocgcore-wasm";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+import { missingPictures, pictureUrl, usePictures } from "./pictures.ts";
 import type { BoardState, SeenCard, SideState } from "../protocol.ts";
 import { CardView } from "./CardView.tsx";
 import { refKey, type Action, type CardRef } from "./interaction.ts";
@@ -39,12 +40,42 @@ export function Board(props: BoardProps) {
     <div className="board">
       <HandRow {...props} player={opp} side={board.players[opp]} />
       <div className="field">
+        <FieldBackdrop board={board} />
         <FieldHalf {...props} player={opp} side={board.players[opp]} mirrored />
         <ExtraMonsterRow {...props} />
         <FieldHalf {...props} player={me} side={board.players[me]} />
       </div>
       {props.phaseBar}
       <HandRow {...props} player={me} side={board.players[me]} />
+    </div>
+  );
+}
+
+/** Magie de Terrain face recto (zone Terrain) de chaque joueur, ou 0. */
+const fieldSpell = (side: SideState) => {
+  const c = side.szone[5];
+  return c && c.code && (c.position & OcgPosition.FACEUP) ? c.code : 0;
+};
+
+/**
+ * Fond du tapis aux couleurs de la Magie de Terrain active : son illustration, assombrie, en fondu.
+ * Si chaque joueur en a une, la plus récente l'emporte.
+ */
+function FieldBackdrop({ board }: { board: BoardState }) {
+  const pictures = usePictures();
+  const before = useRef<number[]>([]);
+  const current = useRef(0);
+  const codes = board.players.map(fieldSpell).filter((c) => c !== 0);
+  const arrived = codes.filter((c) => !before.current.includes(c));
+  if (arrived.length) current.current = arrived[arrived.length - 1]!;
+  else if (!codes.includes(current.current)) current.current = codes[0] ?? 0;
+  before.current = codes;
+  const code = current.current;
+  if (!pictures || !code || missingPictures.has(code)) return null;
+  // La clé relance le fondu à chaque nouvelle Magie de Terrain.
+  return (
+    <div key={code} className="field__backdrop" aria-hidden>
+      <div className="field__art" style={{ backgroundImage: `url(${pictureUrl(code, "cropped")})` }} />
     </div>
   );
 }
