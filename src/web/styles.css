@@ -1440,13 +1440,13 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 .deckbox__slot { position: relative; }
 .deckbox__slot > .deckbox { width: 100%; }
 .deckbox__delete {
-  position: absolute; top: 6px; right: 6px; z-index: 3; width: 30px; height: 30px; border-radius: 8px;
-  display: grid; place-items: center; cursor: pointer; color: #ffd0d0;
-  background: rgba(20, 10, 12, .82); border: 1px solid rgba(255, 110, 110, .45);
-  opacity: 0; transform: scale(.85); transition: opacity .15s, transform .15s, background .15s;
+  position: absolute; top: 10px; right: 10px; z-index: 3; width: 28px; height: 28px; border-radius: 50%; padding: 0;
+  display: grid; place-items: center; cursor: pointer; color: rgba(255,255,255,.55);
+  background: rgba(255,255,255,.06); border: 0; backdrop-filter: blur(4px);
+  opacity: 0; transform: scale(.8); transition: opacity .15s, transform .15s, background .15s, color .15s;
 }
 .deckbox__slot:hover .deckbox__delete, .deckbox__delete:focus-visible { opacity: 1; transform: none; }
-.deckbox__delete:hover { background: #c2343a; color: #fff; border-color: #ff8a8a; }
+.deckbox__delete:hover { background: rgba(220, 60, 66, .9); color: #fff; }
 @media (hover: none) { .deckbox__delete { opacity: 1; transform: none; } }
 .confirm { max-width: 420px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .confirm h2 { margin: 0; font-size: 19px; }
@@ -1484,7 +1484,7 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
   position: absolute; left: 50%; top: 62%; width: 0; height: 0; transform-style: preserve-3d;
   transform: rotateX(-16deg) rotateY(-30deg); transition: transform .5s cubic-bezier(.3,.7,.3,1);
 }
-.deckbox:hover .db3d__cube, .deckbox:focus-visible .db3d__cube { transform: rotateX(-20deg) rotateY(-20deg) translateY(-8px); }
+.deckbox:hover .db3d__cube, .deckbox__slot:hover .db3d__cube, .deckbox:focus-visible .db3d__cube { transform: rotateX(-20deg) rotateY(-20deg) translateY(-8px); }
 /* Chrome ne lisse pas le contour des faces en 3D (arêtes en escalier) : un bord transparent de 1 px
    met ce contour à l'intérieur de la texture de la face, que le navigateur lisse en l'affichant.
    La partie colorée a exactement la taille de la face : si deux faces colorées se traversaient,
@@ -1519,7 +1519,7 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 .db3d__bottom { --fh: var(--d); transform: rotateX(-90deg) translateZ(calc(var(--h) / 2 + 3px)); background: #05070a; box-shadow: 0 0 40px 18px rgba(0,0,0,.55); }
 /* Paquet de cartes à l'intérieur : la tranche (dessus) et la carte de devant (visible par l'encoche). */
 .db3d__cards { position: absolute; transform-style: preserve-3d; transform: translateY(var(--rise, 0px)); transition: transform .45s cubic-bezier(.3,.7,.3,1); }
-.deckbox:hover .db3d__cards, .deckbox:focus-visible .db3d__cards { --rise: -16px; }
+.deckbox:hover .db3d__cards, .deckbox__slot:hover .db3d__cards, .deckbox:focus-visible .db3d__cards { --rise: -16px; }
 .db3d__cards-top {
   --fw: calc(var(--w) - 8px); --fh: calc(var(--d) - 8px);
   transform: translateY(calc(var(--h) / -2 + 9px)) rotateX(90deg);
@@ -1542,7 +1542,7 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
   transform: translate3d(0, calc(var(--h) / -2), calc(var(--d) / -2 - 2px)) rotateX(var(--open, 0deg));
   transition: transform .5s cubic-bezier(.3,.8,.35,1);
 }
-.deckbox:hover .db3d__lid, .deckbox:focus-visible .db3d__lid { --open: 90deg; }
+.deckbox:hover .db3d__lid, .deckbox__slot:hover .db3d__lid, .deckbox:focus-visible .db3d__lid { --open: 90deg; }
 .db3d__lid > .db3d__face { --fw: calc(var(--w) + 4px); }
 /* Doublure du couvercle, juste sous le dessus : ce qu'on aperçoit à travers les arêtes lissées
    (sinon le dessus clair des cartes y ferait un pointillé). */

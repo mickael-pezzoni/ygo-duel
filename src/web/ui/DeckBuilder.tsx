@@ -400,7 +400,7 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first, format
             </button>
             {onDelete && (
               <button className="deckbox__delete" onClick={() => onDelete(d)} title={`Supprimer « ${d.name} »`} aria-label={`Supprimer ${d.name}`}>
-                <Trash2 size={16} aria-hidden />
+                <Trash2 size={14} strokeWidth={2.2} aria-hidden />
               </button>
             )}
             </div>
