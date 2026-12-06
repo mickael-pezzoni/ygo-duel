@@ -30,6 +30,19 @@ npm run bench -- --a=heuristic --b=heuristic --deck1=decks/guerriers.ydk --deck2
 npm run typecheck
 ```
 
+## Production (Docker)
+
+```bash
+docker compose up -d --build      # ou : docker build -t ygo-duel . && docker run -p 8080:8080 -v ygo-cache:/app/cache ygo-duel
+```
+
+L'image télécharge elle-même les données (CardScripts, cards.cdb, textes français), compile le jeu
+et le sert avec `server/main.ts` (Node seul, sans dépendance) sur le port `PORT` (8080). Les routes
+serveur (scripts des cartes, images, relais YGOPRODeck, formats) sont dans `server/api.ts`, partagées
+avec le serveur de développement. Le volume `/app/cache` garde les images des cartes et les banlists ;
+les sons se déposent dans `/app/cache/sounds/*.mp3` (jamais inclus dans l'image). Santé : `GET /healthz`.
+Sans Docker : `npm run build && node server/main.ts` (Node ≥ 22.18).
+
 ## Interface web (phase 2)
 
 `npm run dev` lance Vite. `npm run build-web-data` (appelé automatiquement) copie

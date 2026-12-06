@@ -1,0 +1,12 @@
+services:
+  ygo-duel:
+    build: .
+    image: ygo-duel
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ygo-cache:/app/cache
+
+volumes:
+  ygo-cache:
