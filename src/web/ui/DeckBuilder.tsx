@@ -426,17 +426,20 @@ function DeckGallery({ title, note, format, decks, index, onOpen, last, formats,
               title={mine ? `Ouvrir « ${d.name} »` : `Ouvrir « ${d.name} » (exemple, lecture seule : dupliquez-le pour le modifier)`}>
               <DeckBox3D cover={pictures && cover ? pictureUrl(cover) : null} name={d.name}
                 format={fmt.id !== "libre" ? <span className={`deckbox__format fmt fmt--${fmt.id}`} title={fmt.description}>{fmt.short}</span> : null} />
-              <span className="deckbox__meta">
+            </button>
+            {/* Pied de la tuile : composition et conformité (ouvre aussi le deck), corbeille pour vos decks. */}
+            <div className="deckbox__foot">
+              <button className="deckbox__meta" onClick={() => onOpen(d.id)} tabIndex={-1}>
                 {d.main.length} cartes{d.extra.length ? ` · Extra ${d.extra.length}` : ""}{d.side?.length ? ` · Side ${d.side.length}` : ""}
                 <b className={ok ? "is-ok" : "is-warn"}>{ok ? <CircleCheck size={14} aria-label="Deck conforme" /> : <TriangleAlert size={14} aria-label="Deck non conforme" />}</b>
-              </span>
-            </button>
-            {!mine && <span className="deckbox__example" title="Exemple : lecture seule, dupliquez-le pour le modifier">Exemple</span>}
-            {mine && (
-              <button className="deckbox__delete" onClick={() => onDelete(d)} title={`Supprimer « ${d.name} »`} aria-label={`Supprimer ${d.name}`}>
-                <Trash2 size={14} strokeWidth={2.2} aria-hidden />
               </button>
-            )}
+              {mine && (
+                <button className="deckbox__delete" onClick={() => onDelete(d)} title={`Supprimer « ${d.name} »`} aria-label={`Supprimer ${d.name}`}>
+                  <Trash2 size={13} strokeWidth={2.2} aria-hidden />
+                </button>
+              )}
+            </div>
+            {!mine && <span className="deckbox__example" title="Exemple : lecture seule, dupliquez-le pour le modifier">Exemple</span>}
             </div>
           );
         })}

@@ -1524,14 +1524,15 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 /* Suppression d'un deck : bouton sur la boîte, fenêtre de confirmation */
 .deckbox__slot { position: relative; }
 .deckbox__slot > .deckbox { width: 100%; }
+.deckbox__foot { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 10px; }
+button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; }
+.deckbox__slot:hover button.deckbox__meta { color: #a9b5c2; }
 .deckbox__delete {
-  position: absolute; top: 10px; right: 10px; z-index: 3; width: 28px; height: 28px; border-radius: 50%; padding: 0;
-  display: grid; place-items: center; cursor: pointer; color: rgba(255,255,255,.55);
-  background: rgba(255,255,255,.06); border: 0; backdrop-filter: blur(4px);
-  opacity: 0; transform: scale(.8); transition: opacity .15s, transform .15s, background .15s, color .15s;
+  flex: none; width: 24px; height: 24px; border-radius: 6px; padding: 0; display: grid; place-items: center; cursor: pointer;
+  color: #8d9bb0; background: none; border: 0; opacity: 0; transition: opacity .15s, background .15s, color .15s;
 }
-.deckbox__slot:hover .deckbox__delete, .deckbox__delete:focus-visible { opacity: 1; transform: none; }
-.deckbox__delete:hover { background: rgba(220, 60, 66, .9); color: #fff; }
+.deckbox__slot:hover .deckbox__delete, .deckbox__delete:focus-visible { opacity: 1; }
+.deckbox__delete:hover { background: rgba(220, 60, 66, .18); color: #ff7b7b; }
 @media (hover: none) { .deckbox__delete { opacity: 1; transform: none; } }
 .confirm { max-width: 420px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .confirm h2 { margin: 0; font-size: 19px; }
