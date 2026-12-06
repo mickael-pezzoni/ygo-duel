@@ -108,7 +108,7 @@ export type FxEvent =
   | { kind: "turn"; player: number }
   | { kind: "phase"; phase: number }
   | { kind: "draw"; player: number; codes: number[] }
-  | { kind: "move"; code: number; from: FxRef; to: FxRef; faceDown: boolean; destroyed: boolean; fromDefense: boolean; toDefense: boolean }
+  | { kind: "move"; code: number; from: FxRef; to: FxRef; faceDown: boolean; cause: MoveCause; fromDefense: boolean; toDefense: boolean }
   | { kind: "summon"; code: number; at: FxRef; special: boolean }
   | { kind: "activate"; code: number; player: number; at: FxRef; chain: number }
   | { kind: "solving"; chain: number }
@@ -118,6 +118,13 @@ export type FxEvent =
   | { kind: "lp"; player: number; delta: number }
   | { kind: "coin"; player: number; results: boolean[] }
   | { kind: "dice"; player: number; results: number[] };
+
+/**
+ * Pourquoi une carte bouge, pour l'animer en conséquence : détruite, sacrifiée (Invocation Sacrifice,
+ * coût, Rituel), utilisée comme matériel (Fusion, Synchro, Lien…), bannie depuis le terrain, Magie/Piège
+ * envoyée au cimetière après sa résolution (« spent »), ou rien de spécial.
+ */
+export type MoveCause = "plain" | "spent" | "destroy" | "tribute" | "fusion" | "synchro" | "link" | "material" | "banish";
 
 export interface LogEntry {
   text: string;

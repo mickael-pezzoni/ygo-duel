@@ -975,6 +975,10 @@ select {
 .card.is-attacking { box-shadow: 0 0 0 3px #ff4d3d, 0 0 22px rgba(255,77,61,.9) !important; }
 .fxattacker { z-index: 61; box-shadow: 0 0 0 3px #ff4d3d, 0 0 30px rgba(255,77,61,.9), 0 16px 30px rgba(0,0,0,.7); pointer-events: none; }
 .fxspark { position: fixed; width: 7px; height: 7px; border-radius: 50%; z-index: 62; pointer-events: none; background: radial-gradient(#fff6c8, #ffb03a 50%, #ff4d3d); box-shadow: 0 0 8px #ffb03a; }
+.fxmote { position: fixed; width: 8px; height: 8px; border-radius: 50%; z-index: 62; pointer-events: none; background: radial-gradient(#fff, var(--fx-color) 55%, transparent 72%); box-shadow: 0 0 10px var(--fx-color); }
+.fxcard--tribute { box-shadow: 0 0 0 2px rgba(255,236,170,.9), 0 0 34px 10px rgba(255,220,130,.75); }
+.fxcard--material { box-shadow: 0 0 0 2px var(--fx-color), 0 0 30px 8px var(--fx-color); }
+.fxcard--banish { box-shadow: 0 0 0 2px #bff4ff, 0 0 36px 10px rgba(120,220,255,.85); }
 
 /* =====================================================================
    Barre des phases : la phase en cours bien visible, à qui est le tour

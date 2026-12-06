@@ -5,7 +5,7 @@
  */
 import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
 import { DRAW_STEP, sfx } from "./sounds.ts";
-import type { FxEvent, FxRef } from "../protocol.ts";
+import type { FxEvent, FxRef, MoveCause } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "./pictures.ts";
 import type { CardIndex } from "./text.ts";
 
@@ -142,7 +142,9 @@ function placeStandIns(events: readonly FxEvent[]) {
     if (taken.has(id)) return;
     taken.add(id);
     const zone = find(e.from);
-    if (!zone || zone.querySelector(":scope > .card")) return; // une carte y est encore affichée
+    // Une carte y est encore affichée (sauf si elle n'y arrive qu'ensuite : monstre invoqué à la place d'un sacrifié).
+    const shown = zone?.querySelector<HTMLElement>(":scope > .card");
+    if (!zone || (shown && shown.style.visibility !== "hidden")) return;
     const r = zone.getBoundingClientRect();
     const g = ghost(e.code, e.faceDown);
     g.classList.add("fxstandin");
@@ -167,7 +169,7 @@ function hideArrivals(events: readonly FxEvent[], later: Map<number, number>) {
 }
 
 async function fly(code: number, faceDown: boolean, from: HTMLElement, to: HTMLElement, ms: number,
-  opts: { destroyed?: boolean; fromDefense?: boolean; toDefense?: boolean } = {}) {
+  opts: { destroyed?: boolean; spent?: boolean; fromDefense?: boolean; toDefense?: boolean } = {}) {
   const r0 = opts.fromDefense ? -90 : 0;
   const r1 = opts.toDefense ? -90 : 0;
   const a = center(from);
@@ -186,17 +188,115 @@ async function fly(code: number, faceDown: boolean, from: HTMLElement, to: HTMLE
       { transform: `translateX(0) rotate(${r0}deg)`, filter: "brightness(1.4) sepia(1) hue-rotate(-40deg) saturate(3)" },
     ], { duration: 320 }).finished;
   }
+  if (opts.spent) {
+    g.classList.add("fxcard--spent");
+    // Effet terminé : la carte pâlit doucement avant de partir (rien de violent, elle n'est pas détruite).
+    await g.animate([
+      { filter: "brightness(1.25) saturate(1)" },
+      { filter: "brightness(.8) saturate(.25)" },
+    ], { duration: 300, easing: "ease-out", fill: "forwards" }).finished;
+    g.style.filter = "brightness(.8) saturate(.25)";
+  }
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const lift = Math.min(60, Math.hypot(dx, dy) / 5);
   await g.animate([
     { transform: `translate(0,0) scale(1) rotate(${r0}deg)`, opacity: 1 },
     { transform: `translate(${dx / 2}px, ${dy / 2 - lift}px) scale(1.12) rotate(${(r0 + r1) / 2}deg)`, opacity: 1, offset: 0.5 },
-    { transform: `translate(${dx}px, ${dy}px) scale(1) rotate(${r1}deg)`, opacity: opts.destroyed ? 0.5 : 1 },
+    { transform: `translate(${dx}px, ${dy}px) scale(1) rotate(${r1}deg)`, opacity: opts.destroyed ? 0.5 : opts.spent ? 0.7 : 1 },
   ], { duration: ms, easing: "cubic-bezier(.45,.05,.35,1)", fill: "forwards" }).finished;
   reveal();
   g.remove();
 }
+
+type Vanish = (code: number, faceDown: boolean, from: HTMLElement, t: (ms: number) => number, defense: boolean) => Promise<void>;
+
+/** Particules lumineuses qui montent (âme d'un monstre sacrifié). */
+function motes(at: { x: number; y: number }, spread: number, color: string, n: number, ms: number) {
+  for (let i = 0; i < n; i++) {
+    const m = document.createElement("div");
+    m.className = "fxmote";
+    m.style.setProperty("--fx-color", color);
+    layer().appendChild(m);
+    const x0 = at.x + (Math.random() - 0.5) * spread;
+    const y0 = at.y + (Math.random() - 0.3) * spread * 1.2;
+    m.style.left = `${x0 - 3}px`;
+    m.style.top = `${y0 - 3}px`;
+    const rise = 70 + Math.random() * 90;
+    const drift = (Math.random() - 0.5) * 40;
+    void m.animate([
+      { transform: "translate(0,0) scale(.4)", opacity: 0 },
+      { transform: `translate(${drift / 3}px, ${-rise / 4}px) scale(1)`, opacity: 1, offset: 0.25 },
+      { transform: `translate(${drift}px, ${-rise}px) scale(.3)`, opacity: 0 },
+    ], { duration: ms * (0.7 + Math.random() * 0.6), delay: Math.random() * ms * 0.35, easing: "ease-out", fill: "backwards" })
+      .finished.then(() => m.remove());
+  }
+}
+
+/** Sacrifice : la carte s'illumine, s'élève et se dissout en lumière (pas d'explosion : elle est offerte). */
+const tribute: Vanish = async (code, faceDown, from, t, defense) => {
+  const r0 = defense ? -90 : 0;
+  const a = center(from);
+  const { w } = cardSize();
+  const g = ghost(code, faceDown);
+  g.classList.add("fxcard--tribute");
+  place(g, a.x, a.y);
+  sfx("tribute");
+  await g.animate([
+    { transform: `translateY(0) rotate(${r0}deg) scale(1)`, filter: "brightness(1) saturate(1)" },
+    { transform: `translateY(-6px) rotate(${r0}deg) scale(1.06)`, filter: "brightness(1.7) saturate(.6) sepia(.5)" },
+  ], { duration: t(320), easing: "ease-out", fill: "forwards" }).finished;
+  motes(a, w * 0.9, "#ffe7a3", 26, t(1000));
+  await g.animate([
+    { transform: `translateY(-6px) rotate(${r0}deg) scale(1.06)`, filter: "brightness(1.7) saturate(.6) sepia(.5) blur(0)", opacity: 1 },
+    { transform: `translateY(-46px) rotate(${r0}deg) scale(.92)`, filter: "brightness(3) saturate(0) blur(3px)", opacity: 0 },
+  ], { duration: t(560), easing: "ease-in", fill: "forwards" }).finished;
+  g.remove();
+};
+
+/** Matériel (Fusion, Synchro, Lien…) : la carte tourbillonne et se fond dans un vortex de couleur. */
+const vortex = (color: string): Vanish => async (code, faceDown, from, t, defense) => {
+  const r0 = defense ? -90 : 0;
+  const a = center(from);
+  const g = ghost(code, faceDown);
+  g.style.setProperty("--fx-color", color);
+  g.classList.add("fxcard--material");
+  place(g, a.x, a.y);
+  sfx("material");
+  burst(from, color, 1.6);
+  await g.animate([
+    { transform: `rotate(${r0}deg) scale(1)`, opacity: 1, filter: "brightness(1)" },
+    { transform: `rotate(${r0 + 200}deg) scale(.7)`, opacity: 1, filter: "brightness(1.6)", offset: 0.5 },
+    { transform: `rotate(${r0 + 540}deg) scale(0)`, opacity: 0, filter: "brightness(2.4)" },
+  ], { duration: t(620), easing: "cubic-bezier(.5,0,.75,.4)", fill: "forwards" }).finished;
+  g.remove();
+};
+
+/** Bannie : la carte blanchit, s'aplatit en une fente lumineuse et disparaît (hors du jeu). */
+const banish: Vanish = async (code, faceDown, from, t, defense) => {
+  const r0 = defense ? -90 : 0;
+  const a = center(from);
+  const g = ghost(code, faceDown);
+  g.classList.add("fxcard--banish");
+  place(g, a.x, a.y);
+  sfx("banish");
+  await g.animate([
+    { transform: `rotate(${r0}deg) scale(1, 1)`, filter: "brightness(1) saturate(1)", opacity: 1 },
+    { transform: `rotate(${r0}deg) scale(1.05, 1.05)`, filter: "brightness(2.2) saturate(0) hue-rotate(160deg)", opacity: 1, offset: 0.35 },
+    { transform: `rotate(${r0}deg) scale(1.25, .02)`, filter: "brightness(4) saturate(0)", opacity: 0.9, offset: 0.8 },
+    { transform: `rotate(${r0}deg) scale(0, .02)`, filter: "brightness(4) saturate(0)", opacity: 0 },
+  ], { duration: t(560), easing: "ease-in", fill: "forwards" }).finished;
+  g.remove();
+};
+
+const VANISH: Partial<Record<MoveCause, Vanish>> = {
+  tribute,
+  fusion: vortex("#b46bff"),
+  synchro: vortex("#e8f4ff"),
+  link: vortex("#3fa0ff"),
+  material: vortex("#ffd25e"),
+  banish,
+};
 
 function burst(at: HTMLElement, color: string, size = 2.2) {
   const { x, y } = center(at);
@@ -431,10 +531,18 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         const to = find(e.to);
         if (!from || !to || from === to) break;
         const onField = e.to.location === OcgLocation.MZONE || e.to.location === OcgLocation.SZONE;
-        if (e.destroyed) sfx("destroy");
+        const toPile = ((e.to.location & ~OcgLocation.OVERLAY) & PILES) !== 0;
+        // Sacrifice, matériel, bannissement : la carte disparaît sur place (la pile est déjà à jour).
+        const vanish = toPile ? VANISH[e.cause] : undefined;
+        if (vanish) {
+          await vanish(e.code, e.faceDown, from, t, e.fromDefense);
+          break;
+        }
+        const destroyed = e.cause === "destroy";
+        if (destroyed) sfx("destroy");
         else if (!onField) sfx("slide");
-        await fly(e.code, e.faceDown, from, to, t(e.destroyed ? 420 : 380), { destroyed: e.destroyed, fromDefense: e.fromDefense, toDefense: e.toDefense });
-        if (onField && !e.destroyed) sfx(e.faceDown ? "set" : "place");
+        await fly(e.code, e.faceDown, from, to, t(destroyed ? 420 : 380), { destroyed, spent: e.cause === "spent", fromDefense: e.fromDefense, toDefense: e.toDefense });
+        if (onField && !destroyed) sfx(e.faceDown ? "set" : "place");
         break;
       }
       case "summon": {

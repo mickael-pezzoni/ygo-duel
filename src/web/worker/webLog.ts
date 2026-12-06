@@ -116,6 +116,13 @@ export class WebLog {
         if (fromField && msg.to.location !== OcgLocation.MZONE && msg.to.location !== OcgLocation.SZONE) {
           const key = `${msg.from.controller}:${msg.from.sequence}`;
           if (msg.from.location === OcgLocation.SZONE && this.resolved.delete(key) && msg.to.location === OcgLocation.GRAVE) return null;
+          const reason = (msg as { reason?: number }).reason ?? 0;
+          if (reason & 0x2) return { kind: "info", text: `Sacrifice de ${this.card(msg.card)}` };
+          if (reason & 0x8) {
+            const kind = reason & 0x40000 ? " de Fusion" : reason & 0x80000 ? " de Synchro" : reason & 0x10000000 ? " de Lien" : "";
+            return { kind: "info", text: `${this.card(msg.card)} sert de matériel${kind}` };
+          }
+          if ((reason & 0x1) && msg.to.location === OcgLocation.GRAVE) return { kind: "info", text: `Destruction de ${this.card(msg.card)}` };
           const dest = DESTINATIONS[msg.to.location];
           if (!dest) return null;
           const verb = msg.to.location === OcgLocation.REMOVED ? dest : `va ${dest}`;

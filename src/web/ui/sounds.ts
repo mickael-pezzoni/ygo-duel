@@ -6,7 +6,7 @@
  */
 
 export type Sfx =
-  | "draw" | "slide" | "place" | "set" | "destroy" | "activate"
+  | "draw" | "slide" | "place" | "set" | "destroy" | "tribute" | "material" | "banish" | "activate"
   | "impact" | "direct" | "damage" | "bigDamage" | "heal"
   | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose";
 
@@ -153,6 +153,19 @@ export function sfx(name: Sfx) {
       noise(c, { type: "bandpass", f0: 400, f1: 120, q: 0.8, dur: 0.3, vol: 0.4 });
       tone(c, { type: "sawtooth", f0: 220, f1: 55, dur: 0.3, vol: 0.12 });
       break;
+    case "tribute": // l'âme qui s'élève : souffle et accord montant, doux
+      noise(c, { type: "bandpass", f0: 600, f1: 3200, q: 0.9, dur: 0.7, vol: 0.18, attack: 0.18 });
+      notes(c, [392, 494, 587, 784], 0.09, { type: "sine", dur: 0.7, vol: 0.09 });
+      break;
+    case "material": // tourbillon aspiré
+      noise(c, { type: "bandpass", f0: 300, f1: 2400, q: 2, dur: 0.55, vol: 0.3, attack: 0.08 });
+      tone(c, { type: "sine", f0: 180, f1: 720, dur: 0.55, vol: 0.18 });
+      break;
+    case "banish": // déchirure dimensionnelle
+      tone(c, { type: "sawtooth", f0: 900, f1: 2600, dur: 0.28, vol: 0.06 });
+      noise(c, { type: "highpass", f0: 3000, f1: 8000, dur: 0.3, vol: 0.18, attack: 0.03 });
+      tone(c, { type: "sine", f0: 140, f1: 60, dur: 0.35, vol: 0.25 });
+      break;
     case "activate": // carillon magique
       notes(c, [659, 988, 1319, 1760], 0.055, { dur: 0.4, vol: 0.13 });
       noise(c, { type: "highpass", f0: 5000, dur: 0.3, vol: 0.06, attack: 0.05 });
@@ -206,6 +219,11 @@ export function sfx(name: Sfx) {
   }
 }
 
+/** Son d'un déplacement selon sa cause (sinon « place »). */
+const MOVE_SFX: Record<string, Sfx> = {
+  destroy: "destroy", spent: "slide", tribute: "tribute", fusion: "material", synchro: "material", link: "material", material: "material", banish: "banish",
+};
+
 /** Écart entre deux cartes piochées d'affilée (ms), pour que chaque son de pioche s'entende. */
 export const DRAW_STEP = 170;
 
@@ -232,7 +250,7 @@ export function sfxForEvents(events: { kind: string; [k: string]: unknown }[], m
     else if (k === "activate") once("activate");
     else if (k === "negated") once("negated");
     else if (k === "attack") once(e.to ? "impact" : "direct", 250);
-    else if (k === "move") once(e.destroyed ? "destroy" : "place", 60);
+    else if (k === "move") once(MOVE_SFX[e.cause as string] ?? "place", 60);
     else if (k === "lp") once((e.delta as number) < 0 ? ((e.delta as number) <= -2000 ? "bigDamage" : "damage") : "heal", 120);
     else if (k === "coin" || k === "dice") once("chance");
   }

@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Simulateur de duel Yu-Gi-Oh contre une IA (moteur ocgcore/EDOPro en WASM)",
   "scripts": {
+    "postinstall": "node scripts/patch-ocgcore.mjs",
     "fetch-data": "./scripts/fetch-data.sh",
     "duel": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
