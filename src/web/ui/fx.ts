@@ -94,8 +94,27 @@ function revealAll() {
 }
 
 /** Cartes de main piochées par un événement (les dernières de la main). */
-function drawTargets(player: number, count: number): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>(`[data-hand="${player}"] [data-ref]`)].slice(-count);
+/**
+ * Emplacements de main d'une pioche. La main affichée est déjà l'état final : une pioche suivie
+ * d'autres dans les mêmes effets (main de départ puis pioche du tour 1) arrive avant leurs cartes.
+ */
+function drawTargets(player: number, count: number, later = 0): HTMLElement[] {
+  const slots = [...document.querySelectorAll<HTMLElement>(`[data-hand="${player}"] [data-ref]`)];
+  const end = Math.max(0, slots.length - later);
+  return slots.slice(Math.max(0, end - count), end);
+}
+
+/** Pour chaque pioche (indice de l'événement) : cartes piochées ensuite par le même joueur. */
+function drawsAfter(events: readonly FxEvent[]): Map<number, number> {
+  const out = new Map<number, number>();
+  const pending = new Map<number, number>();
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.kind !== "draw") continue;
+    out.set(i, pending.get(e.player) ?? 0);
+    pending.set(e.player, (pending.get(e.player) ?? 0) + e.codes.length);
+  }
+  return out;
 }
 
 /**
@@ -140,9 +159,9 @@ function clearStandIns() {
   standInAt.clear();
 }
 
-function hideArrivals(events: readonly FxEvent[]) {
-  for (const e of events) {
-    if (e.kind === "draw") drawTargets(e.player, e.codes.length).forEach(hideCard);
+function hideArrivals(events: readonly FxEvent[], later: Map<number, number>) {
+  for (const [i, e] of events.entries()) {
+    if (e.kind === "draw") drawTargets(e.player, e.codes.length, later.get(i)).forEach(hideCard);
     else if (e.kind === "move" && !((e.to.location & ~OcgLocation.OVERLAY) & PILES) && find(e.from) !== find(e.to)) hideCard(find(e.to));
   }
 }
@@ -380,7 +399,8 @@ export function clearFx() {
 /** Joue les événements dans l'ordre ; se termine quand tout est posé. */
 export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promise<void> {
   const t = (ms: number) => Math.round(ms * ctx.speed);
-  hideArrivals(events);
+  const later = drawsAfter(events);
+  hideArrivals(events, later);
   placeStandIns(events);
   try {
   for (const [index, e] of events.entries()) {
@@ -395,7 +415,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         break;
       case "draw": {
         const deck = find({ controller: e.player, location: OcgLocation.DECK, sequence: 0 });
-        const targets = drawTargets(e.player, e.codes.length);
+        const targets = drawTargets(e.player, e.codes.length, later.get(index));
         if (!deck || targets.length === 0) break;
         await Promise.all(targets.map(async (slot, i) => {
           await wait(i * t(DRAW_STEP));
