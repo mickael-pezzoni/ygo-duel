@@ -1487,9 +1487,10 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 .deckbox:hover .db3d__cube, .deckbox:focus-visible .db3d__cube { transform: rotateX(-20deg) rotateY(-20deg) translateY(-8px); }
 /* Chrome ne lisse pas le contour des faces en 3D (arêtes en escalier) : un bord transparent de 1 px
    met ce contour à l'intérieur de la texture de la face, que le navigateur lisse en l'affichant.
-   Faces qui débordent un peu (bord transparent + 1 px de couleur) pour recouvrir les jointures. */
+   La partie colorée a exactement la taille de la face : si deux faces colorées se traversaient,
+   leur ligne d'intersection serait calculée par le GPU, sans lissage. */
 .db3d__face {
-  --e: 4px;
+  --e: 2px;
   position: absolute; display: block; box-sizing: border-box;
   width: calc(var(--fw, var(--w)) + var(--e)); height: calc(var(--fh, var(--h)) + var(--e));
   left: calc((var(--fw, var(--w)) + var(--e)) / -2); top: calc((var(--fh, var(--h)) + var(--e)) / -2);
@@ -1514,7 +1515,8 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
   background: linear-gradient(180deg, var(--body), var(--body-dark) 60%, hsl(var(--hue) 50% 11%));
 }
 .db3d__left { --fw: var(--d); transform: rotateY(-90deg) translateZ(calc(var(--w) / 2)); background: var(--inside); }
-.db3d__bottom { --fh: var(--d); transform: rotateX(-90deg) translateZ(calc(var(--h) / 2)); background: #05070a; box-shadow: 0 0 40px 18px rgba(0,0,0,.55); }
+/* Fond (et son ombre) 3 px plus bas : son plan ne coupe pas le bas des faces. */
+.db3d__bottom { --fh: var(--d); transform: rotateX(-90deg) translateZ(calc(var(--h) / 2 + 3px)); background: #05070a; box-shadow: 0 0 40px 18px rgba(0,0,0,.55); }
 /* Paquet de cartes à l'intérieur : la tranche (dessus) et la carte de devant (visible par l'encoche). */
 .db3d__cards { position: absolute; transform-style: preserve-3d; transform: translateY(var(--rise, 0px)); transition: transform .45s cubic-bezier(.3,.7,.3,1); }
 .deckbox:hover .db3d__cards, .deckbox:focus-visible .db3d__cards { --rise: -16px; }
@@ -1542,6 +1544,12 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 }
 .deckbox:hover .db3d__lid, .deckbox:focus-visible .db3d__lid { --open: 90deg; }
 .db3d__lid > .db3d__face { --fw: calc(var(--w) + 4px); }
+/* Doublure du couvercle, juste sous le dessus : ce qu'on aperçoit à travers les arêtes lissées
+   (sinon le dessus clair des cartes y ferait un pointillé). */
+.db3d__lid::before {
+  content: ""; position: absolute; width: var(--w); height: var(--d); left: calc(var(--w) / -2); top: calc(var(--d) / -2);
+  transform: translate3d(0, 1px, calc(var(--d) / 2 + 2px)) rotateX(90deg); background: var(--body);
+}
 .db3d__lid-top {
   --fh: calc(var(--d) + 4px);
   transform: translate3d(0, -2px, calc(var(--d) / 2 + 2px)) rotateX(90deg);
