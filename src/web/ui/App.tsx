@@ -32,7 +32,7 @@ const SPEEDS = [
 ];
 
 export function App() {
-  const { state, start, resume, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn } = useDuel();
+  const { state, start, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn } = useDuel();
   const [animated, setAnimated] = useState(animationsOn);
   const [sounds, setSoundsState] = useState(soundsOn);
   const [route, navigate] = useRoute();
@@ -114,7 +114,11 @@ export function App() {
           manualZones={manualZones}
           state={state}
           respond={respond}
-          onReplay={() => lastOptions.current && launch(lastOptions.current)}
+          onReplay={() => {
+            // Après un rechargement de la page, le duel a été repris : ses options viennent de la sauvegarde.
+            const options = lastOptions.current ?? currentOptions();
+            if (options) launch(options);
+          }}
           onSetup={toSetup}
         />
       )}

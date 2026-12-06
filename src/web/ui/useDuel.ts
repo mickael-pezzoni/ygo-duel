@@ -193,7 +193,10 @@ export function useDuel() {
     setState((s) => ({ ...s, status: "setup" }));
   }, []);
 
-  return { state, start, resume, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn: animations.current };
+  /** Options du duel en cours ou qui vient de finir (aussi après une reprise sur rechargement de la page). */
+  const currentOptions = useCallback((): StartOptions | null => saved.current?.options ?? null, []);
+
+  return { state, start, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn: animations.current };
 }
 
 
