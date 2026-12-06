@@ -250,9 +250,10 @@ function Setup({ decks: builtIn, loadMs, error, onStart, onManageDecks }: {
         <Segmented<PlayerKind> label="Adversaire" value={ai} onChange={setAi}
           options={[["heuristic", "Stratège"], ["random", "Débutant"]]} />
       </div>
-      {myFormat.id !== oppFormat.id && (myFormat.id !== "libre" || oppFormat.id !== "libre") && (
-        <p className="setup__format">Formats différents ({myFormat.label} / {oppFormat.label}) : le duel suit les règles de votre deck.</p>
-      )}
+      {/* Toujours présent (masqué si inutile) : son apparition ne doit pas décaler l'écran. */}
+      <p className="setup__format" style={myFormat.id !== oppFormat.id ? undefined : { visibility: "hidden" }}>
+        Formats différents ({myFormat.label} / {oppFormat.label}) : le duel suit les règles de votre deck.
+      </p>
       {error && <p className="setup__error"><TriangleAlert {...ICON} /> {error}</p>}
       <button className="duelbtn" onClick={() => onStart({
         myDeck: toChoice(myDeck), oppDeck: toChoice(oppDeck), ai, rules: myFormat.rules,
