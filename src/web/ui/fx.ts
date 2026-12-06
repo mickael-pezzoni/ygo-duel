@@ -129,6 +129,11 @@ function drawsAfter(events: readonly FxEvent[]): Map<number, number> {
 const standIns = new Map<number, HTMLElement>();
 /** Copie présente sur une zone (pour la cible d'une attaque). */
 const standInAt = new Map<string, HTMLElement>();
+/**
+ * Copies dont la carte n'arrive sur le terrain que pendant ces mêmes effets (Magie activée depuis la main
+ * puis envoyée au cimetière) : invisibles jusqu'à l'atterrissage de la carte (indice de ce déplacement).
+ */
+const standInsAfter = new Map<number, HTMLElement[]>();
 const refId = (r: { controller: number; location: number; sequence: number }) => `${r.controller}-${r.location & ~OcgLocation.OVERLAY}-${r.sequence}`;
 
 function placeStandIns(events: readonly FxEvent[]) {
@@ -152,6 +157,15 @@ function placeStandIns(events: readonly FxEvent[]) {
     place(g, r.left + r.width / 2, r.top + r.height / 2);
     standIns.set(i, g);
     standInAt.set(id, g);
+    // La carte arrive-t-elle d'abord dans cette zone pendant ces effets ? Copie cachée jusque-là.
+    for (let k = i - 1; k >= 0; k--) {
+      const a = events[k]!;
+      if (a.kind === "move" && refId(a.to) === id && refId(a.from) !== id) {
+        g.style.visibility = "hidden";
+        standInsAfter.set(k, [...(standInsAfter.get(k) ?? []), g]);
+        break;
+      }
+    }
   });
 }
 
@@ -159,6 +173,7 @@ function clearStandIns() {
   for (const g of standIns.values()) g.remove();
   standIns.clear();
   standInAt.clear();
+  standInsAfter.clear();
 }
 
 function hideArrivals(events: readonly FxEvent[], later: Map<number, number>) {
@@ -542,6 +557,9 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         if (destroyed) sfx("destroy");
         else if (!onField) sfx("slide");
         await fly(e.code, e.faceDown, from, to, t(destroyed ? 420 : 380), { destroyed, spent: e.cause === "spent", fromDefense: e.fromDefense, toDefense: e.toDefense });
+        // La carte vient d'atterrir : sa copie (elle repartira plus tard dans ces effets) prend le relais.
+        for (const g of standInsAfter.get(index) ?? []) g.style.visibility = "";
+        standInsAfter.delete(index);
         if (onField && !destroyed) sfx(e.faceDown ? "set" : "place");
         break;
       }
