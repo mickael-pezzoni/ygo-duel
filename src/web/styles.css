@@ -326,6 +326,8 @@ select {
 .decksection h3 small { color: var(--muted); font-weight: 400; }
 .decksection__grid, .search__results { display: flex; flex-wrap: wrap; gap: 6px; }
 .decktile { position: relative; --cw: 64px; }
+.decksection__grid .decktile { --cw: 86px; }
+.decksection__grid { gap: 8px; }
 .decktile .card { cursor: pointer; }
 .decktile .card:hover { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--accent); }
 .decktile__count {
