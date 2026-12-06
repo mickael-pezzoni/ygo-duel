@@ -1485,10 +1485,15 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
   transform: rotateX(-16deg) rotateY(-30deg); transition: transform .5s cubic-bezier(.3,.7,.3,1);
 }
 .deckbox:hover .db3d__cube, .deckbox:focus-visible .db3d__cube { transform: rotateX(-20deg) rotateY(-20deg) translateY(-8px); }
+/* Chrome ne lisse pas le contour des faces en 3D (arêtes en escalier) : un bord transparent de 1 px
+   met ce contour à l'intérieur de la texture de la face, que le navigateur lisse en l'affichant.
+   Faces qui débordent un peu (bord transparent + 1 px de couleur) pour recouvrir les jointures. */
 .db3d__face {
-  position: absolute; display: block; width: calc(var(--fw, var(--w)) + 1px); height: calc(var(--fh, var(--h)) + 1px);
-  left: calc((var(--fw, var(--w)) + 1px) / -2); top: calc((var(--fh, var(--h)) + 1px) / -2);
-  backface-visibility: visible; outline: 1px solid transparent; /* anticrénelage des bords */
+  --e: 4px;
+  position: absolute; display: block; box-sizing: border-box;
+  width: calc(var(--fw, var(--w)) + var(--e)); height: calc(var(--fh, var(--h)) + var(--e));
+  left: calc((var(--fw, var(--w)) + var(--e)) / -2); top: calc((var(--fh, var(--h)) + var(--e)) / -2);
+  border: 1px solid transparent; background-clip: padding-box !important;
 }
 /* Corps de la boîte (ouvert en haut) */
 .db3d__front {
