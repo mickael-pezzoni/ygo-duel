@@ -155,18 +155,29 @@ export function OnlineDecks({ index, onImport, onClose }: {
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // Illustrations alternatives (numéros propres à YGOPRODeck) ramenées à la carte d'origine.
+  const [alts, setAlts] = useState<Record<number, number>>({});
+  useEffect(() => {
+    fetch(`${import.meta.env.BASE_URL}data/alts.json`).then((r) => (r.ok ? r.json() : {})).then(setAlts).catch(() => {});
+  }, []);
+  const view = useMemo(() => {
+    const canon = (c: number) => (index.has(c) ? c : alts[c] !== undefined && index.has(alts[c]!) ? alts[c]! : c);
+    return results.map((d) => ({ ...d, main: d.main.map(canon), extra: d.extra.map(canon), side: d.side.map(canon) }));
+  }, [results, alts, index]);
+  const shown = picked ? view.find((d) => d.id === picked.id) ?? picked : null;
+
   const unknownCodes = (d: Found) => [...d.main, ...d.extra, ...d.side].filter((c) => !index.has(c));
   const unknown = (d: Found) => unknownCodes(d).length;
 
   // Noms des cartes inconnues du deck regardé.
   useEffect(() => {
-    if (!picked) return;
-    const want = unknownCodes(picked).filter((c) => !texts[c]);
+    if (!shown) return;
+    const want = unknownCodes(shown).filter((c) => !texts[c]);
     if (!want.length) return;
     let live = true;
     void fetchCardTexts(want).then((t) => { if (live) setTexts((old) => ({ ...old, ...t })); });
     return () => { live = false; };
-  }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const importDeck = async (d: Found) => {
     const known = (list: number[]) => list.filter((c) => index.has(c));
@@ -207,7 +218,7 @@ export function OnlineDecks({ index, onImport, onClose }: {
         </div>
         <div className="online__body">
           <ul className="online__list">
-            {results.map((d) => {
+            {view.map((d) => {
               const missing = unknown(d);
               return (
                 <li key={d.id} className={`online__item ${picked?.id === d.id ? "is-picked" : ""}`} onClick={() => setPicked(d)}>
@@ -225,7 +236,7 @@ export function OnlineDecks({ index, onImport, onClose }: {
             {!loading && !error && results.length === 0 && <li className="online__status">Aucun deck trouvé.</li>}
             {!loading && more && <li><button className="btn online__more" onClick={() => setOffset(results.length)}><ChevronDown {...ICON} />Plus de decks</button></li>}
           </ul>
-          <DeckPreview deck={picked} unknown={picked ? unknown(picked) : 0} index={index} texts={texts} pictures={pictures} onImport={(d) => void importDeck(d)} />
+          <DeckPreview deck={shown} unknown={shown ? unknown(shown) : 0} index={index} texts={texts} pictures={pictures} onImport={(d) => void importDeck(d)} />
         </div>
       </div>
     </div>

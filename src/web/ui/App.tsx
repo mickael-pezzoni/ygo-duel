@@ -22,7 +22,7 @@ import { DeckBuilder } from "./DeckBuilder.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import { useRoute } from "./router.ts";
-import { formatInfo, RULES_LABEL } from "../formats.ts";
+import { FORMATS, formatInfo, RULES_LABEL } from "../formats.ts";
 
 const SPEEDS = [
   { label: "Lente", delay: 1100 },
@@ -199,7 +199,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: {
   );
 }
 
-function Setup({ decks: builtIn, loadMs, error, onStart, onManageDecks }: {
+function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
   decks: DeckInfo[];
   loadMs: number;
   error: string | null;
@@ -207,9 +207,21 @@ function Setup({ decks: builtIn, loadMs, error, onStart, onManageDecks }: {
   onStart(options: Omit<StartOptions, "seed" | "aiDelay">): void;
 }) {
   const [custom] = useState<DeckInfo[]>(loadCustomDecks);
+  // Exemples rangés par format (Libre, puis Edison, GOAT…), comme dans la liste.
+  const fmtRank = (d: DeckInfo) => FORMATS.findIndex((f) => f.id === formatInfo(d.format).id);
+  const builtIn = [...examples].sort((a, b) => fmtRank(a) - fmtRank(b));
   const all = [...builtIn, ...custom];
-  const [myDeck, setMyDeck] = useState(custom.at(-1)?.id ?? builtIn[0]?.id ?? "");
-  const [oppDeck, setOppDeck] = useState(builtIn[1]?.id ?? builtIn[0]?.id ?? "");
+  const formatOf = (id: string) => formatInfo(all.find((x) => x.id === id)?.format).id;
+  /** Deck de l'IA dans le format du vôtre : l'actuel s'il convient, sinon un exemple de ce format, sinon un de vos decks. */
+  const aiDeckFor = (mine: string, current: string) => {
+    const f = formatOf(mine);
+    if (formatOf(current) === f) return current;
+    const same = (d: DeckInfo) => formatInfo(d.format).id === f && d.id !== mine;
+    return builtIn.find(same)?.id ?? custom.find(same)?.id ?? current;
+  };
+  const [myDeck, setMine] = useState(custom.at(-1)?.id ?? builtIn[0]?.id ?? "");
+  const [oppDeck, setOppDeck] = useState(() => aiDeckFor(myDeck, builtIn[1]?.id ?? builtIn[0]?.id ?? ""));
+  const setMyDeck = (id: string) => { setMine(id); setOppDeck((cur) => aiDeckFor(id, cur)); };
   const [first, setFirst] = useState<"yes" | "no" | "random">("random");
   const [ai, setAi] = useState<PlayerKind>("heuristic");
 
@@ -222,9 +234,14 @@ function Setup({ decks: builtIn, loadMs, error, onStart, onManageDecks }: {
   const oppFormat = formatInfo(all.find((x) => x.id === oppDeck)?.format);
   const deckOptions = (
     <>
-      <optgroup label="Exemples">
-        {builtIn.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length})</option>)}
-      </optgroup>
+      {FORMATS.map((f) => {
+        const list = builtIn.filter((d) => formatInfo(d.format).id === f.id);
+        return list.length === 0 ? null : (
+          <optgroup key={f.id} label={`Exemples — ${f.label}`}>
+            {list.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length})</option>)}
+          </optgroup>
+        );
+      })}
       {custom.length > 0 && (
         <optgroup label="Mes decks">
           {custom.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length})</option>)}

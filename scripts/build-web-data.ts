@@ -13,6 +13,7 @@
 import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
+import initSqlJs from "sql.js";
 import { parseYdk } from "../src/data/ydk.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -29,10 +30,13 @@ await mkdir(OUT, { recursive: true });
 
 // Decks
 const deckFiles = (await readdir(join(ROOT, "decks"))).filter((f) => f.endsWith(".ydk")).sort();
+// En-têtes facultatifs du fichier : « #name Nom affiché » et « #format edison » (format du deck).
 const decks = await Promise.all(deckFiles.map(async (f) => {
-  const list = parseYdk(await readFile(join(ROOT, "decks", f), "utf8"));
+  const text = await readFile(join(ROOT, "decks", f), "utf8");
+  const header = (key: string) => new RegExp(`^#${key} (.+)$`, "m").exec(text)?.[1]?.trim();
   const id = basename(f, ".ydk");
-  return { id, name: id.charAt(0).toUpperCase() + id.slice(1), ...list };
+  const format = header("format");
+  return { id, name: header("name") ?? id.charAt(0).toUpperCase() + id.slice(1), ...(format ? { format } : {}), ...parseYdk(text) };
 }));
 
 // Scripts : tous ceux de la racine (constant, utility, proc_*…) + ceux des cartes utilisées.
@@ -53,6 +57,17 @@ await writeFile(join(OUT, "decks.json"), JSON.stringify(decks));
 await writeFile(join(OUT, "scripts.json"), JSON.stringify(scripts));
 await copyFile(join(DATA, "cards.cdb"), join(OUT, "cards.cdb"));
 
+// Illustrations alternatives → carte d'origine (les decks publiés en ligne utilisent ces numéros) :
+// variantes de la base (alias du même nom), complétées plus bas par celles connues de YGOPRODeck.
+const alts: Record<number, number> = {};
+{
+  const SQL = await initSqlJs();
+  const db = new SQL.Database(await readFile(join(DATA, "cards.cdb")));
+  const rows = db.exec("SELECT d.id, d.alias FROM datas d JOIN texts t ON t.id = d.id JOIN texts o ON o.id = d.alias WHERE d.alias != 0 AND t.name = o.name");
+  for (const [id, alias] of (rows[0]?.values ?? []) as [number, number][]) alts[id] = alias;
+  db.close();
+}
+
 // Traductions françaises : on ne garde que nom et texte, indexés par code (illustrations comprises).
 let frCount = 0;
 const frRaw = join(DATA, "cards-fr.raw.json");
@@ -62,13 +77,18 @@ if (existsSync(frRaw)) {
   for (const c of raw.data) {
     const entry: [string, string] = [c.name, c.desc];
     fr[c.id] = entry;
-    for (const img of c.card_images ?? []) fr[img.id] ??= entry;
+    for (const img of c.card_images ?? []) {
+      fr[img.id] ??= entry;
+      if (img.id !== c.id) alts[img.id] = c.id;
+    }
     frCount++;
   }
   await writeFile(join(OUT, "cards-fr.json"), JSON.stringify(fr));
 } else {
   console.log("  (pas de textes français : relancer `npm run fetch-data`)");
 }
+
+await writeFile(join(OUT, "alts.json"), JSON.stringify(alts));
 
 const size = (s: string) => `${(Buffer.byteLength(s) / 1024).toFixed(0)} Ko`;
 console.log(`public/data : ${decks.length} decks, ${Object.keys(scripts).length} scripts (${size(JSON.stringify(scripts))}), cards.cdb, ${frCount} cartes en français`);
