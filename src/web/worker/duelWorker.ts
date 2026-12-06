@@ -14,6 +14,7 @@ import { DuelSession } from "../../game/DuelSession.ts";
 import type { DuelView, VisibleCard } from "../../game/DuelView.ts";
 import { redactFor } from "../../game/redact.ts";
 import { WebLog } from "./webLog.ts";
+import { archetypeFrench, effectToFrench } from "../effectText.ts";
 import { FxTranslator } from "./fxEvents.ts";
 import { createPlayer } from "../../players/createPlayer.ts";
 import { CardKnowledge } from "../../players/heuristic/CardKnowledge.ts";
@@ -366,12 +367,26 @@ function announceChoices(opcodes: ocg.OcgOpCode[]): { code: number; name: string
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Nom français d'une carte (ou d'un archétype) d'après son nom anglais, pour traduire les textes d'effets. */
+let frenchNames: Map<string, string | undefined> | null = null;
+function frenchName(english: string): string | undefined {
+  if (!frenchNames) {
+    frenchNames = new Map();
+    for (const info of resources!.cards.all()) if (info.name !== info.nameEn) frenchNames.set(info.nameEn, info.name);
+  }
+  if (!frenchNames.has(english)) {
+    const pairs = function* () { for (const info of resources!.cards.all()) yield [info.nameEn, info.name] as [string, string]; };
+    frenchNames.set(english, archetypeFrench(english, pairs()));
+  }
+  return frenchNames.get(english);
+}
+
 function cardMeta(code: number): CardMeta | null {
   const info = resources!.cards.get(code);
   if (!info) return null;
   const d = info.data;
   return {
-    code, name: info.name, desc: info.desc, strings: info.strings, type: d.type ?? 0, level: d.level ?? 0,
+    code, name: info.name, desc: info.desc, strings: info.strings.map((t) => effectToFrench(t, frenchName)), type: d.type ?? 0, level: d.level ?? 0,
     attribute: d.attribute ?? 0, race: Number(d.race ?? 0n), attack: d.attack ?? 0, defense: d.defense ?? 0,
   };
 }
