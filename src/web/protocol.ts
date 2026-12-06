@@ -138,9 +138,25 @@ export type SummonStyle = "normal" | "flip" | "special" | "fusion" | "synchro" |
  */
 export type MoveCause = "plain" | "spent" | "destroy" | "tribute" | "fusion" | "synchro" | "link" | "material" | "banish";
 
+/** Pictogramme d'une ligne du journal. */
+export type LogIcon =
+  | "draw" | "summon" | "special" | "flip" | "set" | "activate" | "chain" | "negate" | "attack" | "destroy"
+  | "damage" | "heal" | "cost" | "tribute" | "material" | "banish" | "grave" | "hand" | "deck" | "position"
+  | "control" | "random" | "counter" | "equip" | "xyz" | "win";
+
 export interface LogEntry {
+  /** Texte ; les noms de cartes sont entre « », dans l'ordre de `codes`. */
   text: string;
-  kind: "turn" | "info" | "me" | "opp" | "damage" | "heal" | "win";
+  kind: "turn" | "phase" | "info" | "me" | "opp" | "damage" | "heal" | "win";
+  icon?: LogIcon;
+  /** Codes des cartes nommées dans le texte (« … »), dans l'ordre. */
+  codes?: number[];
+  /** Qui agit (couleur de la ligne). */
+  actor?: "me" | "opp";
+  /** Numéro de maillon : activation dans une chaîne de plusieurs maillons. */
+  chain?: number;
+  /** Conséquence de la résolution d'un effet (affichée en retrait sous l'activation). */
+  nested?: boolean;
 }
 
 /** Deck choisi pour un duel (fourni ou importé par l'utilisateur). */

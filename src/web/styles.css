@@ -1223,9 +1223,73 @@ select {
 .hovercard__pin button:hover { color: #fff; }
 .hovercard__hint { flex: none; text-align: center; padding: 5px; font-size: 10.5px; color: #7d7466; border-top: 1px solid rgba(255,214,140,.08); }
 @keyframes hovercard-in { from { opacity: 0; transform: translateY(8px); } }
-.floatlog { position: fixed; right: 14px; bottom: 10px; width: 330px; z-index: 40; }
-.floatlog .logdock__bar { border: 1px solid var(--line); border-radius: 10px; background: rgba(14,19,24,.85); }
-.floatlog .logdock__panel { position: absolute; bottom: 40px; max-height: 60vh; border: 1px solid var(--line); border-radius: 12px; }
+/* Journal du duel (LogPanel.tsx) : barre repliée en bas à droite, historique en panneau latéral. */
+.jl__bar {
+  position: fixed; right: 14px; bottom: 10px; width: 380px; z-index: 41; display: flex; align-items: center; gap: 10px;
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(14,19,24,.88);
+  color: #8d9bb0; font: inherit; font-size: 12px; cursor: pointer; text-align: left; backdrop-filter: blur(6px);
+}
+.jl__bar:hover, .jl__bar.is-open { color: #c3cdd8; border-color: rgba(127,184,230,.35); }
+.jl__barlabel { flex: none; display: flex; align-items: center; gap: 6px; text-transform: uppercase; letter-spacing: .1em; font-size: 10px; font-weight: 800; color: #7fb8e6; }
+.jl__last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jl__last .jl__card { color: #d9e2ea; }
+.jl__caret { flex: none; display: flex; }
+.jl {
+  position: fixed; right: 14px; top: 64px; bottom: 54px; width: 380px; z-index: 40; display: flex; flex-direction: column;
+  background: rgba(13,18,23,.97); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0,0,0,.6); animation: jl-in .2s ease-out; overflow: hidden;
+}
+@keyframes jl-in { from { opacity: 0; transform: translateX(16px); } }
+.jl__head {
+  flex: none; display: flex; justify-content: space-between; align-items: center; padding: 10px 12px 10px 14px;
+  border-bottom: 1px solid var(--line); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #a9b5c2;
+}
+.jl__head span { display: flex; align-items: center; gap: 8px; }
+.jl__close { background: none; border: 0; color: var(--muted); cursor: pointer; display: flex; padding: 2px; border-radius: 6px; }
+.jl__close:hover { color: #fff; background: rgba(255,255,255,.06); }
+.jl__scroll { flex: 1; min-height: 0; overflow: auto; padding: 6px 0 14px; }
+.jl__empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+.jl__turn { --tc: #8d9bb0; }
+.jl__turn--me { --tc: #6fb6f0; }
+.jl__turn--opp { --tc: #f08a6f; }
+.jl__turnhead {
+  position: sticky; top: -6px; z-index: 1; width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 12px 7px 10px;
+  margin-top: 4px; background: rgba(13,18,23,.97); border: 0; border-top: 1px solid var(--line); color: var(--tc);
+  font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; text-align: left;
+}
+.jl__turn:first-child .jl__turnhead { border-top: 0; margin-top: 0; }
+.jl__turnhead:hover { background: rgba(255,255,255,.03); }
+.jl__turnname { letter-spacing: .04em; }
+.jl__who {
+  font-size: 9.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px;
+  color: var(--tc); background: color-mix(in srgb, var(--tc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--tc) 35%, transparent);
+}
+.jl__count { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--muted); }
+.jl__phase { padding: 0 12px 2px 14px; }
+.jl__phasename {
+  margin: 6px 0 2px 24px; font-size: 9.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #5f6c7a;
+}
+.jl__line { --lc: #8d9bb0; display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; font-size: 12.5px; line-height: 1.4; color: #b7c1cb; }
+.jl__line--me { --lc: #6fb6f0; }
+.jl__line--opp { --lc: #f08a6f; }
+.jl__line--damage { --lc: #ff6b5e; color: #ffb3ab; }
+.jl__line--heal { --lc: #5fd38a; color: #b5ecc8; }
+.jl__line--win { --lc: #ffc54d; color: #ffe2a3; font-weight: 700; }
+.jl__icon {
+  flex: none; width: 20px; height: 20px; margin-top: -1px; border-radius: 6px; display: grid; place-items: center;
+  color: var(--lc); background: color-mix(in srgb, var(--lc) 13%, transparent);
+}
+.jl__text { min-width: 0; }
+.jl__card { font-weight: 700; color: #ecd9a8; cursor: help; border-bottom: 1px dotted rgba(236,217,168,.35); }
+.jl__card:hover { color: #fff; border-bottom-color: #fff; }
+.jl__line--nested { margin-left: 18px; padding-left: 10px; border-left: 2px solid rgba(255,255,255,.08); }
+.jl__line--solve { margin-left: 8px; font-size: 11px; color: #7d8a98; font-style: italic; }
+.jl__line--solve .jl__icon { width: 16px; height: 16px; background: none; }
+.jl__chain {
+  display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px; font-size: 10px; font-weight: 800; font-style: normal;
+  color: #ffd27a; background: rgba(255,197,77,.12); border: 1px solid rgba(255,197,77,.3); vertical-align: 1px;
+}
+@media (max-width: 760px) { .jl, .jl__bar { width: auto; left: 10px; right: 10px; } }
 .retrytoast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 35; }
 .retrytoast .prompt { background: rgba(60,14,10,.92); border: 1px solid var(--bad); border-radius: 999px; padding: 6px 16px; }
 .sheet__attr { width: 34px; height: 34px; font-family: inherit; font-size: 9px; font-weight: 900; letter-spacing: .02em; }

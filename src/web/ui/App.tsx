@@ -1,11 +1,12 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Film, Gauge, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, Pin, PinOff, Puzzle, RotateCcw, ScrollText, Swords, TriangleAlert, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Film, Gauge, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, Pin, PinOff, Puzzle, RotateCcw, Swords, TriangleAlert, Volume2, VolumeX } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
+import { LogPanel } from "./LogPanel.tsx";
 import { Board, type PileKind } from "./Board.tsx";
 import { CardView } from "./CardView.tsx";
 import { commandActions, onBoard, refKey, selectableCards, selectablePlaces, selectionState, type Action, type CardRef } from "./interaction.ts";
@@ -294,6 +295,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
 }) {
   const { board, request, cards } = state;
   const [hover, setHover] = useState<number | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
   // Fin du duel : petite fanfare ou air triste.
   const winner = state.status === "ended" ? state.result?.winner : undefined;
   useEffect(() => {
@@ -374,7 +376,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
     skipBattle.current = null;
     if (request.type !== OcgMessageType.SELECT_BATTLECMD || !request.to_m2) return;
     const start = skip.since ? state.log.lastIndexOf(skip.since) : -1;
-    const happened = state.log.slice(start + 1).some((e) => e.kind !== "info" && e.kind !== "turn");
+    const happened = state.log.slice(start + 1).some((e) => e.kind !== "info" && e.kind !== "turn" && e.kind !== "phase");
     if (!happened) respond({ type: OcgResponseType.SELECT_BATTLECMD, action: SelectBattleCMDAction.TO_M2, index: null });
   }, [request, respond, state.log]);
   const options = useMemo(() => (request ? selectableCards(request) : null), [request]);
@@ -458,7 +460,8 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
   if (!board) return <div className="center"><span className="spinner" /> Mélange des decks…</div>;
 
   // Côté de la fiche de survol : toujours à droite, sauf si une fiche y est épinglée (alors à gauche si libre).
-  const hoverSide: 0 | 1 = pins[1] !== null && pins[0] === null ? 0 : 1;
+  // (Journal ouvert, à droite : la fiche passe à gauche pour ne pas le cacher.)
+  const hoverSide: 0 | 1 = (pins[1] !== null || logOpen) && pins[0] === null ? 0 : 1;
   const hoverShown = hover !== null && cards.has(hover) && !pins.includes(hover);
   const togglePin = (code: number) => setPins((p) => {
     const at = p.indexOf(code);
@@ -515,7 +518,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
         />
         {request?.type === OcgMessageType.SELECT_CHAIN && (
           <div className="boardprompt boardprompt--chain">
-            <span className="boardprompt__context">{state.log.at(-1)?.text}</span>
+            <span className="boardprompt__context">{[...state.log].reverse().find((e) => e.kind !== "phase")?.text}</span>
             <span className="boardprompt__title">{request.forced ? "Vous devez activer un effet" : "Répondre ? Cliquez sur une carte qui brille"}</span>
             {otherActions.map((a, i) => <button key={i} className="btn btn--primary" onClick={() => act(a)}><ActionLabel label={a.label} /></button>)}
             {!request.forced && (
@@ -583,7 +586,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
           </div>
         </div>
       )}
-      <div className="floatlog"><LogDock entries={state.log} /></div>
+      <LogPanel entries={state.log} onHover={setHover} onOpenChange={setLogOpen} />
       {ctxMenu && (() => {
         const meta = cards.get(ctxMenu.code)!;
         const extraCard = isExtraType(meta.type);
@@ -718,65 +721,6 @@ function LpBox({ label, lp, active, hand, player, turn }: { label: string; lp: n
   );
 }
 
-
-/** Journal : le tour en cours et le précédent sont dépliés, les plus anciens tiennent sur une ligne. */
-/** Journal replié : une ligne discrète (la dernière action) ; l'historique s'ouvre au clic. */
-function LogDock({ entries }: { entries: LogEntry[] }) {
-  const [open, setOpen] = useState(false);
-  const last = [...entries].reverse().find((e) => e.kind !== "turn");
-  const turn = [...entries].reverse().find((e) => e.kind === "turn");
-  return (
-    <div className={`logdock ${open ? "is-open" : ""}`}>
-      {open && (
-        <div className="logdock__panel">
-          <div className="logdock__head">
-            <span>Journal</span>
-            <button className="logdock__close" onClick={() => setOpen(false)} title="Fermer"><X size={16} aria-hidden /></button>
-          </div>
-          <Log entries={entries} />
-        </div>
-      )}
-      <button className="logdock__bar" onClick={() => setOpen((o) => !o)} title={open ? "Fermer le journal" : "Voir l'historique du duel"}>
-        <span className="logdock__label"><ScrollText size={14} aria-hidden />Journal{turn ? ` · ${turn.text.replace(/\s*—.*$/, "")}` : ""}</span>
-        <span className="logdock__last">{last?.text ?? "—"}</span>
-        <span className="logdock__caret">{open ? <ChevronDown size={16} aria-hidden /> : <ChevronUp size={16} aria-hidden />}</span>
-      </button>
-    </div>
-  );
-}
-
-function Log({ entries }: { entries: LogEntry[] }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [opened, setOpened] = useState<Set<string>>(new Set());
-  useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [entries]);
-  const groups: { head: LogEntry | null; items: LogEntry[] }[] = [];
-  for (const e of entries) {
-    if (e.kind === "turn" || groups.length === 0) groups.push({ head: e.kind === "turn" ? e : null, items: [] });
-    if (e.kind !== "turn") groups[groups.length - 1]!.items.push(e);
-  }
-  return (
-    <div className="log" ref={ref}>
-      {groups.map((g, i) => {
-        const key = g.head?.text ?? "début";
-        const recent = i >= groups.length - 2;
-        const open = recent || opened.has(key);
-        const toggle = () => setOpened((o) => { const n = new Set(o); if (n.has(key)) n.delete(key); else n.add(key); return n; });
-        return (
-          <div key={key + i} className={`log__group ${open ? "" : "log__group--closed"}`}>
-            {g.head && (
-              <div className={`log__line log__line--turn ${recent ? "" : "is-toggle"}`} onClick={recent ? undefined : toggle}>
-                {!recent && <span className="log__caret">{open ? "▾" : "▸"}</span>}
-                {g.head.text}
-                {!open && <span className="log__count">{g.items.length} action{g.items.length > 1 ? "s" : ""}</span>}
-              </div>
-            )}
-            {open && g.items.map((e, k) => <div key={k} className={`log__line log__line--${e.kind}`}>{e.text}</div>)}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 function PileModal({ board, pile, cards, onClose, onHover }: {
   board: BoardState; pile: { player: 0 | 1; kind: PileKind }; cards: CardIndex; onClose(): void; onHover(code: number | null): void;
