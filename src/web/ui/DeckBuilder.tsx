@@ -391,13 +391,8 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first, format
           return (
             <div key={d.id} className="deckbox__slot">
             <button className="deckbox" style={{ "--hue": hueOf(d.id) } as CSSProperties} onClick={() => onOpen(d.id)} title={`Ouvrir « ${d.name} »`}>
-              <span className="deckbox__stack"><i /><i /><i /></span>
-              <span className="deckbox__box">
-                <span className="deckbox__notch" />
-                <span className="deckbox__window">{pictures && cover ? <Pic src={pictureUrl(cover)} /> : null}</span>
-                <span className="deckbox__label">{d.name}</span>
-                {fmt.id !== "libre" && <span className={`deckbox__format fmt fmt--${fmt.id}`} title={fmt.description}>{fmt.short}</span>}
-              </span>
+              <DeckBox3D cover={pictures && cover ? pictureUrl(cover) : null} name={d.name}
+                format={fmt.id !== "libre" ? <span className={`deckbox__format fmt fmt--${fmt.id}`} title={fmt.description}>{fmt.short}</span> : null} />
               <span className="deckbox__meta">
                 {d.main.length} cartes{d.extra.length ? ` · Extra ${d.extra.length}` : ""}{d.side?.length ? ` · Side ${d.side.length}` : ""}
                 <b className={ok ? "is-ok" : "is-warn"}>{ok ? <CircleCheck size={14} aria-label="Deck conforme" /> : <TriangleAlert size={14} aria-label="Deck non conforme" />}</b>
@@ -413,6 +408,39 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first, format
         })}
       </div>
     </section>
+  );
+}
+
+/**
+ * Boîte de deck en 3D (transformations CSS) : corps ouvert en haut avec encoche pour le pouce,
+ * paquet de cartes à l'intérieur (la carte phare devant), couvercle ouvert sur sa charnière arrière.
+ */
+function DeckBox3D({ cover, name, format }: { cover: string | null; name: string; format: ReactNode }) {
+  return (
+    <span className="db3d">
+      <span className="db3d__cube">
+        <span className="db3d__face db3d__back" />
+        <span className="db3d__face db3d__left" />
+        <span className="db3d__face db3d__bottom" />
+        <span className="db3d__cards">
+          <span className="db3d__face db3d__cards-top" />
+          <span className="db3d__face db3d__cards-front">{cover ? <Pic src={cover} /> : null}</span>
+        </span>
+        <span className="db3d__face db3d__right" />
+        <span className="db3d__face db3d__front">
+          <span className="db3d__window">{cover ? <Pic src={cover} /> : null}</span>
+          <span className="deckbox__label">{name}</span>
+          {format}
+        </span>
+        <span className="db3d__lid">
+          <span className="db3d__face db3d__lid-top" />
+          <span className="db3d__face db3d__lid-back" />
+          <span className="db3d__face db3d__lid-left" />
+          <span className="db3d__face db3d__lid-right" />
+          <span className="db3d__face db3d__lid-front" />
+        </span>
+      </span>
+    </span>
   );
 }
 
