@@ -1698,3 +1698,24 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
   background: radial-gradient(circle at 35% 30%, #fff6c8, #ffcf3d 60%, #c98a12); box-shadow: 0 0 10px rgba(255,200,60,.8);
 }
 .fxcounter--minus { color: #fff; background: radial-gradient(circle at 35% 30%, #ffc0c0, #d84a4a 60%, #8a1f1f); box-shadow: 0 0 10px rgba(255,80,80,.8); }
+
+/* Survol d'une carte du terrain : elle se soulève, liseré doré et reflet qui la traverse.
+   (scale/translate séparés : la rotation des monstres en Défense est conservée.) */
+.duel__board .zone:not(.pile) .card {
+  transition: scale .2s cubic-bezier(.3,1.5,.6,1), translate .2s cubic-bezier(.3,1.5,.6,1), box-shadow .2s, filter .2s;
+}
+.duel__board .zone:not(.pile) .card:hover {
+  scale: 1.08; translate: 0 -3px; z-index: 5; filter: brightness(1.08) saturate(1.08);
+  box-shadow: 0 0 0 2px rgba(255,214,140,.9), 0 10px 22px rgba(0,0,0,.6), 0 0 20px rgba(255,197,77,.35);
+}
+.duel__board .zone:not(.pile) .card::before {
+  content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0;
+  background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.38) 50%, transparent 62%);
+  background-size: 260% 100%; background-position: 130% 0;
+}
+.duel__board .zone:not(.pile) .card:hover::before { opacity: 1; animation: card-sheen .75s ease-out forwards; }
+@keyframes card-sheen { from { background-position: 130% 0; } to { background-position: -30% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .duel__board .zone:not(.pile) .card:hover { scale: 1.04; translate: none; }
+  .duel__board .zone:not(.pile) .card:hover::before { animation: none; opacity: 0; }
+}
