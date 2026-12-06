@@ -1404,6 +1404,27 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 .deckbox__meta { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 .deckbox__meta .is-ok { color: var(--good); }
 .deckbox__meta .is-warn { color: #e8b04a; }
+/* Galerie rangée par format : une étagère par format (vos decks, puis les exemples). */
+.gallery__top { margin-bottom: 0; align-items: center; flex-wrap: wrap; }
+.gallery__top h2 { font-size: 22px; }
+.gallery__filter button { font-size: 12.5px; }
+.gallery__section { --shelf: #7d8a98; padding-top: 14px; border-top: 1px solid var(--line); }
+.gallery__section--edison { --shelf: #e0b04f; }
+.gallery__section--goat { --shelf: #5fbf7f; }
+.gallery__section--tcg { --shelf: #6fb6f0; }
+.gallery__section--ocg { --shelf: #e07a90; }
+.gallery__section .gallery__head { flex-wrap: wrap; row-gap: 2px; }
+.gallery__section .gallery__head h2 { display: flex; align-items: center; gap: 10px; color: var(--shelf); }
+.gallery__section .gallery__head h2::before { content: ""; width: 4px; height: 18px; border-radius: 2px; background: var(--shelf); }
+.gallery__count { font-size: 12px; font-weight: 700; color: #a9b5c2; }
+.gallery__section .gallery__head small { flex-basis: 100%; padding-left: 14px; }
+.gallery__empty { color: var(--muted); font-size: 14px; }
+.deckbox__example {
+  position: absolute; top: 12px; left: 12px; z-index: 3; pointer-events: none;
+  font-size: 9.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px;
+  color: #a9b5c2; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1);
+}
+.gallery__grid .deckbox--new .deckbox__label { font-size: 13px; }
 .deckbox--new .deckbox__box {
   aspect-ratio: auto; height: 210px; margin-top: 14px; width: 70%;
   background: transparent; box-shadow: none; border: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); justify-content: center; padding-top: 0;

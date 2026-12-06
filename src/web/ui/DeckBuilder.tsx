@@ -49,6 +49,11 @@ function kindOf(kind: string): KindFilter {
   return "all";
 }
 
+/** Galerie : tous les decks, seulement les vôtres, ou seulement les exemples. */
+type Show = "all" | "mine" | "examples";
+const SHOW: [Show, string][] = [["all", "Tous"], ["mine", "Mes decks"], ["examples", "Exemples"]];
+const SHOW_KEY = "ygo.deckGalleryShow";
+
 export function DeckBuilder(props: DeckBuilderProps) {
   const { builtIn, catalog, requestCatalog } = props;
   useEffect(() => { if (!catalog) requestCatalog(); }, [catalog, requestCatalog]);
@@ -86,6 +91,8 @@ export function DeckBuilder(props: DeckBuilderProps) {
   }, [deck]);
   /** Choix du format d'un nouveau deck. */
   const [choosing, setChoosing] = useState(false);
+  const [show, setShow] = useState<Show>(() => (localStorage.getItem(SHOW_KEY) as Show | null) ?? "all");
+  const setShowPref = (v: Show) => { setShow(v); localStorage.setItem(SHOW_KEY, v); };
 
   // Index pour l'affichage : catalogue (sans texte) complété par les cartes détaillées.
   const index = useMemo(() => {
@@ -256,15 +263,37 @@ export function DeckBuilder(props: DeckBuilderProps) {
     return (
       <div className="gallery">
         {message && <div className="builder__msg gallery__msg">{message}</div>}
-        <DeckGallery title="Mes decks" decks={custom} index={index} onOpen={open} formats={allFormats} onDelete={setDeleting}
-          actions={importButtons}
-          first={(
-            <button className="deckbox deckbox--new" onClick={() => setChoosing(true)} title="Créer un deck vide">
-              <span className="deckbox__box"><span className="deckbox__plus"><Plus size={46} strokeWidth={1.5} aria-hidden /></span><span className="deckbox__label">Nouveau deck</span></span>
-              <span className="deckbox__meta">&nbsp;</span>
-            </button>
-          )} />
-        <DeckGallery title="Exemples" note="lecture seule : ouvrez-en un puis « Dupliquer pour modifier »" decks={builtIn} index={index} onOpen={open} formats={allFormats} />
+        <div className="gallery__head gallery__top">
+          <h2>Decks</h2>
+          <div className="seg__opts gallery__filter" role="tablist" aria-label="Afficher">
+            {SHOW.map(([v, label]) => (
+              <button key={v} className={show === v ? "is-on" : ""} onClick={() => setShowPref(v)}>{label}</button>
+            ))}
+          </div>
+          <div className="gallery__actions">
+            <button className="btn btn--primary" onClick={() => setChoosing(true)}><Plus {...ICON} />Nouveau deck</button>
+            {importButtons}
+          </div>
+        </div>
+        {FORMATS.map((f) => {
+          const mine = show === "examples" ? [] : custom.filter((d) => formatInfo(d.format).id === f.id);
+          const examples = show === "mine" ? [] : builtIn.filter((d) => formatInfo(d.format).id === f.id);
+          if (!mine.length && !examples.length) return null;
+          return (
+            <DeckGallery key={f.id} title={f.label} note={f.description} format={f.id}
+              decks={[...mine.map((deck) => ({ deck, mine: true })), ...examples.map((deck) => ({ deck, mine: false }))]}
+              index={index} onOpen={open} formats={allFormats} onDelete={setDeleting}
+              last={show === "examples" ? null : (
+                <button className="deckbox deckbox--new" onClick={() => create(f.id)} title={`Créer un deck vide au format ${f.label}`}>
+                  <span className="deckbox__box"><span className="deckbox__plus"><Plus size={40} strokeWidth={1.5} aria-hidden /></span><span className="deckbox__label">Nouveau deck {f.short}</span></span>
+                  <span className="deckbox__meta">&nbsp;</span>
+                </button>
+              )} />
+          );
+        })}
+        {show === "mine" && custom.length === 0 && (
+          <p className="gallery__empty">Vous n'avez pas encore de deck : créez-en un, importez un fichier .ydk ou un deck en ligne, ou dupliquez un exemple.</p>
+        )}
         {onlineModal}
         {choosing && <FormatChooser onPick={create} onClose={() => setChoosing(false)} />}
         {confirmModal}
@@ -368,29 +397,33 @@ function hueOf(id: string): number {
   return h;
 }
 
-function DeckGallery({ title, note, decks, index, onOpen, actions, first, formats, onDelete }: {
-  title: string; note?: string; decks: DeckInfo[]; index: CardIndex; onOpen(id: string): void; formats: Record<FormatId, FormatRules>;
-  /** Decks supprimables (les vôtres) : bouton corbeille sur la boîte. */
-  onDelete?: (deck: DeckInfo) => void;
-  actions?: ReactNode; first?: ReactNode;
+function DeckGallery({ title, note, format, decks, index, onOpen, last, formats, onDelete }: {
+  title: string; note?: string; format: FormatId; decks: { deck: DeckInfo; mine: boolean }[]; index: CardIndex; onOpen(id: string): void;
+  formats: Record<FormatId, FormatRules>;
+  /** Suppression (vos decks seulement : bouton corbeille sur la boîte). */
+  onDelete(deck: DeckInfo): void;
+  last?: ReactNode;
 }) {
   const pictures = usePictures();
+  const mine = decks.filter((d) => d.mine).length;
   return (
-    <section className="gallery__section">
+    <section className={`gallery__section gallery__section--${format}`}>
       <div className="gallery__head">
         <h2>{title}</h2>
+        <span className="gallery__count">
+          {mine > 0 && `${mine} à vous`}{mine > 0 && decks.length > mine && " · "}{decks.length > mine && `${decks.length - mine} exemple${decks.length - mine > 1 ? "s" : ""}`}
+        </span>
         {note && <small>{note}</small>}
-        {actions && <div className="gallery__actions">{actions}</div>}
       </div>
       <div className="gallery__grid">
-        {first}
-        {decks.map((d) => {
+        {decks.map(({ deck: d, mine }) => {
           const cover = coverOf(d, index);
           const ok = deckProblems(d, deckRulesOf(formats, d)).length === 0 && !d.missing?.length;
           const fmt = formatInfo(d.format);
           return (
-            <div key={d.id} className="deckbox__slot">
-            <button className="deckbox" style={{ "--hue": hueOf(d.id) } as CSSProperties} onClick={() => onOpen(d.id)} title={`Ouvrir « ${d.name} »`}>
+            <div key={d.id} className={`deckbox__slot ${mine ? "" : "deckbox__slot--example"}`}>
+            <button className="deckbox" style={{ "--hue": hueOf(d.id) } as CSSProperties} onClick={() => onOpen(d.id)}
+              title={mine ? `Ouvrir « ${d.name} »` : `Ouvrir « ${d.name} » (exemple, lecture seule : dupliquez-le pour le modifier)`}>
               <DeckBox3D cover={pictures && cover ? pictureUrl(cover) : null} name={d.name}
                 format={fmt.id !== "libre" ? <span className={`deckbox__format fmt fmt--${fmt.id}`} title={fmt.description}>{fmt.short}</span> : null} />
               <span className="deckbox__meta">
@@ -398,7 +431,8 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first, format
                 <b className={ok ? "is-ok" : "is-warn"}>{ok ? <CircleCheck size={14} aria-label="Deck conforme" /> : <TriangleAlert size={14} aria-label="Deck non conforme" />}</b>
               </span>
             </button>
-            {onDelete && (
+            {!mine && <span className="deckbox__example" title="Exemple : lecture seule, dupliquez-le pour le modifier">Exemple</span>}
+            {mine && (
               <button className="deckbox__delete" onClick={() => onDelete(d)} title={`Supprimer « ${d.name} »`} aria-label={`Supprimer ${d.name}`}>
                 <Trash2 size={14} strokeWidth={2.2} aria-hidden />
               </button>
@@ -406,6 +440,7 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first, format
             </div>
           );
         })}
+        {last}
       </div>
     </section>
   );
