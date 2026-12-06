@@ -5,7 +5,7 @@
  * bibliothèque ne lit pas : on l'ajoute au message (`reason`), pour animer un sacrifice autrement
  * qu'une destruction. Sans effet si la bibliothèque la lit déjà ou a changé de forme.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const file = fileURLToPath(new URL("../node_modules/@n1xx1/ocgcore-wasm/dist/index.js", import.meta.url));
@@ -20,4 +20,7 @@ if (!src.includes(before)) {
   process.exit(0);
 }
 writeFileSync(file, src.replace(before, after));
+// Vite sert ce fichier avec un cache navigateur d'un an sous un numéro de version (?v=…) : on vide
+// son cache de dépendances pour que le numéro change et que les navigateurs prennent la version corrigée.
+rmSync(fileURLToPath(new URL("../node_modules/.vite", import.meta.url)), { recursive: true, force: true });
 console.log("patch-ocgcore : raison des déplacements (MSG_MOVE) lue.");
