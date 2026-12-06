@@ -57,6 +57,8 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const currentId = props.deckId ?? "";
   const [message, setMessage] = useState<string | null>(null);
   const [toSide, setToSide] = useState(false);
+  const [cardSize, setCardSize] = useState<CardSize>(loadCardSize);
+  const changeCardSize = (size: CardSize) => { setCardSize(size); localStorage.setItem(CARD_SIZE_KEY, size); };
   const [hover, setHoverState] = useState<{ code: number; from: "deck" | "search" } | null>(null);
   const hoverFrom = (from: "deck" | "search") => (code: number | null) => setHoverState(code ? { code, from } : null);
   const setHover = hoverFrom("deck");
@@ -297,9 +299,12 @@ export function DeckBuilder(props: DeckBuilderProps) {
             {deck.missing?.length ? (
               <MissingSection missing={deck.missing} replacing={replacing} onPick={startReplace} onDrop={dropMissing} />
             ) : null}
+            <CardSizePicker size={cardSize} onChange={changeCardSize} />
+            <div className={`deckcards deckcards--${cardSize}`}>
             <DeckSection title="Main Deck" section="main" codes={deck.main} limit={`${LIMITS.mainMin}-${LIMITS.mainMax}`} index={index} rules={rules} counts={counts} onTake={take} onHover={setHover} {...dnd("main")} />
             <DeckSection title="Extra Deck" section="extra" codes={deck.extra} limit={`${LIMITS.extraMax} max`} index={index} rules={rules} counts={counts} onTake={take} onHover={setHover} {...dnd("extra")} />
             <DeckSection title="Side Deck" section="side" codes={deck.side ?? []} limit={`${LIMITS.sideMax} max`} index={index} rules={rules} counts={counts} onTake={take} onHover={setHover} {...dnd("side")} />
+            </div>
           </>
         ) : <p className="setup__note">Aucun deck sélectionné.</p>}
       </section>
@@ -493,6 +498,29 @@ const pressable = (onPress: Press | undefined, d: Drag) => onPress ? {
   onDragStart: (e: { preventDefault(): void }) => e.preventDefault(),
   "data-grab": "",
 } : {};
+
+type CardSize = "s" | "m" | "l";
+const CARD_SIZE_KEY = "ygo.deckCardSize";
+const CARD_SIZES: { id: CardSize; label: string }[] = [{ id: "s", label: "Petites" }, { id: "m", label: "Moyennes" }, { id: "l", label: "Grandes" }];
+function loadCardSize(): CardSize {
+  const v = localStorage.getItem(CARD_SIZE_KEY);
+  return v === "s" || v === "m" || v === "l" ? v : "m";
+}
+
+/** Taille des cartes du deck (la recherche garde la sienne). */
+function CardSizePicker({ size, onChange }: { size: CardSize; onChange: (s: CardSize) => void }) {
+  return (
+    <div className="cardsize" role="radiogroup" aria-label="Taille des cartes">
+      <span className="cardsize__label">Taille des cartes</span>
+      {CARD_SIZES.map((o, i) => (
+        <button key={o.id} role="radio" aria-checked={size === o.id} className={`cardsize__opt ${size === o.id ? "is-on" : ""}`}
+          onClick={() => onChange(o.id)} title={o.label}>
+          <span className="cardsize__icon" style={{ "--k": i } as CSSProperties} aria-hidden />{o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function DeckSection({ title, section, codes, limit, index, rules, counts, onTake, onHover, drag, onPress, lit, over }: {
   title: string; section: Section; codes: number[]; limit: string; index: CardIndex; rules: FormatRules; counts: Map<number, number>;
