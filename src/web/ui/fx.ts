@@ -5,7 +5,7 @@
  */
 import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
 import { DRAW_STEP, sfx } from "./sounds.ts";
-import type { FxEvent, FxRef, MoveCause } from "../protocol.ts";
+import type { FxEvent, FxRef, MoveCause, SummonStyle } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "./pictures.ts";
 import type { CardIndex } from "./text.ts";
 
@@ -176,6 +176,20 @@ function clearStandIns() {
   standInsAfter.clear();
 }
 
+/** Déplacements vers le terrain suivis de l'invocation Fusion / Synchro / Xyz / Lien / Rituel du même monstre. */
+let materializing = new Set<number>();
+function bigSummonArrivals(events: readonly FxEvent[]): Set<number> {
+  const out = new Set<number>();
+  events.forEach((e, i) => {
+    if (e.kind !== "summon" || !SUMMON_FX[e.style]) return;
+    for (let k = i - 1; k >= 0 && k >= i - 4; k--) {
+      const m = events[k]!;
+      if (m.kind === "move" && refId(m.to) === refId(e.at)) { out.add(k); break; }
+    }
+  });
+  return out;
+}
+
 function hideArrivals(events: readonly FxEvent[], later: Map<number, number>) {
   for (const [i, e] of events.entries()) {
     if (e.kind === "draw") drawTargets(e.player, e.codes.length, later.get(i)).forEach(hideCard);
@@ -312,6 +326,291 @@ const VANISH: Partial<Record<MoveCause, Vanish>> = {
   material: vortex("#ffd25e"),
   banish,
 };
+
+/* ---------------------------------------------------------------------
+   Invocations, retournements, cibles, équipements, mélanges, compteurs
+   --------------------------------------------------------------------- */
+
+/** Élément centré sur `at`, ajouté au calque des effets. */
+function fxEl(cls: string, at: { x: number; y: number }, w: number, h = w): HTMLElement {
+  const el = document.createElement("div");
+  el.className = cls;
+  el.style.width = `${w}px`;
+  el.style.height = `${h}px`;
+  layer().appendChild(el);
+  el.style.left = `${at.x - w / 2}px`;
+  el.style.top = `${at.y - h / 2}px`;
+  return el;
+}
+
+/** La carte affichée dans une zone, ou sa copie si elle a déjà quitté le terrain. */
+function cardIn(ref: FxRef): HTMLElement | null {
+  return find(ref)?.querySelector<HTMLElement>(":scope > .card") ?? standInAt.get(refId(ref)) ?? null;
+}
+
+/** Montre une carte cachée en attendant son animation (sans attendre la fin des effets). */
+function unhide(card: HTMLElement | null) {
+  if (!card) return;
+  card.style.visibility = "";
+  hidden.delete(card);
+}
+
+/** Particules attirées vers un point (énergie qui converge). */
+function inward(at: { x: number; y: number }, radius: number, color: string, n: number, ms: number) {
+  for (let i = 0; i < n; i++) {
+    const m = document.createElement("div");
+    m.className = "fxmote";
+    m.style.setProperty("--fx-color", color);
+    layer().appendChild(m);
+    m.style.left = `${at.x - 4}px`;
+    m.style.top = `${at.y - 4}px`;
+    const a = (Math.PI * 2 * i) / n + Math.random() * 0.5;
+    const d = radius * (0.8 + Math.random() * 0.5);
+    const spin = (Math.random() < 0.5 ? -1 : 1) * 0.9;
+    void m.animate([
+      { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d}px) scale(1.2)`, opacity: 0 },
+      { transform: `translate(${Math.cos(a + spin / 2) * d * 0.55}px, ${Math.sin(a + spin / 2) * d * 0.55}px) scale(1)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(0,0) scale(.3)`, opacity: 0 },
+    ], { duration: ms * (0.8 + Math.random() * 0.4), easing: "cubic-bezier(.5,0,.8,.6)", fill: "backwards" }).finished.then(() => m.remove());
+  }
+}
+
+/** Le monstre apparaît au cœur de l'effet : il grandit depuis rien dans un éclair coloré. */
+async function materialize(card: HTMLElement | null, color: string, ms: number, defense: boolean) {
+  if (!card) return wait(ms);
+  unhide(card);
+  const r = defense ? "rotate(-90deg) " : "";
+  await card.animate([
+    { transform: `${r}scale(.2)`, filter: `brightness(4) drop-shadow(0 0 18px ${color})`, opacity: 0 },
+    { transform: `${r}scale(1.25)`, filter: `brightness(2) drop-shadow(0 0 22px ${color})`, opacity: 1, offset: 0.55 },
+    { transform: `${r}scale(1)`, filter: "brightness(1) drop-shadow(0 0 0 transparent)", opacity: 1 },
+  ], { duration: ms, easing: "cubic-bezier(.2,.8,.3,1)" }).finished;
+}
+
+type SummonFx = (zone: HTMLElement, card: HTMLElement | null, t: (ms: number) => number, defense: boolean) => Promise<void>;
+
+/** Fusion : deux anneaux violets tournent en sens contraire, l'énergie s'enroule puis le monstre jaillit. */
+const fusionFx: SummonFx = async (zone, card, t, defense) => {
+  const c = center(zone);
+  const { w } = cardSize();
+  sfx("fusion");
+  const rings = [fxEl("fxswirl fxswirl--fusion", c, w * 2.6), fxEl("fxswirl fxswirl--fusion fxswirl--rev", c, w * 1.9)];
+  rings.forEach((r, i) => void r.animate([
+    { transform: "scale(.3) rotate(0deg)", opacity: 0 },
+    { transform: `scale(1) rotate(${i ? -220 : 220}deg)`, opacity: 1, offset: 0.4 },
+    { transform: `scale(.15) rotate(${i ? -620 : 620}deg)`, opacity: 0 },
+  ], { duration: t(1000), easing: "ease-in-out" }).finished.then(() => r.remove()));
+  inward(c, w * 1.5, "#d59bff", 22, t(800));
+  await wait(t(700));
+  burst(zone, "#b46bff", 3);
+  await materialize(card, "#b46bff", t(520), defense);
+};
+
+/** Synchro : des anneaux lumineux (étoiles des niveaux) traversent la zone, puis un rayon blanc. */
+const synchroFx: SummonFx = async (zone, card, t, defense) => {
+  const c = center(zone);
+  const { w, h } = cardSize();
+  sfx("synchro");
+  for (let i = 0; i < 3; i++) {
+    const ring = fxEl("fxsyncring", c, w * 1.9, w * 0.55);
+    void ring.animate([
+      { transform: `translateY(${h * 0.9}px) scale(.6)`, opacity: 0 },
+      { transform: `translateY(${h * 0.2}px) scale(1)`, opacity: 1, offset: 0.35 },
+      { transform: `translateY(${-h * 0.9}px) scale(1.15)`, opacity: 0 },
+    ], { duration: t(760), delay: t(i * 150), easing: "ease-in-out", fill: "backwards" }).finished.then(() => ring.remove());
+  }
+  await wait(t(650));
+  const beam = fxEl("fxbeam", { x: c.x, y: c.y - h * 1.4 }, w * 0.9, h * 3.2);
+  void beam.animate([{ opacity: 0, transform: "scaleX(.2)" }, { opacity: 1, transform: "scaleX(1)", offset: 0.3 }, { opacity: 0, transform: "scaleX(.6)" }],
+    { duration: t(600), easing: "ease-out" }).finished.then(() => beam.remove());
+  burst(zone, "#eaffff", 2.8);
+  await materialize(card, "#d9fff5", t(500), defense);
+};
+
+/** Xyz : une spirale galactique s'ouvre, les matériels tournent autour en orbite, puis le monstre en sort. */
+const xyzFx: SummonFx = async (zone, card, t, defense) => {
+  const c = center(zone);
+  const { w } = cardSize();
+  sfx("xyz");
+  const galaxy = fxEl("fxgalaxy", c, w * 2.8);
+  void galaxy.animate([
+    { transform: "scale(0) rotate(0deg)", opacity: 0 },
+    { transform: "scale(1) rotate(-180deg)", opacity: 1, offset: 0.45 },
+    { transform: "scale(.4) rotate(-540deg)", opacity: 0 },
+  ], { duration: t(1100), easing: "ease-in-out" }).finished.then(() => galaxy.remove());
+  for (let i = 0; i < 2; i++) {
+    const orb = fxEl("fxorb", c, 12);
+    const rx = w * 1.05, ry = w * 0.4;
+    const frames = Array.from({ length: 13 }, (_, k) => {
+      const a = (k / 12) * Math.PI * 2 * 1.5 + i * Math.PI;
+      const f = 1 - k / 14;
+      return { transform: `translate(${Math.cos(a) * rx * f}px, ${Math.sin(a) * ry * f}px)`, opacity: k === 12 ? 0 : 1 };
+    });
+    void orb.animate(frames, { duration: t(900), easing: "linear" }).finished.then(() => orb.remove());
+  }
+  await wait(t(800));
+  burst(zone, "#ffd25e", 2.6);
+  await materialize(card, "#ffcf5a", t(520), defense);
+};
+
+/** Lien : des flèches bleues arrivent de toutes les directions et verrouillent le monstre. */
+const linkFx: SummonFx = async (zone, card, t, defense) => {
+  const c = center(zone);
+  const { w } = cardSize();
+  sfx("link");
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const a = (Math.PI * 2 * i) / n;
+    const arrow = fxEl("fxlinkarrow", c, 26);
+    const d = w * 1.8;
+    const deg = (a * 180) / Math.PI + 180;
+    void arrow.animate([
+      { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d}px) rotate(${deg}deg)`, opacity: 0 },
+      { transform: `translate(${Math.cos(a) * d * 0.5}px, ${Math.sin(a) * d * 0.5}px) rotate(${deg}deg)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${Math.cos(a) * w * 0.45}px, ${Math.sin(a) * w * 0.45}px) rotate(${deg}deg)`, opacity: 0 },
+    ], { duration: t(620), delay: t(i * 40), easing: "cubic-bezier(.6,0,.9,.5)", fill: "backwards" }).finished.then(() => arrow.remove());
+  }
+  await wait(t(640));
+  const grid = fxEl("fxlinkgrid", c, w * 2.4);
+  void grid.animate([{ opacity: 0, transform: "scale(.5)" }, { opacity: 1, transform: "scale(1)", offset: 0.3 }, { opacity: 0, transform: "scale(1.3)" }],
+    { duration: t(650), easing: "ease-out" }).finished.then(() => grid.remove());
+  burst(zone, "#3fa0ff", 2.8);
+  await materialize(card, "#4aa8ff", t(480), defense);
+};
+
+/** Rituel : un cercle magique se dessine sous la zone, une colonne de lumière s'élève. */
+const ritualFx: SummonFx = async (zone, card, t, defense) => {
+  const c = center(zone);
+  const { w, h } = cardSize();
+  sfx("ritual");
+  const circle = fxEl("fxritual", c, w * 2.5);
+  circle.innerHTML = `<svg viewBox="-50 -50 100 100"><circle r="46"/><circle r="38" class="d"/>
+    <polygon points="0,-38 33,19 -33,19"/><polygon points="0,38 33,-19 -33,-19"/><circle r="12"/></svg>`;
+  void circle.animate([
+    { transform: "scale(.2) rotate(0deg)", opacity: 0 },
+    { transform: "scale(1) rotate(90deg)", opacity: 1, offset: 0.35 },
+    { transform: "scale(1.05) rotate(200deg)", opacity: 1, offset: 0.8 },
+    { transform: "scale(1.2) rotate(240deg)", opacity: 0 },
+  ], { duration: t(1200), easing: "ease-out" }).finished.then(() => circle.remove());
+  await wait(t(550));
+  const pillar = fxEl("fxpillar", { x: c.x, y: c.y - h }, w * 1.1, h * 2.6);
+  void pillar.animate([{ opacity: 0, transform: "scaleY(.1)" }, { opacity: 1, transform: "scaleY(1)", offset: 0.35 }, { opacity: 0, transform: "scaleY(1)" }],
+    { duration: t(700), easing: "ease-out" }).finished.then(() => pillar.remove());
+  await wait(t(200));
+  await materialize(card, "#7fc8ff", t(520), defense);
+};
+
+const SUMMON_FX: Partial<Record<SummonStyle, SummonFx>> = {
+  fusion: fusionFx, synchro: synchroFx, xyz: xyzFx, link: linkFx, ritual: ritualFx,
+};
+
+/** Retournement face recto/verso (la carte pivote sur elle-même) ou passage attaque ↔ défense. */
+async function flip(e: Extract<FxEvent, { kind: "flip" }>, t: (ms: number) => number) {
+  const card = cardIn(e.at);
+  if (!card) return;
+  const r0 = e.fromDefense ? -90 : 0;
+  const r1 = e.toDefense ? -90 : 0;
+  if (e.fromFaceDown === e.toFaceDown) {
+    sfx("set");
+    await card.animate([{ transform: `rotate(${r0}deg)` }, { transform: `rotate(${r1}deg)` }],
+      { duration: t(320), easing: "cubic-bezier(.3,.7,.3,1)" }).finished;
+    return;
+  }
+  // Première moitié : l'ancienne face (copie) se referme ; seconde moitié : la nouvelle s'ouvre.
+  sfx("flip");
+  const r = card.getBoundingClientRect();
+  const g = ghost(e.code, e.fromFaceDown);
+  place(g, r.left + r.width / 2, r.top + r.height / 2);
+  const reveal = hideCard(card);
+  const mid = (r0 + r1) / 2;
+  await g.animate([
+    { transform: `rotate(${r0}deg) scaleX(1)`, filter: "brightness(1)" },
+    { transform: `rotate(${mid}deg) scaleX(0)`, filter: "brightness(1.8)" },
+  ], { duration: t(170), easing: "ease-in", fill: "forwards" }).finished;
+  g.remove();
+  reveal();
+  await card.animate([
+    { transform: `rotate(${mid}deg) scaleX(0)`, filter: "brightness(1.8)" },
+    { transform: `rotate(${r1}deg) scaleX(1)`, filter: "brightness(1)" },
+  ], { duration: t(200), easing: "ease-out" }).finished;
+}
+
+/** Viseur qui se verrouille sur chaque carte ciblée. */
+async function target(refs: FxRef[], t: (ms: number) => number) {
+  const { w } = cardSize();
+  sfx("target");
+  const all = refs.map((ref) => {
+    const at = find(ref);
+    if (!at) return Promise.resolve();
+    const el = fxEl("fxtarget", center(at), w * 1.25);
+    el.innerHTML = `<svg viewBox="-50 -50 100 100"><circle r="34"/><circle r="6" class="dot"/>
+      <line x1="-48" y1="0" x2="-24" y2="0"/><line x1="24" y1="0" x2="48" y2="0"/>
+      <line x1="0" y1="-48" x2="0" y2="-24"/><line x1="0" y1="24" x2="0" y2="48"/></svg>`;
+    return el.animate([
+      { transform: "scale(2) rotate(-90deg)", opacity: 0 },
+      { transform: "scale(1) rotate(0deg)", opacity: 1, offset: 0.35 },
+      { transform: "scale(1.08) rotate(0deg)", opacity: 1, offset: 0.55 },
+      { transform: "scale(1) rotate(0deg)", opacity: 1, offset: 0.8 },
+      { transform: "scale(.9) rotate(0deg)", opacity: 0 },
+    ], { duration: t(820), easing: "ease-out" }).finished.then(() => el.remove());
+  });
+  await Promise.all(all);
+}
+
+/** Équipement : un trait de lumière relie la carte d'équipement au monstre qui la reçoit. */
+async function equip(from: FxRef, to: FxRef, t: (ms: number) => number) {
+  const a0 = find(from), b0 = find(to);
+  if (!a0 || !b0) return;
+  const a = center(a0), b = center(b0);
+  sfx("equip");
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+  const line = document.createElement("div");
+  line.className = "fxequip";
+  layer().appendChild(line);
+  line.style.left = `${a.x}px`;
+  line.style.top = `${a.y - 2}px`;
+  line.style.width = `${len}px`;
+  line.style.transform = `rotate(${ang}deg) scaleX(0)`;
+  await line.animate([
+    { transform: `rotate(${ang}deg) scaleX(0)`, opacity: 1 },
+    { transform: `rotate(${ang}deg) scaleX(1)`, opacity: 1, offset: 0.45 },
+    { transform: `rotate(${ang}deg) scaleX(1)`, opacity: 0 },
+  ], { duration: t(700), easing: "ease-out" }).finished;
+  line.remove();
+  burst(b0, "#ffd25e", 1.6);
+  await wait(t(150));
+}
+
+/** Mélange du deck : quelques cartes s'écartent et se réinsèrent, la pile tremble. */
+async function shuffle(player: number, t: (ms: number) => number) {
+  const deck = find({ controller: player, location: OcgLocation.DECK, sequence: 0 });
+  if (!deck) return;
+  const c = center(deck);
+  sfx("shuffle");
+  const cards = [0, 1, 2].map(() => { const g = ghost(0, true); place(g, c.x, c.y); return g; });
+  await Promise.all(cards.map((g, i) => g.animate([
+    { transform: "translate(0,0) rotate(0deg)" },
+    { transform: `translate(${(i - 1) * 26 || 14}px, ${-8 - i * 6}px) rotate(${(i - 1) * 12 || 6}deg)`, offset: 0.35 },
+    { transform: `translate(${(1 - i) * 20 || -12}px, ${-4}px) rotate(${(1 - i) * 8 || -5}deg)`, offset: 0.7 },
+    { transform: "translate(0,0) rotate(0deg)" },
+  ], { duration: t(560), delay: t(i * 50), easing: "ease-in-out" }).finished.then(() => g.remove())));
+}
+
+/** Compteur posé ou retiré : un jeton +n / −n jaillit de la carte. */
+function counter(ref: FxRef, delta: number, t: (ms: number) => number) {
+  const at = find(ref);
+  if (!at) return;
+  const c = center(at);
+  const el = fxEl(`fxcounter ${delta > 0 ? "" : "fxcounter--minus"}`, c, 30);
+  el.textContent = `${delta > 0 ? "+" : "−"}${Math.abs(delta)}`;
+  sfx(delta > 0 ? "counter" : "slide");
+  void el.animate([
+    { transform: "translateY(6px) scale(.4)", opacity: 0 },
+    { transform: "translateY(-14px) scale(1.15)", opacity: 1, offset: 0.3 },
+    { transform: "translateY(-30px) scale(1)", opacity: 0 },
+  ], { duration: t(900), easing: "ease-out" }).finished.then(() => el.remove());
+}
 
 function burst(at: HTMLElement, color: string, size = 2.2) {
   const { x, y } = center(at);
@@ -463,7 +762,7 @@ async function banner(text: string, cls: string, ms: number) {
 }
 
 /** Grande carte au centre : « X active Y ». */
-async function showcase(code: number, ctx: FxContext, player: number, ms: number) {
+async function showcase(code: number, ctx: FxContext, player: number, ms: number, label?: string) {
   const board = document.querySelector(".duel__board");
   if (!board) return;
   const { x, y } = center(board);
@@ -474,7 +773,7 @@ async function showcase(code: number, ctx: FxContext, player: number, ms: number
   wrap.appendChild(g);
   const name = document.createElement("div");
   name.className = "fxshow__name";
-  name.textContent = `${player === ctx.me ? "Vous activez" : "L'IA active"} « ${ctx.cards.get(code)?.name ?? "?"} »`;
+  name.textContent = `${label ?? (player === ctx.me ? "Vous activez" : "L'IA active")} « ${ctx.cards.get(code)?.name ?? "?"} »`;
   wrap.appendChild(name);
   layer().appendChild(wrap);
   place(wrap, x, y);
@@ -515,6 +814,7 @@ export function clearFx() {
 export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promise<void> {
   const t = (ms: number) => Math.round(ms * ctx.speed);
   const later = drawsAfter(events);
+  materializing = bigSummonArrivals(events);
   hideArrivals(events, later);
   placeStandIns(events);
   try {
@@ -540,6 +840,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         break;
       }
       case "move": {
+        if (materializing.has(index)) break; // le monstre apparaîtra dans l'effet de son invocation
         const stand = standIns.get(index);
         if (stand) { stand.remove(); standIns.delete(index); standInAt.delete(refId(e.from)); }
         const from = find(e.from);
@@ -566,7 +867,13 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
       case "summon": {
         const at = find(e.at);
         if (!at) break;
-        burst(at, e.special ? "#5fd3ff" : "#ffd25e", e.special ? 2.8 : 2.2);
+        const big = SUMMON_FX[e.style];
+        if (big) {
+          await big(at, cardIn(e.at), t, at.querySelector(".card")?.classList.contains("card--def") ?? false);
+          break;
+        }
+        const special = e.style === "special";
+        burst(at, special ? "#5fd3ff" : "#ffd25e", special ? 2.8 : 2.2);
         const card = at.querySelector<HTMLElement>(":scope > .card");
         if (card) {
           const base = getComputedStyle(card).transform;
@@ -578,6 +885,27 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         } else await wait(t(250));
         break;
       }
+      case "flip":
+        await flip(e, t);
+        break;
+      case "target":
+        await target(e.cards, t);
+        break;
+      case "equip":
+        await equip(e.card, e.target, t);
+        break;
+      case "shuffle":
+        await shuffle(e.player, t);
+        break;
+      case "counter":
+        counter(e.at, e.delta, t);
+        await wait(t(250));
+        break;
+      case "reveal":
+        for (const code of e.codes.slice(0, 5)) {
+          await showcase(code, ctx, e.player, t(e.player === ctx.me ? 900 : 1300), e.player === ctx.me ? "Vous révélez" : "L'IA révèle");
+        }
+        break;
       case "activate": {
         sfx("activate");
         const at = find(e.at);

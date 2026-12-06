@@ -7,6 +7,7 @@
 
 export type Sfx =
   | "draw" | "slide" | "place" | "set" | "destroy" | "tribute" | "material" | "banish" | "activate"
+  | "fusion" | "synchro" | "xyz" | "link" | "ritual" | "flip" | "target" | "equip" | "shuffle" | "counter"
   | "impact" | "direct" | "damage" | "bigDamage" | "heal"
   | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose";
 
@@ -127,8 +128,8 @@ function noise(c: AudioContext, o: { type: BiquadFilterType; f0: number; f1?: nu
   src.stop(at + (o.attack ?? 0.005) + o.dur + 0.05);
 }
 
-const notes = (c: AudioContext, freqs: number[], step: number, o: { type?: OscillatorType; dur: number; vol: number }) =>
-  freqs.forEach((f, i) => tone(c, { type: o.type ?? "triangle", f0: f, at: i * step, dur: o.dur, vol: o.vol }));
+const notes = (c: AudioContext, freqs: number[], step: number, o: { type?: OscillatorType; dur: number; vol: number; at0?: number }) =>
+  freqs.forEach((f, i) => tone(c, { type: o.type ?? "triangle", f0: f, at: (o.at0 ?? 0) + i * step, dur: o.dur, vol: o.vol }));
 
 export function sfx(name: Sfx) {
   const c = audio();
@@ -167,6 +168,50 @@ export function sfx(name: Sfx) {
       tone(c, { type: "sawtooth", f0: 900, f1: 2600, dur: 0.28, vol: 0.06 });
       noise(c, { type: "highpass", f0: 3000, f1: 8000, dur: 0.3, vol: 0.18, attack: 0.03 });
       tone(c, { type: "sine", f0: 140, f1: 60, dur: 0.35, vol: 0.25 });
+      break;
+    case "fusion": // tourbillon grave qui s'enroule, puis accord mystérieux
+      noise(c, { type: "bandpass", f0: 200, f1: 1800, q: 2.5, dur: 0.75, vol: 0.28, attack: 0.15 });
+      tone(c, { type: "sawtooth", f0: 110, f1: 220, dur: 0.75, vol: 0.06 });
+      notes(c, [294, 370, 440, 587], 0.06, { type: "triangle", at0: 0.7, dur: 0.7, vol: 0.1 });
+      break;
+    case "synchro": // anneaux : arpège cristallin qui monte, puis souffle
+      notes(c, [523, 659, 784, 1047, 1319, 1568], 0.08, { type: "sine", dur: 0.35, vol: 0.1 });
+      noise(c, { type: "highpass", f0: 2500, f1: 7000, at: 0.55, dur: 0.4, vol: 0.14, attack: 0.05 });
+      break;
+    case "xyz": // spirale : grave qui descend, scintillements dorés
+      tone(c, { type: "sine", f0: 330, f1: 82, dur: 0.9, vol: 0.25, attack: 0.1 });
+      for (let i = 0; i < 6; i++) tone(c, { type: "triangle", f0: 1400 + i * 180, at: 0.1 + i * 0.1, dur: 0.15, vol: 0.05 });
+      notes(c, [220, 330, 440], 0.05, { type: "triangle", at0: 0.8, dur: 0.6, vol: 0.12 });
+      break;
+    case "link": // verrouillage numérique : bips montants puis impact
+      for (let i = 0; i < 4; i++) tone(c, { type: "square", f0: 700 + i * 220, at: i * 0.09, dur: 0.06, vol: 0.05 });
+      tone(c, { type: "sine", f0: 180, f1: 70, at: 0.6, dur: 0.3, vol: 0.4 });
+      noise(c, { type: "bandpass", f0: 3000, at: 0.6, dur: 0.15, vol: 0.2 });
+      break;
+    case "ritual": // incantation : bourdon grave et cloche
+      tone(c, { type: "sawtooth", f0: 73, dur: 1.1, vol: 0.06, attack: 0.3 });
+      tone(c, { type: "sine", f0: 146, dur: 1.1, vol: 0.12, attack: 0.3 });
+      notes(c, [392, 587, 784], 0.18, { type: "sine", at0: 0.5, dur: 0.9, vol: 0.1 });
+      break;
+    case "flip": // carte retournée : petit « flap »
+      noise(c, { type: "bandpass", f0: 1500, f1: 3500, q: 1.5, dur: 0.08, vol: 0.4, attack: 0.01 });
+      noise(c, { type: "bandpass", f0: 2400, f1: 1200, q: 1.5, at: 0.16, dur: 0.06, vol: 0.45, attack: 0.002 });
+      break;
+    case "target": // verrouillage de cible
+      tone(c, { type: "square", f0: 1320, dur: 0.05, vol: 0.05 });
+      tone(c, { type: "square", f0: 1760, at: 0.09, dur: 0.08, vol: 0.05 });
+      break;
+    case "equip": // déclic métallique
+      tone(c, { type: "triangle", f0: 2093, dur: 0.25, vol: 0.08 });
+      tone(c, { type: "triangle", f0: 3136, at: 0.04, dur: 0.3, vol: 0.06 });
+      noise(c, { type: "highpass", f0: 4000, dur: 0.05, vol: 0.2 });
+      break;
+    case "shuffle": // cartes battues
+      for (let i = 0; i < 7; i++) noise(c, { type: "bandpass", f0: 2600 + (i % 2) * 700, q: 2, at: i * 0.06, dur: 0.05, vol: 0.22, attack: 0.005 });
+      break;
+    case "counter": // petit jeton posé
+      tone(c, { type: "sine", f0: 1046, dur: 0.12, vol: 0.12 });
+      tone(c, { type: "sine", f0: 1568, at: 0.05, dur: 0.15, vol: 0.08 });
       break;
     case "activate": // carillon magique
       notes(c, [659, 988, 1319, 1760], 0.055, { dur: 0.4, vol: 0.13 });
@@ -221,6 +266,9 @@ export function sfx(name: Sfx) {
   }
 }
 
+/** Son des invocations spectaculaires (sans animations). */
+const SUMMON_SFX: Record<string, Sfx> = { fusion: "fusion", synchro: "synchro", xyz: "xyz", link: "link", ritual: "ritual" };
+
 /** Son d'un déplacement selon sa cause (sinon « place »). */
 const MOVE_SFX: Record<string, Sfx> = {
   destroy: "destroy", spent: "slide", tribute: "tribute", fusion: "material", synchro: "material", link: "material", material: "material", banish: "banish",
@@ -250,6 +298,12 @@ export function sfxForEvents(events: { kind: string; [k: string]: unknown }[], m
       played.add("draw");
     }
     else if (k === "activate") once("activate");
+    else if (k === "summon" && SUMMON_SFX[e.style as string]) once(SUMMON_SFX[e.style as string]!);
+    else if (k === "flip") once("flip", 40);
+    else if (k === "target") once("target");
+    else if (k === "equip") once("equip");
+    else if (k === "shuffle") once("shuffle");
+    else if (k === "counter") once("counter");
     else if (k === "negated") once("negated");
     else if (k === "attack") once(e.to ? "impact" : "direct", 250);
     else if (k === "move") once(MOVE_SFX[e.cause as string] ?? "place", 60);

@@ -109,7 +109,16 @@ export type FxEvent =
   | { kind: "phase"; phase: number }
   | { kind: "draw"; player: number; codes: number[] }
   | { kind: "move"; code: number; from: FxRef; to: FxRef; faceDown: boolean; cause: MoveCause; fromDefense: boolean; toDefense: boolean }
-  | { kind: "summon"; code: number; at: FxRef; special: boolean }
+  | { kind: "summon"; code: number; at: FxRef; style: SummonStyle }
+  /** Retournement face recto/verso ou changement de position (attaque / défense) sur le terrain. */
+  | { kind: "flip"; code: number; at: FxRef; fromFaceDown: boolean; toFaceDown: boolean; fromDefense: boolean; toDefense: boolean }
+  /** Cartes ciblées par l'effet qui vient d'être activé. */
+  | { kind: "target"; cards: FxRef[] }
+  | { kind: "equip"; card: FxRef; target: FxRef }
+  | { kind: "shuffle"; player: number }
+  | { kind: "counter"; at: FxRef; delta: number }
+  /** Cartes de `player` montrées à l'humain (révélées depuis la main ou le deck adverse, ou les siennes). */
+  | { kind: "reveal"; player: number; codes: number[] }
   | { kind: "activate"; code: number; player: number; at: FxRef; chain: number }
   | { kind: "solving"; chain: number }
   | { kind: "negated"; chain: number }
@@ -118,6 +127,9 @@ export type FxEvent =
   | { kind: "lp"; player: number; delta: number }
   | { kind: "coin"; player: number; results: boolean[] }
   | { kind: "dice"; player: number; results: number[] };
+
+/** Manière dont un monstre arrive sur le terrain (le type d'Invocation Spéciale vient de ses matériels). */
+export type SummonStyle = "normal" | "flip" | "special" | "fusion" | "synchro" | "xyz" | "link" | "ritual";
 
 /**
  * Pourquoi une carte bouge, pour l'animer en conséquence : détruite, sacrifiée (Invocation Sacrifice,

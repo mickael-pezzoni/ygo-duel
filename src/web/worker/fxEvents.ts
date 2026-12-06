@@ -4,7 +4,7 @@
  */
 import { OcgLocation, OcgMessageType, OcgPosition } from "@n1xx1/ocgcore-wasm";
 import type { DuelMessage } from "../../engine/DuelEngine.ts";
-import type { FxEvent, FxRef, MoveCause } from "../protocol.ts";
+import type { FxEvent, FxRef, MoveCause, SummonStyle } from "../protocol.ts";
 
 const ref = (c: { controller: number; location: number; sequence: number }): FxRef =>
   ({ controller: c.controller, location: c.location, sequence: c.sequence });
@@ -14,7 +14,7 @@ const ON_FIELD = OcgLocation.MZONE | OcgLocation.SZONE;
 /** Raisons des déplacements (REASON_* d'ocgcore ; lues grâce à scripts/patch-ocgcore.mjs). */
 const REASON = {
   DESTROY: 0x1, RELEASE: 0x2, MATERIAL: 0x8, RULE: 0x400,
-  FUSION: 0x40000, SYNCHRO: 0x80000, LINK: 0x10000000,
+  FUSION: 0x40000, SYNCHRO: 0x80000, RITUAL: 0x100000, XYZ: 0x200000, LINK: 0x10000000,
 } as const;
 
 function causeOf(reason: number | undefined, leavesField: boolean, to: number): MoveCause {
@@ -34,8 +34,52 @@ function causeOf(reason: number | undefined, leavesField: boolean, to: number): 
   return "plain";
 }
 
+/** Invocation que préparent ces matériels (le moteur ne dit pas le type d'une Invocation Spéciale). */
+function summonStyleOf(reason: number): SummonStyle | null {
+  if (!(reason & (REASON.MATERIAL | REASON.RELEASE))) return null;
+  if (reason & REASON.FUSION) return "fusion";
+  if (reason & REASON.SYNCHRO) return "synchro";
+  if (reason & REASON.XYZ) return "xyz";
+  if (reason & REASON.LINK) return "link";
+  if (reason & REASON.RITUAL) return "ritual";
+  return null;
+}
+
+const onField = (location: number) => (location & ~OcgLocation.OVERLAY & ON_FIELD) !== 0;
+
+/**
+ * Traduit les messages du moteur en événements visuels, un duel à la fois. Garde en mémoire les
+ * matériels qui viennent de partir : l'Invocation Spéciale qui suit est une Fusion, une Synchro…
+ */
+export class FxTranslator {
+  private pending: SummonStyle | null = null;
+
+  /** me : le joueur humain (seules les cartes qu'on lui montre sont révélées à l'écran). */
+  constructor(private readonly me: number) {}
+
+  translate(msg: DuelMessage): FxEvent | null {
+    if (msg.type === OcgMessageType.MOVE) {
+      const style = summonStyleOf((msg as { reason?: number }).reason ?? 0);
+      if (style) this.pending = style;
+    }
+    if (msg.type === OcgMessageType.SPSUMMONING) {
+      const style = this.pending ?? "special";
+      this.pending = null;
+      return { kind: "summon", code: msg.code, at: ref(msg), style };
+    }
+    if (msg.type === OcgMessageType.CHAIN_END || msg.type === OcgMessageType.NEW_TURN) this.pending = null;
+    if (msg.type === OcgMessageType.CONFIRM_CARDS) {
+      // `player` est celui à qui on montre les cartes : l'IA qui regarde son propre deck ne révèle rien.
+      const codes = msg.cards.map((c) => c.code).filter(Boolean);
+      if (msg.player !== this.me || !codes.length) return null;
+      return { kind: "reveal", player: msg.cards[0]!.controller, codes };
+    }
+    return fxFor(msg);
+  }
+}
+
 /** L'événement visuel correspondant à ce message, ou null. */
-export function fxFor(msg: DuelMessage): FxEvent | null {
+function fxFor(msg: DuelMessage): FxEvent | null {
   switch (msg.type) {
     case OcgMessageType.NEW_TURN:
       return { kind: "turn", player: msg.player };
@@ -61,11 +105,33 @@ export function fxFor(msg: DuelMessage): FxEvent | null {
       };
     }
     case OcgMessageType.SUMMONING:
-      return { kind: "summon", code: msg.code, at: ref(msg), special: false };
-    case OcgMessageType.SPSUMMONING:
-      return { kind: "summon", code: msg.code, at: ref(msg), special: true };
+      return { kind: "summon", code: msg.code, at: ref(msg), style: "normal" };
     case OcgMessageType.FLIPSUMMONING:
-      return { kind: "summon", code: msg.code, at: ref(msg), special: false };
+      return { kind: "summon", code: msg.code, at: ref(msg), style: "flip" };
+    case OcgMessageType.POS_CHANGE: {
+      // Retournement (face recto / verso) ou passage attaque ↔ défense d'une carte du terrain.
+      if (!onField(msg.location)) return null;
+      const down = (p: number) => (p & OcgPosition.FACEDOWN) !== 0;
+      const def = (p: number) => msg.location === OcgLocation.MZONE && (p & OcgPosition.DEFENSE) !== 0;
+      if (down(msg.prev_position) === down(msg.position) && def(msg.prev_position) === def(msg.position)) return null;
+      return {
+        kind: "flip", code: msg.code, at: ref(msg),
+        fromFaceDown: down(msg.prev_position), toFaceDown: down(msg.position),
+        fromDefense: def(msg.prev_position), toDefense: def(msg.position),
+      };
+    }
+    case OcgMessageType.BECOME_TARGET: {
+      const cards = msg.cards.map(ref).filter((c) => c.location);
+      return cards.length ? { kind: "target", cards } : null;
+    }
+    case OcgMessageType.EQUIP:
+      return { kind: "equip", card: ref(msg.card), target: ref(msg.target) };
+    case OcgMessageType.SHUFFLE_DECK:
+      return { kind: "shuffle", player: msg.player };
+    case OcgMessageType.ADD_COUNTER:
+    case OcgMessageType.REMOVE_COUNTER:
+      if (!onField(msg.location)) return null;
+      return { kind: "counter", at: ref(msg), delta: msg.type === OcgMessageType.ADD_COUNTER ? msg.count : -msg.count };
     case OcgMessageType.CHAINING:
       return { kind: "activate", code: msg.code, player: msg.controller, at: ref(msg), chain: msg.chain_size };
     case OcgMessageType.CHAIN_SOLVING:

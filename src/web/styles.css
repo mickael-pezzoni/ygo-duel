@@ -1557,3 +1557,58 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 .db3d__window .pic { position: absolute; width: 140%; max-width: none; left: -20%; top: -34.6%; }
 .db3d__front .deckbox__label { margin: 8px 0 0; font-size: 11px; padding: 2px 6px; }
 .db3d__front .deckbox__format { position: static; margin-top: 5px; }
+
+/* =====================================================================
+   Effets d'invocation (Fusion, Synchro, Xyz, Lien, Rituel), cibles, équipements, compteurs
+   ===================================================================== */
+#fx-layer .fxswirl, #fx-layer .fxsyncring, #fx-layer .fxbeam, #fx-layer .fxgalaxy, #fx-layer .fxorb,
+#fx-layer .fxlinkarrow, #fx-layer .fxlinkgrid, #fx-layer .fxritual, #fx-layer .fxpillar,
+#fx-layer .fxtarget, #fx-layer .fxequip, #fx-layer .fxcounter { position: fixed; pointer-events: none; z-index: 61; }
+.fxswirl {
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 10%, rgba(180,107,255,.9) 18%, transparent 30% 45%, rgba(230,160,255,.85) 55%, transparent 68% 80%, rgba(140,70,255,.9) 90%, transparent);
+  -webkit-mask: radial-gradient(circle, transparent 38%, #000 42%, #000 62%, transparent 70%);
+          mask: radial-gradient(circle, transparent 38%, #000 42%, #000 62%, transparent 70%);
+  filter: drop-shadow(0 0 10px #b46bff);
+}
+.fxswirl--rev { transform: scaleX(-1); }
+.fxsyncring {
+  border-radius: 50%; border: 3px solid #eafff6;
+  box-shadow: 0 0 14px 3px rgba(120,255,200,.75), inset 0 0 12px 2px rgba(120,255,200,.6);
+}
+.fxbeam { background: linear-gradient(90deg, transparent, rgba(255,255,255,.95) 45%, #fff 50%, rgba(255,255,255,.95) 55%, transparent); filter: blur(2px); transform-origin: center; }
+.fxgalaxy {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, rgba(255,214,110,.9) 0 6%, transparent 14%),
+    conic-gradient(from 0deg, #0b0f2a, #3a2a7a 15%, #0b0f2a 30%, #20406e 50%, #0b0f2a 65%, #5a3a8a 82%, #0b0f2a);
+  -webkit-mask: radial-gradient(circle, #000 55%, transparent 70%);
+          mask: radial-gradient(circle, #000 55%, transparent 70%);
+  box-shadow: 0 0 40px rgba(255,210,94,.35);
+}
+.fxorb { border-radius: 50%; background: radial-gradient(circle, #fff, #ffd25e 50%, transparent 72%); box-shadow: 0 0 14px 4px #ffcf5a; }
+.fxlinkarrow {
+  background: #4aa8ff; filter: drop-shadow(0 0 6px #3fa0ff);
+  clip-path: polygon(0 20%, 55% 20%, 55% 0, 100% 50%, 55% 100%, 55% 80%, 0 80%);
+}
+.fxlinkgrid {
+  border-radius: 12px;
+  background:
+    repeating-linear-gradient(0deg, rgba(74,168,255,.55) 0 1px, transparent 1px 12px),
+    repeating-linear-gradient(90deg, rgba(74,168,255,.55) 0 1px, transparent 1px 12px);
+  -webkit-mask: radial-gradient(circle, #000 35%, transparent 70%);
+          mask: radial-gradient(circle, #000 35%, transparent 70%);
+}
+.fxritual svg { width: 100%; height: 100%; overflow: visible; }
+.fxritual circle, .fxritual polygon { fill: none; stroke: #8fd0ff; stroke-width: 1.6; filter: drop-shadow(0 0 3px #4aa8ff); }
+.fxritual .d { stroke-dasharray: 3 4; }
+.fxpillar { background: linear-gradient(90deg, transparent, rgba(143,208,255,.7) 40%, rgba(230,245,255,.95) 50%, rgba(143,208,255,.7) 60%, transparent); transform-origin: bottom; filter: blur(1.5px); }
+.fxtarget svg { width: 100%; height: 100%; overflow: visible; }
+.fxtarget circle, .fxtarget line { fill: none; stroke: #ffcf3d; stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(255,190,40,.9)); }
+.fxtarget .dot { fill: #ffcf3d; }
+.fxequip { height: 4px; transform-origin: 0 50%; border-radius: 2px; background: linear-gradient(90deg, rgba(255,210,94,.2), #fff3c9 60%, #ffd25e); box-shadow: 0 0 10px 2px rgba(255,210,94,.8); }
+.fxcounter {
+  display: grid; place-items: center; border-radius: 50%; font-weight: 800; font-size: 13px; color: #1b1405;
+  background: radial-gradient(circle at 35% 30%, #fff6c8, #ffcf3d 60%, #c98a12); box-shadow: 0 0 10px rgba(255,200,60,.8);
+}
+.fxcounter--minus { color: #fff; background: radial-gradient(circle at 35% 30%, #ffc0c0, #d84a4a 60%, #8a1f1f); box-shadow: 0 0 10px rgba(255,80,80,.8); }

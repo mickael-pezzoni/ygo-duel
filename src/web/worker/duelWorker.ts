@@ -14,7 +14,7 @@ import { DuelSession } from "../../game/DuelSession.ts";
 import type { DuelView, VisibleCard } from "../../game/DuelView.ts";
 import { redactFor } from "../../game/redact.ts";
 import { WebLog } from "./webLog.ts";
-import { fxFor } from "./fxEvents.ts";
+import { FxTranslator } from "./fxEvents.ts";
 import { createPlayer } from "../../players/createPlayer.ts";
 import { CardKnowledge } from "../../players/heuristic/CardKnowledge.ts";
 import type { Player, SelectRequest } from "../../players/Player.ts";
@@ -44,6 +44,7 @@ interface Game {
   autopilot: Player;
   log: LogEntry[];
   fx: FxEvent[];
+  fxt: FxTranslator;
   sentCards: Set<number>;
   journal: WebLog;
   /**
@@ -207,6 +208,7 @@ function start(options: StartOptions, replay: DuelResponse[]) {
     autopilot: new RandomPlayer({ name: "auto", rng: createRng(options.seed ^ 0x3333), catalog: () => res.knowledge.catalog() }),
     log: [],
     fx: [],
+    fxt: new FxTranslator(me),
     sentCards: new Set(),
     replay: [...replay],
     resuming: replay.length > 0,
@@ -230,7 +232,7 @@ function start(options: StartOptions, replay: DuelResponse[]) {
 function onMessage(g: Game, raw: DuelMessage, view: DuelView) {
   g.ai.observe?.(raw, view);
   const msg = redactFor(g.me, raw);
-  const fx = fxFor(msg);
+  const fx = g.fxt.translate(msg);
   if (fx) g.fx.push(fx);
   const entry = g.journal.entry(msg, view.turn);
   if (entry) g.log.push(entry);
