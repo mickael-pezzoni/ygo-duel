@@ -412,8 +412,8 @@ function DeckGallery({ title, note, decks, index, onOpen, actions, first, format
 }
 
 /**
- * Boîte de deck en 3D (transformations CSS) : corps ouvert en haut avec encoche pour le pouce,
- * paquet de cartes à l'intérieur (la carte phare devant), couvercle ouvert sur sa charnière arrière.
+ * Boîte de deck en 3D (transformations CSS), fermée au repos : au survol, le couvercle s'ouvre sur sa
+ * charnière arrière et laisse voir le paquet (la carte phare devant, par l'encoche pour le pouce).
  */
 function DeckBox3D({ cover, name, format }: { cover: string | null; name: string; format: ReactNode }) {
   return (
@@ -429,15 +429,14 @@ function DeckBox3D({ cover, name, format }: { cover: string | null; name: string
         <span className="db3d__face db3d__right" />
         <span className="db3d__face db3d__front">
           <span className="db3d__window">{cover ? <Pic src={cover} /> : null}</span>
-          <span className="deckbox__label">{name}</span>
-          {format}
+          <span className="db3d__name">{name}</span>
         </span>
         <span className="db3d__lid">
           <span className="db3d__face db3d__lid-top" />
           <span className="db3d__face db3d__lid-back" />
           <span className="db3d__face db3d__lid-left" />
           <span className="db3d__face db3d__lid-right" />
-          <span className="db3d__face db3d__lid-front" />
+          <span className="db3d__face db3d__lid-front">{format}</span>
         </span>
       </span>
     </span>

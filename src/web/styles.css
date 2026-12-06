@@ -1478,13 +1478,13 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
    ===================================================================== */
 .db3d { position: relative; display: block; width: 100%; height: 236px; perspective: 900px; perspective-origin: 50% 20%; }
 .db3d__cube {
-  --w: 116px; --h: 146px; --d: 62px; --lh: 46px;
+  --w: 116px; --h: 156px; --d: 60px; --lh: 42px;
   --body: hsl(var(--hue) 42% 30%); --body-dark: hsl(var(--hue) 46% 17%); --body-light: hsl(var(--hue) 40% 40%);
   --inside: hsl(var(--hue) 40% 9%);
   position: absolute; left: 50%; top: 62%; width: 0; height: 0; transform-style: preserve-3d;
-  transform: rotateX(-17deg) rotateY(-32deg); transition: transform .45s cubic-bezier(.3,.7,.3,1);
+  transform: rotateX(-16deg) rotateY(-30deg); transition: transform .5s cubic-bezier(.3,.7,.3,1);
 }
-.deckbox:hover .db3d__cube { transform: rotateX(-15deg) rotateY(-22deg) translateY(-6px); }
+.deckbox:hover .db3d__cube, .deckbox:focus-visible .db3d__cube { transform: rotateX(-20deg) rotateY(-20deg) translateY(-8px); }
 .db3d__face {
   position: absolute; display: block; width: var(--fw, var(--w)); height: var(--fh, var(--h));
   left: calc(var(--fw, var(--w)) / -2); top: calc(var(--fh, var(--h)) / -2);
@@ -1498,8 +1498,8 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
   /* Encoche en demi-lune en haut : on voit la carte de devant à travers. */
   -webkit-mask: radial-gradient(ellipse 25% 15% at 50% 0, transparent 97%, #000 100%);
           mask: radial-gradient(ellipse 25% 15% at 50% 0, transparent 97%, #000 100%);
-  display: flex; flex-direction: column; align-items: center; padding: 34px 12px 0; box-sizing: border-box;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+  display: flex; flex-direction: column; align-items: center; padding: calc(var(--lh) + 12px) 10px 0; box-sizing: border-box;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.07), inset 0 0 0 5px transparent, inset 0 0 0 6px rgba(201,164,92,.35);
 }
 .db3d__back { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); background: var(--inside); box-shadow: inset 0 0 0 1px var(--body-dark); }
 .db3d__right {
@@ -1511,7 +1511,7 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 .db3d__bottom { --fh: var(--d); transform: rotateX(-90deg) translateZ(calc(var(--h) / 2)); background: #05070a; box-shadow: 0 0 40px 18px rgba(0,0,0,.55); }
 /* Paquet de cartes à l'intérieur : la tranche (dessus) et la carte de devant (visible par l'encoche). */
 .db3d__cards { position: absolute; transform-style: preserve-3d; transform: translateY(var(--rise, 0px)); transition: transform .45s cubic-bezier(.3,.7,.3,1); }
-.deckbox:hover .db3d__cards { --rise: -12px; }
+.deckbox:hover .db3d__cards, .deckbox:focus-visible .db3d__cards { --rise: -16px; }
 .db3d__cards-top {
   --fw: calc(var(--w) - 8px); --fh: calc(var(--d) - 8px);
   transform: translateY(calc(var(--h) / -2 + 9px)) rotateX(90deg);
@@ -1529,10 +1529,10 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 /* Couvercle : charnière sur l'arête arrière du haut, ouvert vers l'arrière. */
 .db3d__lid {
   position: absolute; transform-style: preserve-3d;
-  transform: translate3d(0, calc(var(--h) / -2 + 2px), calc(var(--d) / -2 - 2px)) rotateX(var(--open, 104deg));
-  transition: transform .45s cubic-bezier(.3,.7,.3,1);
+  transform: translate3d(0, calc(var(--h) / -2 + 2px), calc(var(--d) / -2 - 2px)) rotateX(var(--open, 0deg));
+  transition: transform .5s cubic-bezier(.34,1.3,.5,1);
 }
-.deckbox:hover .db3d__lid { --open: 122deg; }
+.deckbox:hover .db3d__lid, .deckbox:focus-visible .db3d__lid { --open: 112deg; }
 .db3d__lid > .db3d__face { --fw: calc(var(--w) + 4px); }
 .db3d__lid-top {
   --fh: calc(var(--d) + 4px);
@@ -1542,7 +1542,9 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 .db3d__lid-front {
   --fh: var(--lh);
   transform: translate3d(0, calc(var(--lh) / 2 - 2px), calc(var(--d) + 4px));
-  background: linear-gradient(180deg, var(--body-dark), var(--body));
+  background: linear-gradient(180deg, var(--body-light), var(--body));
+  box-shadow: inset 0 -2px 3px rgba(0,0,0,.35), 0 3px 4px rgba(0,0,0,.35);
+  display: flex; align-items: center; justify-content: center;
 }
 .db3d__lid-back { --fh: var(--lh); transform: translate3d(0, calc(var(--lh) / 2 - 2px), 0); background: var(--body-dark); }
 .db3d__lid > .db3d__lid-left, .db3d__lid > .db3d__lid-right { --fw: calc(var(--d) + 4px); --fh: var(--lh); }
@@ -1550,13 +1552,17 @@ body:has(.dragghost), body:has(.dragghost) * { cursor: grabbing !important; }
 .db3d__lid-right { transform: translate3d(calc(var(--w) / 2 + 2px), calc(var(--lh) / 2 - 2px), calc(var(--d) / 2 + 2px)) rotateY(90deg); background: var(--body-dark); }
 /* Face avant : vignette de la carte phare et nom du deck */
 .db3d__window {
-  position: relative; display: block; width: 66px; height: 66px; flex: none; overflow: hidden;
-  border-radius: 4px; border: 2px solid #c9a45c; box-shadow: inset 0 0 10px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.5);
+  position: relative; display: block; width: 62px; height: 62px; flex: none; overflow: hidden;
+  border-radius: 50%; border: 2px solid #c9a45c; box-shadow: inset 0 0 10px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.5);
   background: radial-gradient(circle at 50% 45%, hsl(var(--hue) 40% 40%), hsl(var(--hue) 50% 12%));
 }
 .db3d__window .pic { position: absolute; width: 140%; max-width: none; left: -20%; top: -34.6%; }
-.db3d__front .deckbox__label { margin: 8px 0 0; font-size: 11px; padding: 2px 6px; }
-.db3d__front .deckbox__format { position: static; margin-top: 5px; }
+.db3d__name {
+  margin-top: 8px; max-width: 100%; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  text-align: center; line-height: 1.15; color: #f3dfaa; text-shadow: 0 1px 2px rgba(0,0,0,.7);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.db3d__lid-front .deckbox__format { position: static; font-size: 9px; padding: 1px 7px; }
 
 /* =====================================================================
    Effets d'invocation (Fusion, Synchro, Xyz, Lien, Rituel), cibles, équipements, compteurs
