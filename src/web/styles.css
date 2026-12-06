@@ -832,7 +832,7 @@ select {
 .vs__pick { display: flex; align-items: center; gap: 8px; width: 100%; }
 .vs__arrow {
   flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(var(--tint),.45);
-  background: rgba(var(--tint),.12); color: rgb(var(--tint)); font-size: 22px; line-height: 1; cursor: pointer; padding: 0 0 3px;
+  background: rgba(var(--tint),.12); color: rgb(var(--tint)); font-size: 22px; line-height: 1; cursor: pointer; padding: 0;
 }
 .vs__arrow:hover { background: rgba(var(--tint),.28); color: #fff; }
 .vs__name {
