@@ -55,8 +55,9 @@ Première mise en place :
 ```bash
 npx wrangler login                       # autorise Wrangler sur votre compte Cloudflare
 npx wrangler d1 create ygo-duel          # son database_id va dans wrangler.jsonc (binding DB)
-# dans wrangler.jsonc : vars ADMIN_EMAILS, MAIL_FROM (et APP_URL une fois l'adresse connue)
+# dans wrangler.jsonc : vars MAIL_FROM (et APP_URL une fois l'adresse connue)
 npx wrangler secret put RESEND_API_KEY   # clé Resend, chiffrée chez Cloudflare
+npx wrangler secret put ADMIN_EMAILS     # adresses des administrateurs (séparées par des virgules)
 ```
 
 Ensuite :

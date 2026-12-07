@@ -1,31 +1,42 @@
 // Déploiement sur Cloudflare Workers (voir le README, section « Cloudflare »).
 // Le même jeu tourne aussi sous Node (npm run dev, image Docker) : ce fichier ne concerne que Cloudflare.
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "ygo-duel",
-  "main": "server/worker.ts",
-  "compatibility_date": "2025-11-01",
-  "assets": {
-    "directory": "./dist-cf",
-    "binding": "ASSETS",
-    // Adresses de l'application (/decks, /duel…) : la page du jeu.
-    "not_found_handling": "single-page-application",
-    // Routes du serveur : toujours par le Worker (le reste est servi directement comme fichier statique).
-    "run_worker_first": ["/api/*", "/data/pics/*", "/data/sounds/*", "/healthz"]
-  },
-  // Adresse de test pour chaque version envoyée (wrangler versions upload).
-  "preview_urls": true,
-  "observability": { "enabled": true },
-  "d1_databases": [
-    // database_id : donné par « npx wrangler d1 create ygo-duel ».
-    { "binding": "DB", "database_name": "ygo-duel", "database_id": "local" }
-  ],
-  // Images des cartes : décommenter après « npx wrangler r2 bucket create ygo-duel » (sinon : cache de Cloudflare).
-  // "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "ygo-duel" }],
-  // Réglages non secrets ; les secrets (RESEND_API_KEY) : « npx wrangler secret put RESEND_API_KEY ».
-  "vars": {
-    "ADMIN_EMAILS": "",
-    "MAIL_FROM": "",
-    "APP_URL": ""
-  }
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "ygo-duel",
+	"main": "server/worker.ts",
+	"compatibility_date": "2025-11-01",
+	"assets": {
+		"directory": "./dist-cf",
+		"binding": "ASSETS",
+		// Adresses de l'application (/decks, /duel…) : la page du jeu.
+		"not_found_handling": "single-page-application",
+		// Routes du serveur : toujours par le Worker (le reste est servi directement comme fichier statique).
+		"run_worker_first": [
+			"/api/*",
+			"/data/pics/*",
+			"/data/sounds/*",
+			"/healthz"
+		]
+	},
+	// Adresse de test pour chaque version envoyée (wrangler versions upload).
+	"preview_urls": true,
+	"observability": {
+		"enabled": true
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "ygo-duel",
+			"database_id": "e343a314-7107-4392-9126-b1222abe3df8"
+		}
+	],
+	// Stockage R2 : images des cartes (gardées après le premier téléchargement) et bruitages (sounds/<nom>.mp3,
+	// envoyés à la main : npx wrangler r2 object put ygo-duel/sounds/draw.mp3 --file data/sounds/draw.mp3 --remote).
+	"r2_buckets": [{ "binding": "BLOBS", "bucket_name": "ygo-duel" }],
+	// Réglages non secrets. Les secrets, chiffrés chez Cloudflare et absents de ce fichier :
+	// « npx wrangler secret put RESEND_API_KEY » et « npx wrangler secret put ADMIN_EMAILS ».
+	"vars": {
+		"MAIL_FROM": "Ygo <noreply@mail.destinny.org>",
+		"APP_URL": ""
+	}
 }
