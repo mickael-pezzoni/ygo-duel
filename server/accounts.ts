@@ -5,6 +5,7 @@
  *   POST   /api/auth/code    { email }         envoie un code à 6 chiffres (valable 10 min)
  *   POST   /api/auth/verify  { email, code }   ouvre la session (cookie HttpOnly)
  *   POST   /api/auth/logout                    ferme la session
+ *   POST   /api/auth/signup  { email }         demande de compte : les administrateurs sont prévenus par e-mail
  *   GET    /api/me                             { email, role } ou 401
  *   GET    /api/me/decks                       decks du compte
  *   PUT    /api/me/decks/<id>   deck           crée ou remplace un deck
@@ -15,6 +16,9 @@
  *   POST   /api/admin/invite { email, role }   crée le compte et prévient la personne par e-mail
  *   PATCH  /api/admin/users/<id> { role }      change le rôle
  *   DELETE /api/admin/users/<id>               supprime le compte (et ses decks)
+ *   GET    /api/admin/requests                 demandes de compte en attente
+ *   POST   /api/admin/requests/accept { email, role }   crée le compte et prévient la personne
+ *   POST   /api/admin/requests/reject { email }         refuse la demande (sans prévenir)
  *
  * Configuration (voir .env.example) :
  *   ADMIN_EMAILS    adresses administratrices, séparées par des virgules (comptes créés au démarrage)
@@ -60,6 +64,10 @@ export const SCHEMA = [
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS signup_requests (
+    email TEXT PRIMARY KEY,
+    created_at INTEGER NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS decks (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -156,7 +164,9 @@ function cleanDeck(id: string, v: unknown): Record<string, unknown> | null {
 type Role = "admin" | "user";
 interface User { id: number; email: string; role: Role }
 const ROLES: Role[] = ["admin", "user"];
-const NO_ACCOUNT = "Cette adresse n'a pas de compte : les comptes sont créés sur invitation d'un administrateur.";
+const NO_ACCOUNT = "Cette adresse n'a pas encore de compte : vous pouvez en demander un.";
+/** Demandes de compte en attente, au plus (au-delà : refusées en attendant que les administrateurs fassent le tri). */
+const MAX_REQUESTS = 200;
 
 // --- E-mails ---
 
@@ -210,6 +220,23 @@ export function accounts(p: Platform): App {
       <p style="color:#777;font-size:13px">Pour vous connecter, cliquez sur « Se connecter » et saisissez cette adresse : vous recevrez un code par e-mail.</p>`),
     `${by} vous a créé un compte sur Duel : ${url}\nPour vous connecter, cliquez sur « Se connecter » et saisissez cette adresse : vous recevrez un code par e-mail.`);
 
+  const sendWelcome = (email: string, url: string) => sendMail(email, "Votre compte Duel est prêt",
+    mailBox(`<h2 style="margin:0 0 12px">Votre compte est prêt</h2>
+      <p>Votre demande de compte sur Duel a été acceptée.</p>
+      <p style="margin:22px 0"><a href="${escapeHtml(url)}" style="background:#1d4f7a;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Ouvrir le jeu</a></p>
+      <p style="color:#777;font-size:13px">Pour vous connecter, cliquez sur « Se connecter » et saisissez cette adresse : vous recevrez un code par e-mail.</p>`),
+    `Votre demande de compte sur Duel a été acceptée : ${url}\nPour vous connecter, cliquez sur « Se connecter » et saisissez cette adresse : vous recevrez un code par e-mail.`);
+  const sendRequestToAdmins = async (email: string, url: string) => {
+    const admins = await (await db()).all<{ email: string }>("SELECT email FROM users WHERE role = 'admin'");
+    const link = `${url}#joueurs`;
+    await Promise.all(admins.map((a) => sendMail(a.email, `Demande de compte : ${email}`,
+      mailBox(`<h2 style="margin:0 0 12px">Nouvelle demande de compte</h2>
+        <p><b>${escapeHtml(email)}</b> demande un compte sur Duel.</p>
+        <p style="margin:22px 0"><a href="${escapeHtml(link)}" style="background:#1d4f7a;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Accepter ou refuser</a></p>
+        <p style="color:#777;font-size:13px">La demande attend dans « Joueurs et invitations » (menu de votre compte).</p>`),
+      `${email} demande un compte sur Duel.\nAccepter ou refuser : ${link} (menu du compte, « Joueurs et invitations »).`)));
+  };
+
   /** Adresse publique du jeu (lien des invitations). */
   const appUrl = (req: Request) => {
     const fixed = p.env("APP_URL");
@@ -231,11 +258,8 @@ export function accounts(p: Platform): App {
     const d = await db();
     const email = normEmail((await readJson(req))?.email);
     if (!EMAIL.test(email) || email.length > 254) return json(400, { error: "Adresse e-mail invalide" });
-    if (!(await d.get("SELECT 1 AS x FROM users WHERE email = ?", email))) return json(403, { error: NO_ACCOUNT });
+    if (!(await d.get("SELECT 1 AS x FROM users WHERE email = ?", email))) return json(403, { error: NO_ACCOUNT, noAccount: true });
     const now = Date.now();
-    const ip = clientIp(req);
-    const recent = (perIp.get(ip) ?? []).filter((t) => now - t < 3_600_000);
-    if (recent.length >= 20) return json(429, { error: "Trop de demandes : réessayez plus tard" });
     const prev = await d.get<{ sent_at: number; sent_count: number; window_start: number }>(
       "SELECT sent_at, sent_count, window_start FROM login_codes WHERE email = ?", email);
     if (prev && now - prev.sent_at < RESEND_DELAY) {
@@ -243,16 +267,41 @@ export function accounts(p: Platform): App {
     }
     const sameWindow = prev && now - prev.window_start < 3_600_000;
     if (sameWindow && prev.sent_count >= CODES_PER_HOUR) return json(429, { error: "Trop de codes demandés : réessayez dans une heure" });
+    if (!ipAllowed(req, 20)) return json(429, { error: "Trop de demandes : réessayez plus tard" });
     const code = sixDigits();
     await d.run(`INSERT INTO login_codes (email, code_hash, expires_at, attempts, sent_at, sent_count, window_start)
       VALUES (?, ?, ?, 0, ?, 1, ?)
       ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0,
         sent_at = excluded.sent_at, sent_count = ?, window_start = ?`,
       email, await sha256(`${email}:${code}`), now + CODE_TTL, now, now, sameWindow ? prev.sent_count + 1 : 1, sameWindow ? prev.window_start : now);
+    if (!(await sendCode(email, code))) return json(502, { error: "L'e-mail n'a pas pu être envoyé : réessayez" });
+    return json(200, { ok: true });
+  };
+
+  /** Adresse IP sous la limite de demandes (codes, inscriptions) ? L'enregistre. */
+  const ipAllowed = (req: Request, max: number) => {
+    const now = Date.now();
+    const ip = clientIp(req);
+    const recent = (perIp.get(ip) ?? []).filter((t) => now - t < 3_600_000);
+    if (recent.length >= max) return false;
     recent.push(now);
     perIp.set(ip, recent);
     if (perIp.size > 10_000) perIp.clear();
-    if (!(await sendCode(email, code))) return json(502, { error: "L'e-mail n'a pas pu être envoyé : réessayez" });
+    return true;
+  };
+
+  const signup = async (req: Request) => {
+    const d = await db();
+    const email = normEmail((await readJson(req))?.email);
+    if (!EMAIL.test(email) || email.length > 254) return json(400, { error: "Adresse e-mail invalide" });
+    if (await d.get("SELECT 1 AS x FROM users WHERE email = ?", email)) return json(409, { error: "Cette adresse a déjà un compte : connectez-vous", hasAccount: true });
+    // Demande déjà faite : rien de plus (pas de nouvel e-mail aux administrateurs).
+    if (await d.get("SELECT 1 AS x FROM signup_requests WHERE email = ?", email)) return json(200, { ok: true });
+    if (!ipAllowed(req, 20)) return json(429, { error: "Trop de demandes : réessayez plus tard" });
+    const n = (await d.get<{ n: number }>("SELECT COUNT(*) AS n FROM signup_requests"))?.n ?? 0;
+    if (n >= MAX_REQUESTS) return json(429, { error: "Trop de demandes en attente : réessayez plus tard" });
+    await d.run("INSERT INTO signup_requests (email, created_at) VALUES (?, ?)", email, Date.now());
+    p.waitUntil(sendRequestToAdmins(email, appUrl(req)));
     return json(200, { ok: true });
   };
 
@@ -275,7 +324,7 @@ export function accounts(p: Platform): App {
     // Code utilisé : il ne sert plus (mais on garde l'historique des envois pour les limites).
     await d.run("UPDATE login_codes SET expires_at = 0 WHERE email = ?", email);
     const user = await d.get<{ id: number; role: Role }>("SELECT id, role FROM users WHERE email = ?", email);
-    if (!user) return json(403, { error: NO_ACCOUNT });
+    if (!user) return json(403, { error: NO_ACCOUNT, noAccount: true });
     await d.run("UPDATE users SET last_login = ? WHERE id = ?", now, user.id);
     const t = token();
     await d.run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", await sha256(t), user.id, now, now + SESSION_TTL);
@@ -293,6 +342,8 @@ export function accounts(p: Platform): App {
       i.email AS invitedBy, (SELECT COUNT(*) FROM decks d WHERE d.user_id = u.id) AS decks
     FROM users u LEFT JOIN users i ON i.id = u.invited_by ORDER BY u.created_at`);
 
+  const listRequests = async () => (await db()).all("SELECT email, created_at AS createdAt FROM signup_requests ORDER BY created_at");
+
   /** Routes d'administration (l'appelant est administrateur). */
   const admin = async (req: Request, path: string, me: User) => {
     const d = await db();
@@ -304,8 +355,23 @@ export function accounts(p: Platform): App {
       if (!EMAIL.test(email) || email.length > 254) return json(400, { error: "Adresse e-mail invalide" });
       if (await d.get("SELECT 1 AS x FROM users WHERE email = ?", email)) return json(409, { error: "Cette adresse a déjà un compte" });
       await d.run("INSERT INTO users (email, created_at, role, invited_by) VALUES (?, ?, ?, ?)", email, Date.now(), role, me.id);
+      await d.run("DELETE FROM signup_requests WHERE email = ?", email);
       const sent = await sendInvite(email, me.email, appUrl(req));
       return json(200, { users: await listUsers(), sent });
+    }
+    if (path === "/api/admin/requests" && req.method === "GET") return json(200, await listRequests());
+    if ((path === "/api/admin/requests/accept" || path === "/api/admin/requests/reject") && req.method === "POST") {
+      const body = await readJson(req);
+      const email = normEmail(body?.email);
+      if (!(await d.get("SELECT 1 AS x FROM signup_requests WHERE email = ?", email))) return json(404, { error: "Demande introuvable (déjà traitée ?)" });
+      await d.run("DELETE FROM signup_requests WHERE email = ?", email);
+      let sent = true;
+      if (path.endsWith("/accept")) {
+        const role: Role = body?.role === "admin" ? "admin" : "user";
+        await d.run("INSERT INTO users (email, created_at, role, invited_by) VALUES (?, ?, ?, ?) ON CONFLICT(email) DO NOTHING", email, Date.now(), role, me.id);
+        sent = await sendWelcome(email, appUrl(req));
+      }
+      return json(200, { users: await listUsers(), requests: await listRequests(), sent });
     }
     const m = /^\/api\/admin\/users\/(\d+)$/.exec(path);
     if (!m) return json(404, { error: "Inconnu" });
@@ -339,8 +405,13 @@ export function accounts(p: Platform): App {
       if (path === "/api/auth/code" && method === "POST") return await requestCode(req);
       if (path === "/api/auth/verify" && method === "POST") return await verify(req);
       if (path === "/api/auth/logout" && method === "POST") return await logout(req);
+      if (path === "/api/auth/signup" && method === "POST") return await signup(req);
       const user = await userOf(req);
-      if (path === "/api/me" && method === "GET") return user ? json(200, { email: user.email, role: user.role }) : json(401, { error: "Non connecté" });
+      if (path === "/api/me" && method === "GET") {
+        if (!user) return json(401, { error: "Non connecté" });
+        const pending = user.role === "admin" ? ((await (await db()).get<{ n: number }>("SELECT COUNT(*) AS n FROM signup_requests"))?.n ?? 0) : 0;
+        return json(200, { email: user.email, role: user.role, pending });
+      }
       if (!user) return json(401, { error: "Non connecté" });
       if (path.startsWith("/api/admin/")) {
         if (user.role !== "admin") return json(403, { error: "Réservé aux administrateurs" });

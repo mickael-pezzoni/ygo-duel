@@ -20,8 +20,11 @@ export interface AccountState {
   decks: DeckInfo[];
   /** Dernier échec d'enregistrement sur le serveur (réessayé à la prochaine modification). */
   syncError: string | null;
-  /** Fenêtre de connexion ouverte. */
+  /** Fenêtre de connexion ouverte (et sur quel onglet). */
   loginOpen: boolean;
+  loginMode: "login" | "signup";
+  /** Administrateurs : demandes de compte en attente. */
+  pending: number;
 }
 
 const CACHE_KEY = "ygo.accountDecks.v1";
@@ -37,10 +40,10 @@ const store = {
 
 function cachedAccount(): AccountState {
   const email = store.get(EMAIL_KEY);
-  if (!email) return { status: "checking", email: null, role: null, decks: loadCustomDecks(), syncError: null, loginOpen: false };
+  if (!email) return { status: "checking", email: null, role: null, decks: loadCustomDecks(), syncError: null, loginOpen: false, loginMode: "login", pending: 0 };
   let decks: DeckInfo[] = [];
   try { decks = JSON.parse(store.get(CACHE_KEY) ?? "[]") as DeckInfo[]; } catch { /* copie abîmée */ }
-  return { status: "checking", email, role: store.get(ROLE_KEY) === "admin" ? "admin" : "user", decks: Array.isArray(decks) ? decks : [], syncError: null, loginOpen: false };
+  return { status: "checking", email, role: store.get(ROLE_KEY) === "admin" ? "admin" : "user", decks: Array.isArray(decks) ? decks : [], syncError: null, loginOpen: false, loginMode: "login", pending: 0 };
 }
 
 let state: AccountState = cachedAccount();
@@ -65,12 +68,12 @@ async function api<T>(path: string, init?: RequestInit & { json?: unknown }): Pr
   return body as T;
 }
 
-function becomeUser(email: string, role: Role, decks: DeckInfo[]) {
+function becomeUser(email: string, role: Role, decks: DeckInfo[], pending = 0) {
   remote = new Map(decks.map((d) => [d.id, JSON.stringify(d)]));
   store.set(EMAIL_KEY, email);
   store.set(ROLE_KEY, role);
   store.set(CACHE_KEY, JSON.stringify(decks));
-  setState({ status: "user", email, role, decks, syncError: null });
+  setState({ status: "user", email, role, decks, syncError: null, pending });
 }
 
 function becomeGuest() {
@@ -84,8 +87,8 @@ function becomeGuest() {
 /** Au démarrage : session ouverte ? */
 async function check() {
   try {
-    const me = await api<{ email: string; role: Role }>("/api/me");
-    becomeUser(me.email, me.role, await api<DeckInfo[]>("/api/me/decks"));
+    const me = await api<{ email: string; role: Role; pending?: number }>("/api/me");
+    becomeUser(me.email, me.role, await api<DeckInfo[]>("/api/me/decks"), me.pending ?? 0);
   } catch (err) {
     // Serveur injoignable : on garde la copie locale du compte, sans rien perdre.
     if ((err as { status?: number }).status === 401) becomeGuest();
@@ -139,7 +142,13 @@ export function useAccount(): AccountState {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state);
 }
 
-export const openLogin = () => setState({ loginOpen: true });
+export const openLogin = (mode: "login" | "signup" = "login") => setState({ loginOpen: true, loginMode: mode });
+export const setPending = (pending: number) => setState({ pending });
+
+/** Demande de compte : les administrateurs sont prévenus et l'acceptent (ou non). */
+export async function requestSignup(email: string): Promise<void> {
+  await api("/api/auth/signup", { method: "POST", json: { email } });
+}
 export const closeLogin = () => setState({ loginOpen: false });
 
 /** Demande l'envoi d'un code de connexion. */
@@ -155,6 +164,7 @@ export async function verifyCode(email: string, code: string): Promise<number> {
   const me = await api<{ email: string; role: Role }>("/api/auth/verify", { method: "POST", json: { email, code } });
   const decks = await api<DeckInfo[]>("/api/me/decks");
   becomeUser(me.email, me.role, decks);
+  if (me.role === "admin") void api<{ pending?: number }>("/api/me").then((m) => setState({ pending: m.pending ?? 0 })).catch(() => {});
   const known = new Set(decks.map((d) => d.id));
   const added = loadCustomDecks().filter((d) => !known.has(d.id));
   if (added.length) { saveMyDecks([...decks, ...added]); flush(); }
@@ -179,10 +189,14 @@ export async function logout(): Promise<void> {
 }
 
 /** Administration des comptes (réservée aux administrateurs). */
+export interface SignupRequest { email: string; createdAt: number }
 export interface AccountRow { id: number; email: string; role: Role; createdAt: number; lastLogin: number | null; invitedBy: string | null; decks: number }
 export const adminApi = {
   users: () => api<AccountRow[]>("/api/admin/users"),
   invite: (email: string, role: Role) => api<{ users: AccountRow[]; sent: boolean }>("/api/admin/invite", { method: "POST", json: { email, role } }),
   setRole: (id: number, role: Role) => api<AccountRow[]>(`/api/admin/users/${id}`, { method: "PATCH", json: { role } }),
   remove: (id: number) => api<AccountRow[]>(`/api/admin/users/${id}`, { method: "DELETE", json: {} }),
+  requests: () => api<SignupRequest[]>("/api/admin/requests"),
+  accept: (email: string, role: Role) => api<{ users: AccountRow[]; requests: SignupRequest[]; sent: boolean }>("/api/admin/requests/accept", { method: "POST", json: { email, role } }),
+  reject: (email: string) => api<{ users: AccountRow[]; requests: SignupRequest[] }>("/api/admin/requests/reject", { method: "POST", json: { email } }),
 };

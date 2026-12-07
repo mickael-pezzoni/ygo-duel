@@ -1882,3 +1882,25 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   .banner { flex-wrap: wrap; }
   .banner__login { width: 100%; justify-content: center; }
 }
+
+/* ===== Inscription et demandes de compte ===== */
+.login__tabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.4); border: 1px solid #253248; margin-top: 4px; }
+.login__tabs button {
+  display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: #8d9bb0; padding: 6px 14px; border-radius: 999px;
+  cursor: pointer; font-weight: 700; font-size: 13px;
+}
+.login__tabs button:hover { color: #e6ebf0; }
+.login__tabs button.is-on { color: #1a1205; background: linear-gradient(180deg, #ffe7a3, #e0b04f); }
+.account__badge {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  font-size: 11px; font-weight: 800; color: #2a1603; background: linear-gradient(180deg, #ffd27a, #e0902f); box-shadow: 0 0 10px rgba(255,170,60,.5);
+}
+.account__menu .btn .account__badge { margin-left: auto; }
+.admin__requests { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 10px; background: rgba(224,176,79,.07); border: 1px solid rgba(224,176,79,.3); }
+.admin__requests h3 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; font-size: 14px; color: #f3d48a; }
+.admin__row--request .btn { flex: none; }
+.account__avatar--pending { background: radial-gradient(circle at 35% 30%, #cfd8e3, #6f7d8f); }
+.banner__actions { flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.banner__signup { font-size: 12px; color: #d9c08a; }
+.banner__signup:hover { color: #ffe7a3; }
+@media (max-width: 640px) { .banner__actions { width: 100%; } }
