@@ -3,7 +3,8 @@
  *   - le jeu compilé et les scripts Lua des cartes sont des fichiers statiques (dossier dist-cf/) ;
  *   - les routes /api/* et /data/pics|sounds/* passent par ce Worker (server/app.ts) ;
  *   - base des comptes : D1 (binding DB) ;
- *   - images des cartes et banlists : R2 si un bucket est lié (binding BLOBS), sinon le cache de Cloudflare.
+ *   - images des cartes, banlists et bruitages : R2 si un bucket est lié (binding BLOBS), sinon le cache de
+ *     Cloudflare (et pas de bruitages).
  */
 import { createApp } from "./app.ts";
 import type { App, BlobStore, Db, Platform } from "./platform.ts";
@@ -82,6 +83,8 @@ export default {
         env: (name) => (typeof env[name] === "string" ? (env[name] as string) : undefined),
         db: () => d1(env.DB),
         blobs: withSnapshot(blobStore(env), env.ASSETS),
+        // Bruitages déposés à la main dans R2 (sounds/<nom>.mp3).
+        sound: env.BLOBS ? async (name) => { const o = await env.BLOBS!.get(`sounds/${name}.mp3`); return o ? new Uint8Array(await o.arrayBuffer()) : null; } : undefined,
         waitUntil: (job) => { try { context?.waitUntil(job.catch(() => {})); } catch { /* requête déjà terminée */ } },
       };
       app = createApp(platform);

@@ -54,7 +54,7 @@ Première mise en place :
 
 ```bash
 npx wrangler login                       # autorise Wrangler sur votre compte Cloudflare
-npx wrangler d1 create ygo-duel          # puis recopier le database_id dans wrangler.jsonc
+npx wrangler d1 create ygo-duel          # son database_id va dans wrangler.jsonc (binding DB)
 # dans wrangler.jsonc : vars ADMIN_EMAILS, MAIL_FROM (et APP_URL une fois l'adresse connue)
 npx wrangler secret put RESEND_API_KEY   # clé Resend, chiffrée chez Cloudflare
 ```
@@ -65,9 +65,10 @@ Ensuite :
 - `npm run cf:preview` : envoie une nouvelle version **sans la publier** et affiche son adresse de test ;
 - `npm run cf:deploy` : publie (ou promouvoir une version testée : `npx wrangler versions deploy`).
 
-Images des cartes : sans bucket R2, elles sont gardées dans le cache de Cloudflare (efficace seulement sur
-un domaine personnalisé) ; avec R2 (`npx wrangler r2 bucket create ygo-duel`, puis décommenter
-`r2_buckets` dans `wrangler.jsonc`), elles sont gardées durablement. Pas de bruitages sur Cloudflare.
+Stockage R2 (bucket `ygo-duel`, binding `BLOBS`) : les images des cartes y sont gardées après le premier
+téléchargement, et les bruitages s'y déposent à la main (jamais dans le dépôt) :
+`npx wrangler r2 object put ygo-duel/sounds/draw.mp3 --file data/sounds/draw.mp3 --remote`.
+Sans R2, les images passent par le cache de Cloudflare (efficace seulement sur un domaine personnalisé) et il n'y a pas de bruitages.
 
 ## Comptes joueurs
 
