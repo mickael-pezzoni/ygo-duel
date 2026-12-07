@@ -19,7 +19,7 @@ import { setSounds, sfx, soundsOn } from "./sounds.ts";
 import { cardName, describeEffect, hintText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { useAccount } from "./account.ts";
-import { AccountBanner, AccountButton } from "./AccountPanel.tsx";
+import { AccountButton, AccountPill } from "./AccountPanel.tsx";
 import { DeckBuilder } from "./DeckBuilder.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
@@ -177,9 +177,9 @@ function DeckPicker({ side, label, value, all, onChange, options }: {
         </div>
         <button className="vs__arrow" onClick={() => step(1)} aria-label="Deck suivant"><ChevronRight size={20} aria-hidden /></button>
       </div>
-      <div className="vs__counts">
-        <span className={n < 40 || n > 60 ? "warn" : ""}>{n} cartes</span>
-        <span>Extra {deck?.extra.length ?? 0}</span>
+      {/* Détails discrets : le nombre de cartes en info-bulle, affiché seulement s'il pose problème. */}
+      <div className="vs__counts" title={`${n} cartes · Extra ${deck?.extra.length ?? 0}`}>
+        {(n < 40 || n > 60) && <span className="warn">{n} cartes</span>}
         {deck?.format && <span className={`fmt fmt--${deck.format}`}>{formatInfo(deck.format).short}</span>}
       </div>
       {(n < 40 || n > 60) && <small className="warn">Un deck fait 40 à 60 cartes</small>}
@@ -191,8 +191,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: [T, string][]; onChange(v: T): void;
 }) {
   return (
-    <div className="seg">
-      <span className="seg__label">{label}</span>
+    <div className="seg" role="group" aria-label={label}>
       <div className="seg__opts">
         {options.map(([v, text]) => (
           <button key={v} className={v === value ? "is-on" : ""} onClick={() => onChange(v)}>{text}</button>
@@ -256,10 +255,9 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
   return (
     <div className="setup">
       <div className="setup__title">
-        <small>Préparer le duel</small>
         <h2>Choisissez vos armes</h2>
       </div>
-      <AccountBanner onManageDecks={onManageDecks} />
+      <AccountPill />
       <div className="vs">
         <DeckPicker side="me" label="Vous" value={myDeck} all={all} options={deckOptions} onChange={setMyDeck} />
         <div className="vs__mid"><span>VS</span></div>
@@ -267,7 +265,7 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
       </div>
       <div className="setup__options">
         <Segmented<"yes" | "no" | "random"> label="Qui commence ?" value={first} onChange={setFirst}
-          options={[["random", "Pile ou face"], ["yes", "Moi"], ["no", "L'IA"]]} />
+          options={[["random", "Pile ou face"], ["yes", "Moi d'abord"], ["no", "L'IA d'abord"]]} />
         <Segmented<PlayerKind> label="Adversaire" value={ai} onChange={setAi}
           options={[["heuristic", "Stratège"], ["random", "Débutant"]]} />
       </div>
@@ -283,11 +281,11 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
       <p className="setup__note" title={`Moteur EDOPro prêt en ${loadMs} ms`}>
         {myFormat.id === "libre" ? "" : `${myFormat.label} · `}{RULES_LABEL[myFormat.rules]}
         <span className="setup__dot">·</span>
-        <button className="linkbtn" onClick={onManageDecks}>Créer ou importer un deck <ArrowRight size={14} aria-hidden /></button>
-      </p>
-      <p className="setup__legal">
-        Projet de fan gratuit et non officiel, sans lien avec Konami. Yu-Gi-Oh!, les textes et les illustrations des cartes
-        appartiennent à leurs ayants droit.
+        <button className="linkbtn" onClick={onManageDecks}>Créer ou importer un deck</button>
+        <span className="setup__dot">·</span>
+        <span title="Projet de fan gratuit et non officiel, sans lien avec Konami. Yu-Gi-Oh!, les textes et les illustrations des cartes appartiennent à leurs ayants droit.">
+          Projet de fan non officiel, sans lien avec Konami
+        </span>
       </p>
     </div>
   );

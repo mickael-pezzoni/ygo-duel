@@ -38,8 +38,8 @@ export function AccountButton({ compact }: { compact?: boolean }) {
           )}
         </button>
       ) : (
-        <button className="account__btn account__btn--login" onClick={() => openLogin()} disabled={account.status === "checking"}>
-          <LogIn {...ICON} />{!compact && "Se connecter"}
+        <button className="account__btn account__btn--login" title="Se connecter" onClick={() => openLogin()} disabled={account.status === "checking"}>
+          <LogIn {...ICON} />{!compact && <span className="account__label">Se connecter</span>}
         </button>
       )}
       {menu && account.status === "user" && (
@@ -317,35 +317,17 @@ function AdminModal({ me, onClose }: { me: string; onClose(): void }) {
 }
 
 /**
- * Bandeau de l'écran d'accueil : invitation à se connecter (sans compte), ou accueil du joueur connecté.
- * Même hauteur dans tous les cas : l'écran ne bouge pas quand l'état du compte arrive.
+ * Écran d'accueil, sans compte : une ligne discrète sous le titre pour se connecter ou demander un compte.
+ * Connecté (ou session connue en cours de vérification) : rien, le compte est en haut à droite.
  */
-export function AccountBanner({ onManageDecks }: { onManageDecks(): void }) {
+export function AccountPill() {
   const account = useAccount();
-  if (account.status === "user") {
-    const n = account.decks.length;
-    return (
-      <div className="banner banner--user">
-        <span className="account__avatar banner__avatar">{(account.email ?? "?")[0]!.toUpperCase()}</span>
-        <div className="banner__text">
-          <b>Bon retour{account.email ? `, ${account.email.split("@")[0]}` : ""} !</b>
-          <small>{n ? `${n} deck${n > 1 ? "s" : ""} enregistré${n > 1 ? "s" : ""} sur votre compte` : "Aucun deck sur votre compte pour l'instant"}</small>
-        </div>
-        <button className="btn banner__btn" onClick={onManageDecks}>Mes decks</button>
-      </div>
-    );
-  }
+  if (account.status === "user" || account.email) return null;
   return (
-    <div className="banner" style={account.status === "checking" ? { visibility: "hidden" } : undefined}>
-      <span className="banner__icon" aria-hidden><CloudUpload size={22} /></span>
-      <div className="banner__text">
-        <b>Gardez vos decks partout</b>
-        <small>Sans compte, ils ne restent que dans ce navigateur. Connexion par simple code reçu par e-mail.</small>
-      </div>
-      <div className="banner__actions">
-        <button className="banner__login" onClick={() => openLogin()}><LogIn size={17} aria-hidden />Se connecter</button>
-        <button className="linkbtn banner__signup" onClick={() => openLogin("signup")}>Pas de compte ? En demander un</button>
-      </div>
+    <div className="accpill" style={account.status === "checking" ? { visibility: "hidden" } : undefined}>
+      <span>Sans compte, vos decks restent dans ce navigateur.</span>
+      <button className="accpill__login" onClick={() => openLogin()}>Se connecter</button>
+      <button className="linkbtn accpill__signup" onClick={() => openLogin("signup")}>Créer un compte</button>
     </div>
   );
 }

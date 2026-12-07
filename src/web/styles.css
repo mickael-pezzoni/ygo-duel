@@ -866,7 +866,6 @@ select {
 
 .setup__options { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; }
 .seg { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.seg__label { font-size: 11px; color: #8d9bb0; text-transform: uppercase; letter-spacing: .16em; }
 .seg__opts { display: flex; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.45); border: 1px solid #253248; }
 .seg__opts button {
   border: 0; background: none; color: #8d9bb0; padding: 6px 16px; border-radius: 999px; cursor: pointer; font-weight: 700; font-size: 13px;
@@ -1843,45 +1842,22 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .admin__confirm { display: flex; gap: 4px; }
 .topbar { z-index: 40; }
 
-/* ===== Écran d'accueil : bandeau du compte ===== */
-.setup { gap: 18px; }
-.banner {
-  display: flex; align-items: center; gap: 14px; width: min(640px, 100%); min-height: 76px; padding: 10px 12px 10px 14px;
-  border-radius: 14px; position: relative; overflow: hidden;
-  background: linear-gradient(100deg, rgba(201,164,92,.16), rgba(201,164,92,.05) 55%, rgba(20,26,36,.6));
-  border: 1px solid rgba(224,176,79,.45);
-  box-shadow: 0 0 0 1px rgba(0,0,0,.5), 0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,240,200,.12);
+/* ===== Écran d'accueil : ligne du compte (sans compte), pied de page ===== */
+.setup { gap: 22px; }
+.accpill {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 6px 8px 6px 16px;
+  border-radius: 999px; border: 1px solid rgba(201,164,92,.35); background: rgba(40,32,18,.45); font-size: 13px; color: #b9ad94;
 }
-.banner::after { /* reflet qui passe de temps en temps */
-  content: ""; position: absolute; top: 0; bottom: 0; width: 30%; left: -40%; pointer-events: none;
-  background: linear-gradient(100deg, transparent, rgba(255,230,170,.12), transparent); animation: banner-shine 7s ease-in-out infinite;
-}
-@keyframes banner-shine { 0%, 70% { left: -40%; } 100% { left: 130%; } }
-.banner__icon {
-  flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #ffe7a3;
-  background: radial-gradient(circle at 35% 30%, rgba(255,231,163,.3), rgba(160,110,30,.25)); box-shadow: 0 0 0 1px rgba(224,176,79,.55), 0 0 18px rgba(224,176,79,.25);
-}
-.banner__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; text-align: left; }
-.banner__text b { font-size: 15px; color: #fff3d2; letter-spacing: .02em; }
-.banner__text small { font-size: 12.5px; color: #b9ad94; line-height: 1.35; }
-.banner__login {
-  flex: none; display: inline-flex; align-items: center; gap: 8px; border: 0; cursor: pointer; padding: 11px 20px; border-radius: 10px;
-  font-size: 14px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #2a1603;
-  background: linear-gradient(180deg, #fff0b8, #f0bd4f 45%, #c7841f);
-  box-shadow: 0 0 0 1px #6b4410, 0 0 18px rgba(255,170,60,.35), 0 6px 14px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.6);
+.accpill__login {
+  border: 0; cursor: pointer; padding: 6px 15px; border-radius: 999px; font-weight: 800; font-size: 13px; color: #2a1603;
+  background: linear-gradient(180deg, #fff0b8, #f0bd4f 45%, #d79a2c); box-shadow: 0 0 14px rgba(255,170,60,.3), inset 0 1px 0 rgba(255,255,255,.6);
   transition: transform .12s, box-shadow .2s;
 }
-.banner__login:hover { transform: translateY(-1px) scale(1.03); box-shadow: 0 0 0 1px #6b4410, 0 0 28px rgba(255,170,60,.6), 0 8px 16px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.6); }
-.banner--user { background: linear-gradient(100deg, rgba(79,179,255,.1), rgba(20,26,36,.6) 60%); border-color: rgba(120,170,220,.3); }
-.banner--user::after { display: none; }
-.banner__avatar { width: 42px; height: 42px; font-size: 18px; flex: none; }
-.banner__btn { flex: none; }
-.setup .setup__note { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.accpill__login:hover { transform: scale(1.04); box-shadow: 0 0 22px rgba(255,170,60,.55), inset 0 1px 0 rgba(255,255,255,.6); }
+.accpill__signup { font-size: 13px; padding-right: 8px; }
+.setup .setup__note { margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: #5f6b7c; }
+.setup .setup__note .linkbtn { font-size: 11.5px; color: #7f95b8; }
 .setup__dot { color: #4a5568; }
-@media (max-width: 640px) {
-  .banner { flex-wrap: wrap; }
-  .banner__login { width: 100%; justify-content: center; }
-}
 
 /* ===== Inscription et demandes de compte ===== */
 .login__tabs { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(0,0,0,.4); border: 1px solid #253248; margin-top: 4px; }
@@ -1900,8 +1876,10 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .admin__requests h3 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; font-size: 14px; color: #f3d48a; }
 .admin__row--request .btn { flex: none; }
 .account__avatar--pending { background: radial-gradient(circle at 35% 30%, #cfd8e3, #6f7d8f); }
-.banner__actions { flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; }
-.banner__signup { font-size: 12px; color: #d9c08a; }
-.banner__signup:hover { color: #ffe7a3; }
-@media (max-width: 640px) { .banner__actions { width: 100%; } }
-.setup__legal { margin: 6px 0 0; max-width: 560px; text-align: center; font-size: 11px; line-height: 1.45; color: #5f6b7c; }
+.vs__counts:empty { display: none; }
+/* Petits écrans : le haut tient sur une ligne (sous-titre du logo et libellés du compte masqués). */
+@media (max-width: 720px) {
+  .logo small, .account__label, .account__btn .account__email { display: none; }
+  .account__btn--login { padding: 0 9px; }
+  .accpill { border-radius: 14px; padding: 8px 12px; }
+}
