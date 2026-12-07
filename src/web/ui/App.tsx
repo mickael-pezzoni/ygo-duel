@@ -19,7 +19,7 @@ import { setSounds, sfx, soundsOn } from "./sounds.ts";
 import { cardName, describeEffect, hintText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { useAccount } from "./account.ts";
-import { AccountButton } from "./AccountPanel.tsx";
+import { AccountBanner, AccountButton } from "./AccountPanel.tsx";
 import { DeckBuilder } from "./DeckBuilder.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
@@ -259,6 +259,7 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
         <small>Préparer le duel</small>
         <h2>Choisissez vos armes</h2>
       </div>
+      <AccountBanner onManageDecks={onManageDecks} />
       <div className="vs">
         <DeckPicker side="me" label="Vous" value={myDeck} all={all} options={deckOptions} onChange={setMyDeck} />
         <div className="vs__mid"><span>VS</span></div>
@@ -279,10 +280,10 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
         myDeck: toChoice(myDeck), oppDeck: toChoice(oppDeck), ai, rules: myFormat.rules,
         goFirst: first === "random" ? Math.random() < 0.5 : first === "yes",
       })}>Duel !</button>
-      <p className="setup__note">
-        Créez ou importez vos decks dans{" "}
-        <button className="linkbtn" onClick={onManageDecks}>Mes decks <ArrowRight size={14} aria-hidden /></button>
-        {" "}· moteur EDOPro prêt en {loadMs} ms · {myFormat.id === "libre" ? "" : `${myFormat.label} : `}{RULES_LABEL[myFormat.rules]}
+      <p className="setup__note" title={`Moteur EDOPro prêt en ${loadMs} ms`}>
+        {myFormat.id === "libre" ? "" : `${myFormat.label} · `}{RULES_LABEL[myFormat.rules]}
+        <span className="setup__dot">·</span>
+        <button className="linkbtn" onClick={onManageDecks}>Créer ou importer un deck <ArrowRight size={14} aria-hidden /></button>
       </p>
     </div>
   );

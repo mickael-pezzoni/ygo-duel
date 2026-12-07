@@ -238,3 +238,34 @@ function AdminModal({ me, onClose }: { me: string; onClose(): void }) {
     </div>
   );
 }
+
+/**
+ * Bandeau de l'écran d'accueil : invitation à se connecter (sans compte), ou accueil du joueur connecté.
+ * Même hauteur dans tous les cas : l'écran ne bouge pas quand l'état du compte arrive.
+ */
+export function AccountBanner({ onManageDecks }: { onManageDecks(): void }) {
+  const account = useAccount();
+  if (account.status === "user") {
+    const n = account.decks.length;
+    return (
+      <div className="banner banner--user">
+        <span className="account__avatar banner__avatar">{(account.email ?? "?")[0]!.toUpperCase()}</span>
+        <div className="banner__text">
+          <b>Bon retour{account.email ? `, ${account.email.split("@")[0]}` : ""} !</b>
+          <small>{n ? `${n} deck${n > 1 ? "s" : ""} enregistré${n > 1 ? "s" : ""} sur votre compte` : "Aucun deck sur votre compte pour l'instant"}</small>
+        </div>
+        <button className="btn banner__btn" onClick={onManageDecks}>Mes decks</button>
+      </div>
+    );
+  }
+  return (
+    <div className="banner" style={account.status === "checking" ? { visibility: "hidden" } : undefined}>
+      <span className="banner__icon" aria-hidden><CloudUpload size={22} /></span>
+      <div className="banner__text">
+        <b>Gardez vos decks partout</b>
+        <small>Sans compte, ils ne restent que dans ce navigateur. Connexion par simple code reçu par e-mail.</small>
+      </div>
+      <button className="banner__login" onClick={openLogin}><LogIn size={17} aria-hidden />Se connecter</button>
+    </div>
+  );
+}
