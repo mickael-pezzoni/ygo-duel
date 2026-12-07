@@ -8,7 +8,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, join, normalize, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { createApp } from "./app.ts";
+import { createServices } from "./app.ts";
+import { acceptWebSocket } from "./nodeWs.ts";
+import type { PartyConn } from "./party.ts";
+import { localRooms, PARTY_CODE } from "./parties.ts";
+import type { Duplex } from "node:stream";
 import type { Db, Platform } from "./platform.ts";
 
 export interface NodeDirs {
@@ -64,30 +68,40 @@ export function nodePlatform(dirs: NodeDirs, env: Record<string, string | undefi
 }
 
 type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
+/** Demande de passage en WebSocket (événement « upgrade » du serveur HTTP) : traitée si elle concerne une partie. */
+type Upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean;
 
-/** Branche les routes du serveur sur un serveur HTTP Node (ou un middleware Connect, comme celui de Vite). */
-export function nodeHandler(dirs: NodeDirs): Middleware {
-  const app = createApp(nodePlatform(dirs));
-  return (req, res, next) => {
+/** Requête Node → Request standard. */
+function toRequest(req: IncomingMessage, withBody: boolean): Request {
+  const encrypted = (req.socket as { encrypted?: boolean }).encrypted === true;
+  const url = `${encrypted ? "https" : "http"}://${req.headers.host ?? "localhost"}${req.url ?? "/"}`;
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (v === undefined || k.startsWith(":")) continue;
+    headers.set(k, Array.isArray(v) ? v.join(", ") : v);
+  }
+  // Adresse du client vue par Node (en-tête interne : celui envoyé par le client est remplacé).
+  headers.delete("cf-connecting-ip");
+  headers.set("x-client-ip", req.socket.remoteAddress ?? "");
+  const hasBody = withBody && req.method !== "GET" && req.method !== "HEAD" && (req.url ?? "").startsWith("/api/");
+  return new Request(url, {
+    method: req.method,
+    headers,
+    body: hasBody ? (Readable.toWeb(req) as ReadableStream) : undefined,
+    ...(hasBody ? { duplex: "half" } : {}),
+  } as RequestInit);
+}
+
+/**
+ * Branche les routes du serveur sur un serveur HTTP Node (ou un middleware Connect, comme celui de Vite).
+ * `upgrade` : à brancher sur l'événement « upgrade » du serveur HTTP (parties en ligne).
+ */
+export function nodeHandler(dirs: NodeDirs): Middleware & { upgrade: Upgrade } {
+  const { app, parties } = createServices(nodePlatform(dirs));
+  const rooms = localRooms(parties.db);
+  const handler: Middleware = (req, res, next) => {
     void (async () => {
-      const encrypted = (req.socket as { encrypted?: boolean }).encrypted === true;
-      const url = `${encrypted ? "https" : "http"}://${req.headers.host ?? "localhost"}${req.url ?? "/"}`;
-      const headers = new Headers();
-      for (const [k, v] of Object.entries(req.headers)) {
-        if (v === undefined || k.startsWith(":")) continue;
-        headers.set(k, Array.isArray(v) ? v.join(", ") : v);
-      }
-      // Adresse du client vue par Node (en-tête interne : celui envoyé par le client est remplacé).
-      headers.delete("cf-connecting-ip");
-      headers.set("x-client-ip", req.socket.remoteAddress ?? "");
-      const hasBody = req.method !== "GET" && req.method !== "HEAD" && (req.url ?? "").startsWith("/api/");
-      const request = new Request(url, {
-        method: req.method,
-        headers,
-        body: hasBody ? (Readable.toWeb(req) as ReadableStream) : undefined,
-        ...(hasBody ? { duplex: "half" } : {}),
-      } as RequestInit);
-      const response = await app(request);
+      const response = await app(toRequest(req, true));
       if (!response) return next();
       res.statusCode = response.status;
       response.headers.forEach((value, key) => { if (key !== "set-cookie") res.setHeader(key, value); });
@@ -102,4 +116,31 @@ export function nodeHandler(dirs: NodeDirs): Middleware {
       res.end();
     });
   };
+  const upgrade: Upgrade = (req, socket) => {
+    const m = /^\/api\/parties\/([A-Z0-9]{6})\/ws(?:\?|$)/.exec(req.url ?? "");
+    if (!m) return false;
+    const code = m[1]!;
+    const refuse = (status: number) => { socket.end(`HTTP/1.1 ${status} Refus\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); };
+    void (async () => {
+      if (!PARTY_CODE.test(code)) return refuse(404);
+      const id = await parties.identity(toRequest(req, false));
+      if (id instanceof Response) return refuse(id.status);
+      if (!(await (await parties.db()).get("SELECT 1 AS x FROM parties WHERE code = ?", code))) return refuse(404);
+      const ws = acceptWebSocket(req, socket);
+      if (!ws) return refuse(400);
+      const { room, conns } = rooms.get(code);
+      const conn: PartyConn = { seat: null, send: (t) => ws.send(t), close: (c, r) => ws.close(c, r) };
+      conns.add(conn);
+      ws.onMessage = (text) => { void room.message(conn, text); };
+      ws.onClose = () => {
+        void room.close(conn).finally(() => { conns.delete(conn); rooms.release(code); });
+      };
+      await room.open(conn, id);
+    })().catch((err) => {
+      console.error("[parties]", err);
+      socket.destroy();
+    });
+    return true;
+  };
+  return Object.assign(handler, { upgrade });
 }

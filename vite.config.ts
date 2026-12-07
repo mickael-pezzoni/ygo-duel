@@ -13,7 +13,7 @@ for (const key of ["ADMIN_EMAILS", "RESEND_API_KEY", "MAIL_FROM", "APP_URL", "DB
   if (env[key] && !process.env[key]) process.env[key] = env[key];
 }
 
-/** Routes serveur (scripts des cartes, images, relais YGOPRODeck, comptes) : voir server/app.ts. */
+/** Routes serveur (scripts des cartes, images, relais YGOPRODeck, comptes, parties en ligne) : voir server/app.ts. */
 function api(): Plugin {
   const handler = nodeHandler({
     scripts: fileURLToPath(new URL("./data/CardScripts/", import.meta.url)),
@@ -22,8 +22,15 @@ function api(): Plugin {
   });
   return {
     name: "ygo-api",
-    configureServer: (server) => { server.middlewares.use(handler); },
-    configurePreviewServer: (server) => { server.middlewares.use(handler); },
+    configureServer: (server) => {
+      server.middlewares.use(handler);
+      // Parties en ligne : WebSocket (la connexion de rechargement à chaud de Vite n'est pas concernée).
+      server.httpServer?.on("upgrade", handler.upgrade);
+    },
+    configurePreviewServer: (server) => {
+      server.middlewares.use(handler);
+      server.httpServer.on("upgrade", handler.upgrade);
+    },
   };
 }
 

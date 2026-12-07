@@ -5,6 +5,8 @@
  *   /duel        duel en cours
  *   /decks       galerie des decks
  *   /decks/<id>  édition d'un deck
+ *   /en-ligne    parties en ligne (hall)
+ *   /partie/<code>  une partie en ligne (salle d'attente, puis duel)
  */
 import { useCallback, useEffect, useState } from "react";
 
@@ -13,18 +15,29 @@ const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 export type Route =
   | { page: "setup" }
   | { page: "duel" }
-  | { page: "decks"; deckId: string | null };
+  | { page: "decks"; deckId: string | null }
+  | { page: "online" }
+  | { page: "party"; code: string };
 
 function parse(pathname: string): Route {
   const path = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname;
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] === "duel") return { page: "duel" };
   if (parts[0] === "decks") return { page: "decks", deckId: parts[1] ?? null };
+  if (parts[0] === "en-ligne") return { page: "online" };
+  if (parts[0] === "partie" && parts[1]) {
+    const code = parts[1].toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (/^[A-Z0-9]{6}$/.test(code)) return { page: "party", code };
+  }
   return { page: "setup" };
 }
 
 export function routePath(r: Route): string {
-  const path = r.page === "duel" ? "/duel" : r.page === "decks" ? `/decks${r.deckId ? `/${encodeURIComponent(r.deckId)}` : ""}` : "/";
+  const path = r.page === "duel" ? "/duel"
+    : r.page === "decks" ? `/decks${r.deckId ? `/${encodeURIComponent(r.deckId)}` : ""}`
+    : r.page === "online" ? "/en-ligne"
+    : r.page === "party" ? `/partie/${r.code}`
+    : "/";
   return BASE + path;
 }
 

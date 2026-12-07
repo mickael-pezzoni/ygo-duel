@@ -90,5 +90,8 @@ const server = createServer((req, res) => {
   });
 });
 
+// Parties en ligne : connexions WebSocket.
+server.on("upgrade", (req, socket, head) => { if (!api.upgrade(req, socket, head)) socket.destroy(); });
+
 server.listen(PORT, () => console.log(`ygo-duel : http://localhost:${PORT}`));
 for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => server.close(() => process.exit(0)));

@@ -4,9 +4,12 @@
  *   - les routes /api/* et /data/pics|sounds/* passent par ce Worker (server/app.ts) ;
  *   - base des comptes : D1 (binding DB) ;
  *   - images des cartes, banlists et bruitages : R2 si un bucket est lié (binding BLOBS), sinon le cache de
- *     Cloudflare (et pas de bruitages).
+ *     Cloudflare (et pas de bruitages) ;
+ *   - parties en ligne : un Durable Object par partie (binding PARTIES, classe PartyRoomDO), WebSocket en veille
+ *     (« hibernation ») quand personne ne joue.
  */
 import { createApp } from "./app.ts";
+import { PartyRoom, type Identity, type PartyConn, type PartyStore, type RoomState } from "./party.ts";
 import type { App, BlobStore, Db, Platform } from "./platform.ts";
 
 // Types minimaux des services Cloudflare utilisés (évite d'imposer les types globaux des Workers au projet).
@@ -23,11 +26,34 @@ interface R2Bucket {
 }
 interface Fetcher { fetch(req: Request): Promise<Response> }
 interface ExecutionContext { waitUntil(p: Promise<unknown>): void }
+interface DurableObjectNamespace { idFromName(name: string): unknown; get(id: unknown): Fetcher }
+interface CfWebSocket {
+  accept(): void;
+  send(text: string): void;
+  close(code?: number, reason?: string): void;
+  serializeAttachment(v: unknown): void;
+  deserializeAttachment(): unknown;
+}
+interface DurableObjectStorage {
+  get<T>(key: string): Promise<T | undefined>;
+  put(key: string, value: unknown): Promise<void>;
+  delete(keys: string[]): Promise<number>;
+  list<T>(options: { prefix: string }): Promise<Map<string, T>>;
+}
+interface DurableObjectState {
+  storage: DurableObjectStorage;
+  acceptWebSocket(ws: CfWebSocket): void;
+  getWebSockets(): CfWebSocket[];
+  setWebSocketAutoResponse(pair: unknown): void;
+}
+declare const WebSocketPair: new () => { 0: CfWebSocket; 1: CfWebSocket };
+declare const WebSocketRequestResponsePair: new (request: string, response: string) => unknown;
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   BLOBS?: R2Bucket;
+  PARTIES?: DurableObjectNamespace;
   [name: string]: unknown;
 }
 
@@ -85,6 +111,13 @@ export default {
         blobs: withSnapshot(blobStore(env), env.ASSETS),
         // Bruitages déposés à la main dans R2 (sounds/<nom>.mp3).
         sound: env.BLOBS ? async (name) => { const o = await env.BLOBS!.get(`sounds/${name}.mp3`); return o ? new Uint8Array(await o.arrayBuffer()) : null; } : undefined,
+        partySocket: env.PARTIES ? async (req, code, id) => {
+          const ns = env.PARTIES!;
+          const headers = new Headers(req.headers);
+          headers.set("x-party-code", code);
+          headers.set("x-party-id", JSON.stringify(id));
+          return ns.get(ns.idFromName(code)).fetch(new Request(req.url, { headers }));
+        } : undefined,
         waitUntil: (job) => { try { context?.waitUntil(job.catch(() => {})); } catch { /* requête déjà terminée */ } },
       };
       app = createApp(platform);
@@ -98,3 +131,86 @@ export default {
     return env.ASSETS.fetch(req);
   },
 };
+
+/** Stockage d'une salle dans celui du Durable Object : l'état, et un coup par clé (« m:000042 »). */
+function doStore(storage: DurableObjectStorage): PartyStore {
+  const key = (i: number) => `m:${String(i).padStart(6, "0")}`;
+  return {
+    load: async () => (await storage.get<RoomState>("state")) ?? null,
+    save: (s) => storage.put("state", s),
+    moves: async () => [...(await storage.list<string>({ prefix: "m:" })).values()],
+    append: (i, move) => storage.put(key(i), move),
+    clearMoves: async () => {
+      const keys = [...(await storage.list<string>({ prefix: "m:" })).keys()];
+      for (let i = 0; i < keys.length; i += 128) await storage.delete(keys.slice(i, i + 128));
+    },
+  };
+}
+
+interface Attachment { code: string; seat: 0 | 1 | null }
+
+/**
+ * Une partie en ligne. Les connexions sont confiées au runtime (hibernation) : l'objet peut être déchargé
+ * entre deux messages, la salle est alors reconstruite d'après son stockage et les pièces jointes des connexions.
+ */
+export class PartyRoomDO {
+  private room: PartyRoom | null = null;
+  private readonly conns = new WeakMap<CfWebSocket, PartyConn>();
+
+  constructor(private readonly ctx: DurableObjectState, private readonly env: Env) {
+    // Battements de cœur du navigateur : réponse automatique, sans réveiller l'objet.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  private conn(ws: CfWebSocket): PartyConn {
+    let c = this.conns.get(ws);
+    if (!c) {
+      c = {
+        get seat() { return (ws.deserializeAttachment() as Attachment | null)?.seat ?? null; },
+        set seat(seat) { ws.serializeAttachment({ ...(ws.deserializeAttachment() as Attachment), seat }); },
+        send: (text) => ws.send(text),
+        close: (code, reason) => ws.close(code, reason),
+      };
+      this.conns.set(ws, c);
+    }
+    return c;
+  }
+
+  private roomFor(code: string): PartyRoom {
+    this.room ??= new PartyRoom(code, {
+      store: doStore(this.ctx.storage),
+      db: async () => d1(this.env.DB),
+      conns: () => this.ctx.getWebSockets().map((ws) => this.conn(ws)),
+    });
+    return this.room;
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const code = req.headers.get("x-party-code") ?? "";
+    const id = JSON.parse(req.headers.get("x-party-id") ?? "null") as Identity | null;
+    if (!code || !id) return new Response(null, { status: 400 });
+    const pair = new WebSocketPair();
+    const client = pair[0], server = pair[1];
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ code, seat: null } satisfies Attachment);
+    await this.roomFor(code).open(this.conn(server), id);
+    return new Response(null, { status: 101, webSocket: client } as ResponseInit);
+  }
+
+  async webSocketMessage(ws: CfWebSocket, message: string | ArrayBuffer) {
+    if (typeof message !== "string") return;
+    const code = (ws.deserializeAttachment() as Attachment | null)?.code;
+    if (code) await this.roomFor(code).message(this.conn(ws), message);
+  }
+
+  async webSocketClose(ws: CfWebSocket, code: number) {
+    const room = (ws.deserializeAttachment() as Attachment | null)?.code;
+    if (room) await this.roomFor(room).close(this.conn(ws));
+    try { ws.close(code === 1005 ? 1000 : code, "fermée"); } catch { /* déjà fermée */ }
+  }
+
+  async webSocketError(ws: CfWebSocket) {
+    const room = (ws.deserializeAttachment() as Attachment | null)?.code;
+    if (room) await this.roomFor(room).close(this.conn(ws));
+  }
+}

@@ -6,7 +6,8 @@
  *   POST   /api/auth/verify  { email, code }   ouvre la session (cookie HttpOnly)
  *   POST   /api/auth/logout                    ferme la session
  *   POST   /api/auth/signup  { email }         demande de compte : les administrateurs sont prévenus par e-mail
- *   GET    /api/me                             { email, role } ou 401
+ *   GET    /api/me                             { id, email, role, name, pseudo, pending } ou 401 (note la présence)
+ *   PUT    /api/me/name      { name }          pseudo (parties en ligne, amis) ; 409 s'il est pris
  *   GET    /api/me/decks                       decks du compte
  *   PUT    /api/me/decks/<id>   deck           crée ou remplace un deck
  *   DELETE /api/me/decks/<id>                  supprime un deck
@@ -27,6 +28,9 @@
  *   APP_URL         adresse publique du jeu, pour le lien des invitations (sinon : déduite de la requête)
  */
 import type { App, Db, Platform } from "./platform.ts";
+import { clientIp, cookie, isHttps, json, readJson as readJsonRaw, same, sha256, token } from "./util.ts";
+
+const readJson = (req: Request) => readJsonRaw(req, MAX_BODY);
 
 const CODE_TTL = 10 * 60_000;
 const CODE_ATTEMPTS = 5;
@@ -84,27 +88,18 @@ async function prepare(db: Db, adminEmails: string | undefined) {
   const cols = (await db.all<{ name: string }>("PRAGMA table_info(users)")).map((c) => c.name);
   if (!cols.includes("role")) await db.run("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
   if (!cols.includes("invited_by")) await db.run("ALTER TABLE users ADD COLUMN invited_by INTEGER");
+  // Pseudo (affiché aux autres joueurs, unique) et dernière activité (amis « en ligne »).
+  if (!cols.includes("name")) await db.run("ALTER TABLE users ADD COLUMN name TEXT");
+  if (!cols.includes("last_seen")) await db.run("ALTER TABLE users ADD COLUMN last_seen INTEGER");
+  await db.run("CREATE UNIQUE INDEX IF NOT EXISTS users_name ON users (name COLLATE NOCASE)");
   // Administrateurs déclarés par la configuration.
   for (const email of (adminEmails ?? "").split(",").map((e) => e.trim().toLowerCase()).filter((e) => EMAIL.test(e))) {
     await db.run("INSERT INTO users (email, created_at, role) VALUES (?, ?, 'admin') ON CONFLICT(email) DO UPDATE SET role = 'admin'", email, Date.now());
   }
 }
 
-// --- Petits outils (Web Crypto : disponible dans Node comme dans les Workers) ---
+// --- Petits outils ---
 
-const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-const sha256 = async (s: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
-/** Comparaison en temps constant (chaînes de même longueur). */
-const same = (a: string, b: string) => {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-};
-const token = () => {
-  const raw = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-};
 /** Code à 6 chiffres uniformément tiré. */
 const sixDigits = () => {
   const limit = Math.floor(2 ** 32 / 1_000_000) * 1_000_000;
@@ -114,35 +109,8 @@ const sixDigits = () => {
   }
 };
 
-const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
-
-async function readJson(req: Request): Promise<Record<string, unknown> | null> {
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) throw new Error("trop gros");
-  const text = await req.text();
-  if (text.length > MAX_BODY) throw new Error("trop gros");
-  if (!text) return null;
-  const v = JSON.parse(text) as unknown;
-  return v && typeof v === "object" ? (v as Record<string, unknown>) : null;
-}
-
-function cookie(req: Request, name: string): string | undefined {
-  for (const part of (req.headers.get("cookie") ?? "").split(";")) {
-    const i = part.indexOf("=");
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
-  }
-  return undefined;
-}
-
-/** Derrière HTTPS (directement ou via un proxy) : cookie « Secure ». */
-const isHttps = (req: Request) =>
-  new URL(req.url).protocol === "https:" || (req.headers.get("x-forwarded-proto") ?? "").split(",")[0]!.trim() === "https";
-
 const sessionCookie = (req: Request, value: string, maxAge: number) =>
   `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAge / 1000)}${isHttps(req) ? "; Secure" : ""}`;
-
-const clientIp = (req: Request) =>
-  req.headers.get("cf-connecting-ip") || (req.headers.get("x-forwarded-for") ?? "").split(",")[0]!.trim() || req.headers.get("x-client-ip") || "";
 
 const normEmail = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : "");
 
@@ -162,7 +130,13 @@ function cleanDeck(id: string, v: unknown): Record<string, unknown> | null {
 }
 
 type Role = "admin" | "user";
-interface User { id: number; email: string; role: Role }
+export interface User { id: number; email: string; role: Role; name: string | null }
+
+/** Pseudo valide : 2 à 20 caractères, lettres, chiffres, espaces et « _ . - ' ». */
+export const PSEUDO = /^[\p{L}\p{N}][\p{L}\p{N} _.'-]{1,19}$/u;
+export const cleanPseudo = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
+/** Nom affiché d'un compte : son pseudo, sinon le début de son adresse. */
+export const displayName = (u: { name: string | null; email: string }) => u.name || u.email.split("@")[0]!.slice(0, 20);
 const ROLES: Role[] = ["admin", "user"];
 const NO_ACCOUNT = "Cette adresse n'a pas encore de compte : vous pouvez en demander un.";
 /** Demandes de compte en attente, au plus (au-delà : refusées en attendant que les administrateurs fassent le tri). */
@@ -173,7 +147,19 @@ const MAX_REQUESTS = 200;
 const mailBox = (inner: string) => `<div style="font-family:system-ui,sans-serif;max-width:440px;margin:auto;padding:24px;color:#222">${inner}</div>`;
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
+export interface Accounts {
+  app: App;
+  /** Base prête (tables des comptes créées). */
+  db(): Promise<Db>;
+  /** Compte connecté (cookie de session), ou null. */
+  userOf(req: Request): Promise<User | null>;
+}
+
 export function accounts(p: Platform): App {
+  return accountsService(p).app;
+}
+
+export function accountsService(p: Platform): Accounts {
   let ready: Promise<Db> | null = null;
   /** Base prête (tables créées) : une seule fois par instance du serveur. */
   const db = () => {
@@ -249,7 +235,7 @@ export function accounts(p: Platform): App {
     const t = cookie(req, COOKIE);
     if (!t) return null;
     const row = await (await db()).get<User>(
-      "SELECT u.id, u.email, u.role FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
+      "SELECT u.id, u.email, u.role, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
       await sha256(t), Date.now());
     return row ?? null;
   };
@@ -393,7 +379,7 @@ export function accounts(p: Platform): App {
     return json(404, { error: "Inconnu" });
   };
 
-  return async (req) => {
+  const app: App = async (req) => {
     const path = new URL(req.url).pathname;
     if (!path.startsWith("/api/auth/") && path !== "/api/me" && !path.startsWith("/api/me/") && !path.startsWith("/api/admin/")) return null;
     const method = req.method;
@@ -410,7 +396,18 @@ export function accounts(p: Platform): App {
       if (path === "/api/me" && method === "GET") {
         if (!user) return json(401, { error: "Non connecté" });
         const pending = user.role === "admin" ? ((await (await db()).get<{ n: number }>("SELECT COUNT(*) AS n FROM signup_requests"))?.n ?? 0) : 0;
-        return json(200, { email: user.email, role: user.role, pending });
+        // Dernière activité, au plus une écriture par minute.
+        await (await db()).run("UPDATE users SET last_seen = ? WHERE id = ? AND (last_seen IS NULL OR last_seen < ?)", Date.now(), user.id, Date.now() - 60_000);
+        return json(200, { id: user.id, email: user.email, role: user.role, name: displayName(user), pseudo: user.name, pending });
+      }
+      if (path === "/api/me/name" && method === "PUT") {
+        if (!user) return json(401, { error: "Non connecté" });
+        const name = cleanPseudo((await readJson(req))?.name);
+        if (!PSEUDO.test(name)) return json(400, { error: "Pseudo : 2 à 20 caractères (lettres, chiffres, espaces, _ . - ')" });
+        const taken = await (await db()).get("SELECT 1 AS x FROM users WHERE name = ? COLLATE NOCASE AND id <> ?", name, user.id);
+        if (taken) return json(409, { error: "Ce pseudo est déjà pris" });
+        await (await db()).run("UPDATE users SET name = ? WHERE id = ?", name, user.id);
+        return json(200, { name });
       }
       if (!user) return json(401, { error: "Non connecté" });
       if (path.startsWith("/api/admin/")) {
@@ -445,4 +442,5 @@ export function accounts(p: Platform): App {
       return json(500, { error: "Erreur du serveur" });
     }
   };
+  return { app, db, userOf };
 }

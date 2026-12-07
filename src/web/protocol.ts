@@ -177,12 +177,19 @@ export interface StartOptions {
   seed: number;
   /** Pause (ms) après chaque action de l'IA, pour suivre la partie. */
   aiDelay: number;
+  /**
+   * Partie en ligne : l'adversaire est un autre joueur. Chaque navigateur fait tourner le même duel (même graine) ;
+   * les réponses de chacun (« coups », numérotés dans l'ordre du duel) passent par le serveur.
+   */
+  online?: { oppName: string };
 }
 
 export type ToWorker =
   /** replay : réponses de l'humain déjà données (reprise d'un duel après rechargement de la page). */
   | { type: "start"; options: StartOptions; replay?: DuelResponse[] }
   | { type: "respond"; response: DuelResponse }
+  /** Partie en ligne : coup de l'adversaire (numéro dans l'ordre du duel). */
+  | { type: "remoteMove"; index: number; response: DuelResponse }
   | { type: "setDelay"; aiDelay: number }
   | { type: "catalog" }
   | { type: "cardInfo"; codes: number[] };
@@ -203,7 +210,11 @@ export type FromWorker =
       retry: boolean;
       /** ANNOUNCE_CARD : noms de cartes déclarables. */
       choices?: { code: number; name: string }[];
+      /** Partie en ligne : on attend la réponse de l'adversaire. */
+      waiting?: boolean;
     }
+  /** Partie en ligne : coup du joueur, à transmettre à l'adversaire. */
+  | { type: "move"; index: number; response: DuelResponse }
   | { type: "end"; cards: CardMeta[]; board: BoardState; log: LogEntry[]; fx: FxEvent[]; result: DuelResult }
   | { type: "catalog"; cards: CatalogCard[] }
   | { type: "cards"; cards: CardMeta[] }

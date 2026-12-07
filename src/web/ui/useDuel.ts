@@ -30,11 +30,15 @@ export interface DuelState {
   catalog: CatalogCard[] | null;
   /** Numéro de la demande courante : change à chaque nouvelle demande (pour réinitialiser les sélections). */
   requestId: number;
+  /** Partie en ligne : on attend la réponse de l'adversaire. */
+  waiting: boolean;
+  /** Partie en ligne en cours (sinon : duel contre l'IA). */
+  online: boolean;
 }
 
 const initial: DuelState = {
   status: "loading", error: null, setupError: null, loadMs: 0, decks: [], cards: new Map(), board: null, log: [],
-  request: null, hint: null, retry: false, choices: [], result: null, requestId: 0, catalog: null,
+  request: null, hint: null, retry: false, choices: [], result: null, requestId: 0, catalog: null, waiting: false, online: false,
 };
 
 const LOG_LIMIT = 400;
@@ -48,7 +52,8 @@ export function useDuel() {
     workerRef.current = worker;
     worker.onmessage = (event: MessageEvent<FromWorker>) => {
       const msg = event.data;
-      if (msg.type === "end") clearSavedDuel();
+      if (msg.type === "move") { onMove.current?.(msg.index, msg.response); return; }
+      if (msg.type === "end") { if (!saved.current?.options.online) clearSavedDuel(); onEnd.current?.(msg.result); }
       if (msg.type === "update" || msg.type === "end") {
         // Mis en file : joués dans l'ordre, animations comprises (voir pump).
         queue.current.push(msg);
@@ -88,6 +93,9 @@ export function useDuel() {
    * est présentée : on ne peut pas répondre pendant une animation.
    */
   const queue = useRef<Extract<FromWorker, { type: "update" | "end" }>[]>([]);
+  /** Partie en ligne : coups du joueur à transmettre, et fin du duel vue par le moteur. */
+  const onMove = useRef<((index: number, response: DuelResponse) => void) | null>(null);
+  const onEnd = useRef<((result: DuelResult) => void) | null>(null);
   const busy = useRef(false);
   const generation = useRef(0);
   const cardsRef = useRef<Map<number, CardMeta>>(new Map());
@@ -145,7 +153,7 @@ export function useDuel() {
         if (msg.type === "end") return { ...s, board: msg.board, request: null, status: "ended", result: msg.result };
         return {
           ...s, board: msg.board, request: msg.request, hint: msg.hint, retry: msg.retry, choices: msg.choices ?? [],
-          requestId: msg.request ? s.requestId + 1 : s.requestId,
+          requestId: msg.request ? s.requestId + 1 : s.requestId, waiting: !!msg.waiting,
         };
       });
     }
@@ -161,12 +169,47 @@ export function useDuel() {
   /** Lance un duel ; replay : reprise d'un duel sauvegardé (réponses déjà données). */
   const start = useCallback((options: StartOptions, replay?: DuelResponse[]) => {
     saved.current = { options, responses: replay ? [...replay] : [] };
-    storeDuel(saved.current);
+    // En ligne, c'est le serveur qui garde la partie (reprise : tous les coups sont renvoyés).
+    if (options.online) clearSavedDuel(); else storeDuel(saved.current);
+    if (!options.online) { onMove.current = null; onEnd.current = null; }
     generation.current++;
     queue.current = [];
     clearFx();
-    setState((s) => ({ ...s, status: "playing", setupError: null, board: null, log: [], request: null, result: null, retry: false }));
+    setState((s) => ({
+      ...s, status: "playing", setupError: null, board: null, log: [], request: null, result: null, retry: false,
+      waiting: false, online: !!options.online,
+    }));
     send({ type: "start", options, replay });
+  }, []);
+
+  /**
+   * Partie en ligne : lance (ou reprend, avec les coups déjà joués) le duel. Les coups du joueur sont confiés à
+   * onMove (vers le serveur) ; la fin vue par le moteur, à onEnd.
+   */
+  const startOnline = useCallback((options: StartOptions, moves: DuelResponse[], handlers: {
+    onMove(index: number, response: DuelResponse): void; onEnd(result: DuelResult): void;
+  }) => {
+    onMove.current = handlers.onMove;
+    onEnd.current = handlers.onEnd;
+    start(options, moves);
+  }, [start]);
+
+  /** Partie en ligne : coup de l'adversaire. */
+  const remoteMove = useCallback((index: number, response: DuelResponse) => send({ type: "remoteMove", index, response }), []);
+
+  /** Partie en ligne terminée hors du moteur (abandon, temps écoulé, déconnexion) : winner = joueur moteur gagnant. */
+  const forceEnd = useCallback((winner: 0 | 1 | null) => {
+    generation.current++;
+    queue.current = [];
+    clearFx();
+    setState((s) => {
+      if (s.status !== "playing") return s;
+      const lp: [number, number] = s.board ? [s.board.players[0].lp, s.board.players[1].lp] : [0, 0];
+      return {
+        ...s, status: "ended", request: null, waiting: false,
+        result: { winner, reason: null, turnLimitReached: false, turns: s.board?.turn ?? 0, lp, decisions: 0, retries: 0 },
+      };
+    });
   }, []);
 
   /** Reprend le duel sauvegardé (après un rechargement de la page). Faux s'il n'y en a pas. */
@@ -178,7 +221,7 @@ export function useDuel() {
   }, [start]);
 
   const respond = useCallback((response: DuelResponse) => {
-    if (saved.current) { saved.current.responses.push(response); storeDuel(saved.current); }
+    if (saved.current && !saved.current.options.online) { saved.current.responses.push(response); storeDuel(saved.current); }
     setState((s) => ({ ...s, request: null, retry: false }));
     send({ type: "respond", response });
   }, []);
@@ -196,7 +239,7 @@ export function useDuel() {
   /** Options du duel en cours ou qui vient de finir (aussi après une reprise sur rechargement de la page). */
   const currentOptions = useCallback((): StartOptions | null => saved.current?.options ?? null, []);
 
-  return { state, start, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn: animations.current };
+  return { state, start, startOnline, remoteMove, forceEnd, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn: animations.current };
 }
 
 

@@ -37,9 +37,12 @@ export class WebLog {
   private solving = false;
   private lastPhase = "";
 
-  constructor(private readonly me: number, private readonly nameOf: NameOf) {}
+  /** opp : nom de l'adversaire (« L'IA », ou le pseudo d'un joueur en ligne). */
+  constructor(private readonly me: number, private readonly nameOf: NameOf, private readonly opp = "L'IA") {}
 
-  private who(p: number) { return p === this.me ? "Vous" : "L'IA"; }
+  private who(p: number) { return p === this.me ? "Vous" : this.opp; }
+  /** « à l'IA » / « à Bob ». */
+  private toOpp() { return this.opp === "L'IA" ? "à l'IA" : `à ${this.opp}`; }
   private actor(p: number): "me" | "opp" { return p === this.me ? "me" : "opp"; }
   private kind(p: number): LogEntry["kind"] { return p === this.me ? "me" : "opp"; }
   /** Verbe conjugué : « Vous invoquez » / « L'IA invoque ». */
@@ -70,7 +73,7 @@ export class WebLog {
     switch (msg.type) {
       case OcgMessageType.NEW_TURN:
         this.lastPhase = "";
-        return { kind: "turn", actor: this.actor(msg.player), text: `Tour ${turn} — ${msg.player === this.me ? "à vous" : "à l'IA"}` };
+        return { kind: "turn", actor: this.actor(msg.player), text: `Tour ${turn} — ${msg.player === this.me ? "à vous" : this.toOpp()}` };
       case OcgMessageType.NEW_PHASE: {
         const name = PHASE_NAMES[msg.phase];
         // Les étapes de la Battle Phase ne font qu'une seule section.
@@ -80,7 +83,7 @@ export class WebLog {
       }
       case OcgMessageType.DRAW: {
         const n = msg.drawn.length;
-        if (msg.player !== this.me) return { kind: "opp", actor: "opp", icon: "draw", text: `L'IA pioche ${n > 1 ? `${n} cartes` : "une carte"}` };
+        if (msg.player !== this.me) return { kind: "opp", actor: "opp", icon: "draw", text: `${this.opp} pioche ${n > 1 ? `${n} cartes` : "une carte"}` };
         return { kind: "me", actor: "me", icon: "draw", text: `Vous piochez ${msg.drawn.map((d) => this.card(d.code)).join(", ")}` };
       }
       case OcgMessageType.SUMMONING:
@@ -194,7 +197,7 @@ export class WebLog {
       case OcgMessageType.REMOVE_COUNTER:
         return { kind: "info", icon: "counter", text: `${msg.count} compteur${msg.count > 1 ? "s" : ""} retiré${msg.count > 1 ? "s" : ""} de ${this.at(msg)}` };
       case OcgMessageType.WIN:
-        return { kind: "win", actor: this.actor(msg.player), icon: "win", text: msg.player === this.me ? "Vous remportez le duel !" : "L'IA remporte le duel." };
+        return { kind: "win", actor: this.actor(msg.player), icon: "win", text: msg.player === this.me ? "Vous remportez le duel !" : `${this.opp} remporte le duel.` };
       default:
         return null;
     }

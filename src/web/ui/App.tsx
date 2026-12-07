@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, ChevronRight, Film, Gauge, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, Pin, PinOff, Puzzle, RotateCcw, Swords, TriangleAlert, Volume2, VolumeX } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Film, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -21,10 +21,15 @@ import { useDuel } from "./useDuel.ts";
 import { useAccount } from "./account.ts";
 import { AccountButton, AccountPill } from "./AccountPanel.tsx";
 import { DeckBuilder } from "./DeckBuilder.tsx";
+import { OnlineLobby, PartyScreen, useInviteCount } from "./Online.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import { useRoute } from "./router.ts";
 import { FORMATS, formatInfo, RULES_LABEL } from "../formats.ts";
+import { EMOTES, type EndReason } from "../online/net.ts";
+
+/** Délai avant de pouvoir réclamer la victoire contre un adversaire déconnecté (comme le serveur). */
+const DISCONNECT_GRACE = 60_000;
 
 const SPEEDS = [
   { label: "Lente", delay: 1100 },
@@ -34,18 +39,27 @@ const SPEEDS = [
 ];
 
 export function App() {
-  const { state, start, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn } = useDuel();
+  const duel = useDuel();
+  const { state, start, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn } = duel;
+  /** Partie en ligne ouverte (pour y revenir depuis les autres onglets pendant un duel). */
+  const [partyCode, setPartyCode] = useState<string | null>(null);
+  const invites = useInviteCount();
   const [animated, setAnimated] = useState(animationsOn);
   const [sounds, setSoundsState] = useState(soundsOn);
   const [route, navigate] = useRoute();
-  const view = route.page === "decks" ? "decks" : "play";
+  const view = route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" ? "online" : "play";
   const inDuel = state.status === "playing" || state.status === "ended";
+  const onlineDuel = state.online && inDuel;
+  /** Le plateau est affiché (contre l'IA, ou en ligne dans la page de la partie). */
+  const onBoard = inDuel && (state.online ? route.page === "party" : view === "play");
   // Adresse et état du duel accordés : /duel reprend le duel sauvegardé (ou renvoie à la préparation),
   // / pendant un duel mène au duel.
   useEffect(() => {
     if (state.status === "loading" || state.status === "error") return;
     if (route.page === "duel" && state.status === "setup" && !resume()) navigate({ page: "setup" }, { replace: true });
-    if (route.page === "setup" && state.status === "playing") navigate({ page: "duel" }, { replace: true });
+    if (route.page === "setup" && state.status === "playing" && !state.online) navigate({ page: "duel" }, { replace: true });
+    // Duel en ligne en cours : « Jouer » et /duel mènent à la partie.
+    if ((route.page === "setup" || route.page === "duel") && state.status === "playing" && state.online && partyCode) navigate({ page: "party", code: partyCode }, { replace: true });
   }, [route.page, state.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const toSetup = () => { backToSetup(); navigate({ page: "setup" }); };
   const [speed, setSpeed] = useState(1);
@@ -68,22 +82,27 @@ export function App() {
           <h1 className="logo"><span className="logo__mark" aria-hidden="true" /><b>Duel</b><small>contre l'IA</small></h1>
           {state.status !== "loading" && state.status !== "error" && (
             <nav className="tabs">
-              <button className={view === "play" ? "is-current" : ""} onClick={() => navigate({ page: inDuel ? "duel" : "setup" })}>
-                <Swords {...ICON} />{state.status === "playing" ? "Duel en cours" : "Jouer"}
+              <button className={view === "play" ? "is-current" : ""} onClick={() => navigate({ page: inDuel && !state.online ? "duel" : "setup" })}>
+                <Swords {...ICON} />{state.status === "playing" && !state.online ? "Duel en cours" : "Contre l'IA"}
+              </button>
+              <button className={view === "online" ? "is-current" : ""}
+                onClick={() => navigate(partyCode ? { page: "party", code: partyCode } : { page: "online" })}>
+                <Globe {...ICON} />{onlineDuel && state.status === "playing" ? "Duel en ligne" : "En ligne"}
+                {invites > 0 && <span className="account__badge tabs__badge">{invites}</span>}
               </button>
               <button className={view === "decks" ? "is-current" : ""} onClick={() => navigate({ page: "decks", deckId: null })}><Layers {...ICON} />Mes decks</button>
             </nav>
           )}
         </div>
-        {view === "play" && inDuel && (
+        {onBoard && (
           <div className="topbar__tools">
-            <div className="speed" title="Vitesse de jeu de l'IA">
+            {!state.online && <div className="speed" title="Vitesse de jeu de l'IA">
               <span><Gauge {...ICON} />IA</span>
               {SPEEDS.map((s, i) => (
                 <button key={i} className={i === speed ? "is-on" : ""} title={s.label}
                   onClick={() => { setSpeed(i); setDelay(s.delay); }}>{s.label}</button>
               ))}
-            </div>
+            </div>}
             <button className={`toggle ${pictures ? "is-on" : ""}`} title="Images des cartes"
               onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>{pictures ? <Image {...ICON} /> : <ImageOff {...ICON} />}Images</button>
             <button className={`toggle ${animated ? "is-on" : ""}`} title="Déplacements, invocations, activations, attaques…"
@@ -93,10 +112,10 @@ export function App() {
             <button className={`toggle ${manualZones ? "is-on" : ""}`}
               title="Choisir soi-même la zone où poser chaque carte (sinon : automatiquement, du centre vers les bords)"
               onClick={() => setManualZones(!manualZones)}><Grid3x3 {...ICON} />Zones manuelles</button>
-            <button className="toggle toggle--quit" onClick={toSetup}><LogOut {...ICON} />Quitter le duel</button>
+            {!state.online && <button className="toggle toggle--quit" onClick={toSetup}><LogOut {...ICON} />Quitter le duel</button>}
           </div>
         )}
-        <AccountButton compact={view === "play" && inDuel} />
+        <AccountButton compact={onBoard} />
       </header>
 
       {state.status === "loading" && <div className="center"><span className="spinner" /> Chargement du moteur et des cartes…</div>}
@@ -112,7 +131,15 @@ export function App() {
       {route.page === "setup" && state.status === "setup" && (
         <Setup decks={state.decks} loadMs={state.loadMs} error={state.setupError} onStart={launch} onManageDecks={() => navigate({ page: "decks", deckId: null })} />
       )}
-      {view === "play" && inDuel && (
+      {route.page === "online" && state.status !== "loading" && state.status !== "error" && (
+        <OnlineLobby onOpenParty={(code) => navigate({ page: "party", code })} />
+      )}
+      {route.page === "party" && state.status !== "loading" && state.status !== "error" && (
+        <PartyScreen code={route.code} builtIn={state.decks} duel={duel} onActive={setPartyCode}
+          onLeave={() => navigate({ page: "online" })}
+          renderDuel={(online) => <Duel manualZones={manualZones} state={state} respond={respond} onReplay={() => {}} onSetup={() => {}} online={online} />} />
+      )}
+      {view === "play" && inDuel && !state.online && (
         <Duel
           manualZones={manualZones}
           state={state}
@@ -131,14 +158,14 @@ export function App() {
 }
 
 /** Carte emblème d'un deck : les cartes les plus jouées (à 3 exemplaires d'abord). */
-function signatureCards(deck: DeckInfo | undefined, n = 3): number[] {
+export function signatureCards(deck: DeckInfo | undefined, n = 3): number[] {
   if (!deck) return [];
   const count = new Map<number, number>();
   for (const c of deck.main) count.set(c, (count.get(c) ?? 0) + 1);
   return [...count].sort((a, b) => b[1] - a[1]).slice(0, n).map(([c]) => c);
 }
 
-function DeckFan({ deck }: { deck: DeckInfo | undefined }) {
+export function DeckFan({ deck }: { deck: DeckInfo | undefined }) {
   const pictures = usePictures();
   const codes = signatureCards(deck);
   // Ordre d'affichage : la carte principale au centre, devant.
@@ -156,7 +183,7 @@ function DeckFan({ deck }: { deck: DeckInfo | undefined }) {
   );
 }
 
-function DeckPicker({ side, label, value, all, onChange, options }: {
+export function DeckPicker({ side, label, value, all, onChange, options }: {
   side: "me" | "ai"; label: string; value: string; all: DeckInfo[]; options: ReactNode; onChange(id: string): void;
 }) {
   const deck = all.find((d) => d.id === value);
@@ -187,7 +214,7 @@ function DeckPicker({ side, label, value, all, onChange, options }: {
   );
 }
 
-function Segmented<T extends string>({ label, value, options, onChange }: {
+export function Segmented<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: [T, string][]; onChange(v: T): void;
 }) {
   return (
@@ -291,7 +318,30 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
   );
 }
 
-function Duel({ state, respond, onReplay, onSetup, manualZones }: {
+/** Duel en ligne : ce que l'écran de la partie ajoute au plateau (adversaire, chrono, réactions, fin). */
+export interface OnlineDuel {
+  oppName: string;
+  oppOnline: boolean;
+  /** Adversaire parti depuis (horodatage), pour le compte à rebours. */
+  oppLeftAt: number | null;
+  /** Délai écoulé : on peut réclamer la victoire. */
+  canClaim: boolean;
+  /** Secondes de réflexion restantes pour ce tour (null : sans chrono). */
+  clock: { me: number | null; opp: number | null };
+  /** Réactions affichées (bulles), avec une clé pour relancer l'animation. */
+  bubbles: { me: { text: string; key: number } | null; opp: { text: string; key: number } | null };
+  endReason: EndReason | null;
+  /** Revanche demandée : [par moi, par l'adversaire]. */
+  rematch: [boolean, boolean];
+  onEmote(id: string): void;
+  onForfeit(): void;
+  onClaim(): void;
+  onRematch(): void;
+  onLeave(): void;
+}
+
+export function Duel({ state, respond, onReplay, onSetup, manualZones, online }: {
+  online?: OnlineDuel;
   manualZones: boolean;
   state: ReturnType<typeof useDuel>["state"];
   respond(response: DuelResponse): void;
@@ -508,11 +558,16 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
       }}>
       <main className="duel__board" ref={boardRef}>
         <div className="lpcorner lpcorner--opp">
-          <LpBox player={opp} label="IA" lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length} turn={`Tour ${board.turn} · l'IA joue`} />
+          <LpBox player={opp} label={online ? online.oppName : "IA"} lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length}
+            turn={`Tour ${board.turn} · ${online ? `${online.oppName} joue` : "l'IA joue"}`}
+            clock={online?.clock.opp ?? null} thinking={!!online && state.waiting} bubble={online?.bubbles.opp ?? null} offline={!!online && !online.oppOnline} />
         </div>
         <div className="lpcorner lpcorner--me">
-          <LpBox player={me} label="Vous" lp={board.players[me].lp} active={myTurn} turn={`Tour ${board.turn} · à vous`} />
+          <LpBox player={me} label="Vous" lp={board.players[me].lp} active={myTurn} turn={`Tour ${board.turn} · à vous`}
+            clock={online?.clock.me ?? null} thinking={!!online && !!request} bubble={online?.bubbles.me ?? null} />
+          {online && state.status === "playing" && <OnlineBar online={online} />}
         </div>
+        {online && !online.oppOnline && state.status === "playing" && <NetBanner online={online} />}
         <Board
           board={board} cards={cards} actions={commands?.byCard ?? new Map()} selectable={selectable} places={placeMap}
           openMenu={openMenu} onCard={onCard}
@@ -591,7 +646,7 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
           </div>
         </div>
       )}
-      <LogPanel entries={state.log} onHover={setHover} onOpenChange={setLogOpen} />
+      <LogPanel entries={state.log} onHover={setHover} onOpenChange={setLogOpen} oppName={online?.oppName} />
       {ctxMenu && (() => {
         const meta = cards.get(ctxMenu.code)!;
         const extraCard = isExtraType(meta.type);
@@ -614,7 +669,8 @@ function Duel({ state, respond, onReplay, onSetup, manualZones }: {
       {linksOf !== null && <LinkModal code={linksOf} board={board} cards={cards} onClose={() => setLinksOf(null)} onHover={setHover} />}
 
       {pile && <PileModal board={board} pile={pile} cards={cards} onClose={() => setPile(null)} onHover={setHover} />}
-      {state.status === "ended" && state.result && (
+      {state.status === "ended" && state.result && online && <OnlineResult online={online} result={state.result} me={me} />}
+      {state.status === "ended" && state.result && !online && (
         <div className="overlay">
           <div className={`overlay__box result ${state.result.winner === null ? "result--draw" : state.result.winner === me ? "result--win" : "result--lose"}`}>
             <h2>{state.result.winner === null ? "Match nul" : state.result.winner === me ? "Victoire !" : "Défaite"}</h2>
@@ -701,7 +757,11 @@ function StatusBox({ status, request, retry }: { status: string; request: unknow
   return <div className="prompt"><div className="prompt__retry">Choix refusé par le moteur, recommencez.</div></div>;
 }
 
-function LpBox({ label, lp, active, hand, player, turn }: { label: string; lp: number; active: boolean; hand?: number; player: number; turn: string }) {
+function LpBox({ label, lp, active, hand, player, turn, clock = null, thinking = false, bubble = null, offline = false }: {
+  label: string; lp: number; active: boolean; hand?: number; player: number; turn: string;
+  /** Partie en ligne : chrono du tour, réflexion en cours, réaction affichée, joueur déconnecté. */
+  clock?: number | null; thinking?: boolean; bubble?: { text: string; key: number } | null; offline?: boolean;
+}) {
   // Variation de LP affichée quelques secondes (« −1900 » en rouge, « +1000 » en vert).
   const prev = useRef(lp);
   const [delta, setDelta] = useState<{ value: number; id: number } | null>(null);
@@ -717,7 +777,15 @@ function LpBox({ label, lp, active, hand, player, turn }: { label: string; lp: n
   const shown = useCountUp(lp);
   return (
     <div data-lp={player} className={`lp ${active ? "lp--active" : ""} ${delta ? (delta.value < 0 ? "lp--hit" : "lp--heal") : ""}`}>
-      <span className="lp__label">{label}{hand !== undefined && <small> · {hand} en main</small>}</span>
+      <span className="lp__label">
+        {offline && <span className="lp__offline" title="Déconnecté" />}{label}{hand !== undefined && <small> · {hand} en main</small>}
+        {clock !== null && (
+          <span className={`lp__clock ${thinking ? "is-running" : ""} ${clock <= 15 ? "is-low" : ""}`} title="Temps de réflexion restant pour ce tour">
+            <Timer size={12} aria-hidden />{formatClock(clock)}
+          </span>
+        )}
+      </span>
+      {bubble && <span key={bubble.key} className="lp__bubble">{bubble.text}</span>}
       <span className="lp__value">{shown}</span>
       {delta && <span key={delta.id} className="lp__delta">{delta.value > 0 ? "+" : "−"}{Math.abs(delta.value)}</span>}
       {active && <span key={turn} className="lp__turn">{turn}</span>}
@@ -726,6 +794,83 @@ function LpBox({ label, lp, active, hand, player, turn }: { label: string; lp: n
   );
 }
 
+
+const formatClock = (s: number) => {
+  const t = Math.max(0, Math.ceil(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+};
+
+/** Duel en ligne : réactions rapides et abandon. */
+function OnlineBar({ online }: { online: OnlineDuel }) {
+  const [menu, setMenu] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="onlinebar">
+      <div className="onlinebar__emotes">
+        <button className="onlinebar__btn" title="Réagir" onClick={() => setMenu(!menu)}><MessageCircle size={16} aria-hidden /></button>
+        {menu && (
+          <div className="onlinebar__menu" onMouseLeave={() => setMenu(false)}>
+            {EMOTES.map((e) => <button key={e.id} onClick={() => { online.onEmote(e.id); setMenu(false); }}>{e.text}</button>)}
+          </div>
+        )}
+      </div>
+      {confirm ? (
+        <span className="onlinebar__confirm">
+          Abandonner ?
+          <button className="btn btn--small btn--danger" onClick={() => { setConfirm(false); online.onForfeit(); }}>Oui</button>
+          <button className="btn btn--small" onClick={() => setConfirm(false)}>Non</button>
+        </span>
+      ) : (
+        <button className="onlinebar__btn" title="Abandonner le duel" onClick={() => setConfirm(true)}><Flag size={16} aria-hidden /></button>
+      )}
+    </div>
+  );
+}
+
+/** Adversaire déconnecté : on attend son retour, puis on peut réclamer la victoire. */
+function NetBanner({ online }: { online: OnlineDuel }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
+  const left = online.oppLeftAt ? Math.max(0, DISCONNECT_GRACE - (now - online.oppLeftAt)) : DISCONNECT_GRACE;
+  return (
+    <div className="netbanner">
+      <WifiOff size={16} aria-hidden />
+      <span><b>{online.oppName}</b> s'est déconnecté·e. En attente de son retour…</span>
+      {left > 0 || !online.canClaim
+        ? <span className="netbanner__count">{formatClock(left / 1000)}</span>
+        : <button className="btn btn--small btn--primary" onClick={online.onClaim}>Réclamer la victoire</button>}
+    </div>
+  );
+}
+
+function OnlineResult({ online, result, me }: { online: OnlineDuel; result: NonNullable<ReturnType<typeof useDuel>["state"]["result"]>; me: 0 | 1 }) {
+  const win = result.winner === me;
+  const draw = result.winner === null;
+  const opp = online.oppName;
+  const why: Record<EndReason, string> = {
+    duel: `Tour ${result.turns} · LP ${result.lp[me]} contre ${result.lp[1 - me]}`,
+    forfeit: win ? `${opp} a abandonné.` : "Vous avez abandonné.",
+    timeout: win ? `Temps écoulé pour ${opp}.` : "Votre temps de réflexion est écoulé.",
+    disconnect: win ? `${opp} ne s'est pas reconnecté·e.` : "Vous avez été déconnecté·e trop longtemps.",
+  };
+  const [mine, theirs] = online.rematch;
+  return (
+    <div className="overlay">
+      <div className={`overlay__box result ${draw ? "result--draw" : win ? "result--win" : "result--lose"}`}>
+        <h2>{draw ? "Match nul" : win ? "Victoire !" : "Défaite"}</h2>
+        <p>{why[online.endReason ?? "duel"]}</p>
+        {theirs && !mine && <p className="result__offer">{opp} propose une revanche !</p>}
+        <div className="prompt__buttons">
+          <button className="btn btn--primary" disabled={mine || !online.oppOnline} onClick={online.onRematch}>
+            <RotateCcw {...ICON} />{mine ? `En attente de ${opp}…` : theirs ? "Accepter la revanche" : "Revanche"}
+          </button>
+          <button className="btn" onClick={online.onLeave}><LogOut {...ICON} />Quitter la partie</button>
+        </div>
+        {!online.oppOnline && <p className="result__note">{opp} a quitté la partie.</p>}
+      </div>
+    </div>
+  );
+}
 
 function PileModal({ board, pile, cards, onClose, onHover }: {
   board: BoardState; pile: { player: 0 | 1; kind: PileKind }; cards: CardIndex; onClose(): void; onHover(code: number | null): void;
@@ -736,7 +881,7 @@ function PileModal({ board, pile, cards, onClose, onHover }: {
   return (
     <div className="overlay" onClick={onClose}>
       <div className="overlay__box overlay__box--wide" onClick={(e) => e.stopPropagation()}>
-        <h2>{title} {pile.player === board.me ? "(vous)" : "(IA)"}</h2>
+        <h2>{title} {pile.player === board.me ? "(vous)" : "(adversaire)"}</h2>
         <div className="pilegrid">
           {[...list].reverse().map((c, i) => <CardView key={i} card={{ ...c, position: 1 }} cards={cards} onHover={onHover} />)}
         </div>

@@ -71,7 +71,7 @@ function group(entries: LogEntry[]): Turn[] {
   return turns;
 }
 
-function History({ entries, onHover }: { entries: LogEntry[]; onHover: OnHover }) {
+function History({ entries, onHover, oppName }: { entries: LogEntry[]; onHover: OnHover; oppName: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const turns = useMemo(() => group(entries), [entries]);
   // Tours repliés/dépliés à la main ; par défaut, seuls les deux derniers sont ouverts.
@@ -95,7 +95,7 @@ function History({ entries, onHover }: { entries: LogEntry[]; onHover: OnHover }
               <button className="jl__turnhead" onClick={toggle} aria-expanded={open}>
                 {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
                 <span className="jl__turnname">{t.head.text.replace(/\s*—.*$/, "")}</span>
-                <span className="jl__who">{t.head.actor === "me" ? "Vous" : "L'IA"}</span>
+                <span className="jl__who">{t.head.actor === "me" ? "Vous" : oppName}</span>
                 {!open && <span className="jl__count">{t.count} action{t.count > 1 ? "s" : ""}</span>}
               </button>
             )}
@@ -113,7 +113,9 @@ function History({ entries, onHover }: { entries: LogEntry[]; onHover: OnHover }
 }
 
 /** Barre repliée (dernière action) ; l'historique s'ouvre au clic. */
-export function LogPanel({ entries, onHover, onOpenChange }: { entries: LogEntry[]; onHover: OnHover; onOpenChange?(open: boolean): void }) {
+export function LogPanel({ entries, onHover, onOpenChange, oppName = "L'IA" }: {
+  entries: LogEntry[]; onHover: OnHover; onOpenChange?(open: boolean): void; oppName?: string;
+}) {
   const [open, setOpen] = useState(false);
   useEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
   const last = [...entries].reverse().find((e) => e.kind !== "turn" && e.kind !== "phase");
@@ -133,7 +135,7 @@ export function LogPanel({ entries, onHover, onOpenChange }: { entries: LogEntry
             <span><ScrollText size={15} aria-hidden />Journal du duel</span>
             <button className="jl__close" onClick={() => { setOpen(false); onHover(null); }} title="Fermer (Échap)"><X size={16} aria-hidden /></button>
           </header>
-          <History entries={entries} onHover={onHover} />
+          <History oppName={oppName} entries={entries} onHover={onHover} />
         </aside>
       )}
       <button className={`jl__bar ${open ? "is-open" : ""}`} onClick={() => setOpen((o) => !o)} title={open ? "Fermer le journal" : "Voir l'historique du duel"}>

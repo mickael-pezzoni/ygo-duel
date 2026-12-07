@@ -25,6 +25,10 @@ export interface AccountState {
   loginMode: "login" | "signup";
   /** Administrateurs : demandes de compte en attente. */
   pending: number;
+  /** Identifiant du compte, nom affiché aux autres joueurs, et pseudo choisi (null : pas encore choisi). */
+  id: number | null;
+  name: string | null;
+  pseudo: string | null;
 }
 
 const CACHE_KEY = "ygo.accountDecks.v1";
@@ -40,10 +44,10 @@ const store = {
 
 function cachedAccount(): AccountState {
   const email = store.get(EMAIL_KEY);
-  if (!email) return { status: "checking", email: null, role: null, decks: loadCustomDecks(), syncError: null, loginOpen: false, loginMode: "login", pending: 0 };
+  if (!email) return { status: "checking", email: null, role: null, decks: loadCustomDecks(), syncError: null, loginOpen: false, loginMode: "login", pending: 0, id: null, name: null, pseudo: null };
   let decks: DeckInfo[] = [];
   try { decks = JSON.parse(store.get(CACHE_KEY) ?? "[]") as DeckInfo[]; } catch { /* copie abîmée */ }
-  return { status: "checking", email, role: store.get(ROLE_KEY) === "admin" ? "admin" : "user", decks: Array.isArray(decks) ? decks : [], syncError: null, loginOpen: false, loginMode: "login", pending: 0 };
+  return { status: "checking", email, role: store.get(ROLE_KEY) === "admin" ? "admin" : "user", decks: Array.isArray(decks) ? decks : [], syncError: null, loginOpen: false, loginMode: "login", pending: 0, id: null, name: null, pseudo: null };
 }
 
 let state: AccountState = cachedAccount();
@@ -81,14 +85,23 @@ function becomeGuest() {
   store.set(EMAIL_KEY, null);
   store.set(ROLE_KEY, null);
   store.set(CACHE_KEY, null);
-  setState({ status: "guest", email: null, role: null, decks: loadCustomDecks(), syncError: null });
+  setState({ status: "guest", email: null, role: null, decks: loadCustomDecks(), syncError: null, id: null, name: null, pseudo: null });
+}
+
+interface Me { id?: number; email: string; role: Role; pending?: number; name?: string; pseudo?: string | null }
+
+/** Choisit le pseudo du compte (affiché aux autres joueurs, unique). */
+export async function setAccountPseudo(name: string): Promise<void> {
+  const r = await api<{ name: string }>("/api/me/name", { method: "PUT", json: { name } });
+  setState({ name: r.name, pseudo: r.name });
 }
 
 /** Au démarrage : session ouverte ? */
 async function check() {
   try {
-    const me = await api<{ email: string; role: Role; pending?: number }>("/api/me");
+    const me = await api<Me>("/api/me");
     becomeUser(me.email, me.role, await api<DeckInfo[]>("/api/me/decks"), me.pending ?? 0);
+    setState({ id: me.id ?? null, name: me.name ?? null, pseudo: me.pseudo ?? null });
   } catch (err) {
     // Serveur injoignable : on garde la copie locale du compte, sans rien perdre.
     if ((err as { status?: number }).status === 401) becomeGuest();
@@ -164,7 +177,7 @@ export async function verifyCode(email: string, code: string): Promise<number> {
   const me = await api<{ email: string; role: Role }>("/api/auth/verify", { method: "POST", json: { email, code } });
   const decks = await api<DeckInfo[]>("/api/me/decks");
   becomeUser(me.email, me.role, decks);
-  if (me.role === "admin") void api<{ pending?: number }>("/api/me").then((m) => setState({ pending: m.pending ?? 0 })).catch(() => {});
+  void api<Me>("/api/me").then((m) => setState({ pending: m.pending ?? 0, id: m.id ?? null, name: m.name ?? null, pseudo: m.pseudo ?? null })).catch(() => {});
   const known = new Set(decks.map((d) => d.id));
   const added = loadCustomDecks().filter((d) => !known.has(d.id));
   if (added.length) { saveMyDecks([...decks, ...added]); flush(); }

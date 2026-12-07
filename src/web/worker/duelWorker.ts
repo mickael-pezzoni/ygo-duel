@@ -55,6 +55,12 @@ interface Game {
   replay: DuelResponse[];
   /** Vrai jusqu'à la première demande après la reprise : pas de pause de l'IA ni d'animations. */
   resuming: boolean;
+  /** Partie en ligne : l'adversaire est un autre joueur (voir StartOptions.online). */
+  online: boolean;
+  /** Nombre de coups joués (toutes réponses données au moteur, des deux joueurs). */
+  moves: number;
+  /** Coups de l'adversaire arrivés en avance, par numéro. */
+  incoming: Map<number, DuelResponse>;
 }
 
 /** Fin de la reprise : on arrive sur la position sauvegardée sans rejouer les animations déjà vues. */
@@ -101,8 +107,16 @@ const ready = load().then((r) => (resources = r)).catch((err: Error) => {
   throw err;
 });
 
-self.onmessage = async (event: MessageEvent<ToWorker>) => {
-  const msg = event.data;
+/**
+ * Messages traités un par un, dans l'ordre : un coup de l'adversaire qui arrive pendant le lancement du duel
+ * (téléchargement des scripts) attend que le duel soit prêt.
+ */
+let inbox: Promise<void> = Promise.resolve();
+self.onmessage = (event: MessageEvent<ToWorker>) => {
+  inbox = inbox.then(() => handle(event.data));
+};
+
+async function handle(msg: ToWorker) {
   try {
     await ready;
     if (msg.type === "start") await prepareAndStart(msg.options, msg.replay ?? []);
@@ -111,13 +125,21 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
     else if (msg.type === "cardInfo") post({ type: "cards", cards: msg.codes.map(cardMeta).filter((c): c is CardMeta => c !== null) });
     else if (msg.type === "respond") {
       if (!game?.session.request) return;
-      game.session.respond(msg.response);
+      play(game, msg.response, true);
       void run(game);
+    }
+    else if (msg.type === "remoteMove") {
+      const g = game;
+      if (!g?.online || msg.index < g.moves) return;
+      g.incoming.set(msg.index, msg.response);
+      // Le duel attendait justement ce coup : on repart.
+      const req = g.session.request;
+      if (req && req.player !== g.me && msg.index === g.moves) void run(g);
     }
   } catch (err) {
     post({ type: "error", message: (err as Error).message });
   }
-};
+}
 
 /** Vérifie les decks et récupère les scripts manquants avant de lancer le duel. */
 async function prepareAndStart(options: StartOptions, replay: DuelResponse[]) {
@@ -213,7 +235,10 @@ function start(options: StartOptions, replay: DuelResponse[]) {
     sentCards: new Set(),
     replay: [...replay],
     resuming: replay.length > 0,
-    journal: new WebLog(me, (code) => res.cards.name(code)),
+    online: !!options.online,
+    moves: 0,
+    incoming: new Map(),
+    journal: new WebLog(me, (code) => res.cards.name(code), options.online?.oppName),
     session: null as unknown as DuelSession,
   };
   g.session = new DuelSession(res.engine, {
@@ -239,6 +264,16 @@ function onMessage(g: Game, raw: DuelMessage, view: DuelView) {
   if (entry) g.log.push(entry);
 }
 
+/**
+ * Réponse donnée au moteur. En ligne, chaque coup est compté, et ceux du joueur sont transmis à l'adversaire
+ * (sauf pendant la reprise : ils viennent justement du serveur).
+ */
+function play(g: Game, response: DuelResponse, mine: boolean) {
+  g.session.respond(response);
+  const index = g.moves++;
+  if (g.online && mine && !g.resuming) post({ type: "move", index, response });
+}
+
 /** Fait avancer le duel : l'IA joue (avec une pause par action), puis on rend la main à l'humain. */
 async function run(g: Game) {
   while (game === g) {
@@ -250,6 +285,29 @@ async function run(g: Game) {
       return;
     }
     const req = step.request;
+    if (g.online) {
+      // Reprise : tous les coups déjà joués, des deux joueurs, dans l'ordre.
+      const replayed = g.replay.shift();
+      if (replayed) { play(g, replayed, false); continue; }
+      if (req.player !== g.me) {
+        const move = g.incoming.get(g.moves);
+        if (move) { g.incoming.delete(g.moves); play(g, move, false); continue; }
+        endResume(g);
+        post({ type: "update", ...flush(g), request: null, hint: null, retry: false, waiting: true });
+        return;
+      }
+      // Choix automatiques du joueur (aucune réponse possible, demande pas encore gérée) : transmis aussi.
+      if (isAutoPass(req)) { play(g, { type: ocg.OcgResponseType.SELECT_CHAIN, index: null }, true); continue; }
+      if (!HUMAN_REQUEST_TYPES.has(req.type)) {
+        play(g, g.autopilot.respond(req, g.session.view), true);
+        g.log.push({ kind: "info", text: "(choix automatique : demande pas encore gérée par l'interface)" });
+        continue;
+      }
+      endResume(g);
+      const choices = req.type === OcgMessageType.ANNOUNCE_CARD ? announceChoices(req.opcodes) : undefined;
+      post({ type: "update", ...flush(g), request: req, hint: g.session.view.lastSelectHint(g.me), retry: step.retry, choices });
+      return;
+    }
     if (req.player !== g.me) {
       g.ai.observe?.(req, g.session.view);
       g.session.respond(g.ai.respond(req, g.session.view));

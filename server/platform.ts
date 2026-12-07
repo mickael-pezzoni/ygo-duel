@@ -34,6 +34,11 @@ export interface Platform {
    * requête annulée fait échouer (ou bloque) celles qui l'attendaient.
    */
   sharedIo?: boolean;
+  /**
+   * Connexion temps réel à une partie en ligne (WebSocket) ; absent : traitée ailleurs (Node : événement « upgrade »).
+   * Cloudflare : transmise au Durable Object de la partie.
+   */
+  partySocket?(req: Request, code: string, id: import("./party.ts").Identity): Promise<Response>;
   /** Travail à finir après la réponse (rafraîchissement en arrière-plan). */
   waitUntil(job: Promise<unknown>): void;
 }

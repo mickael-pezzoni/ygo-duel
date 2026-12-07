@@ -71,6 +71,9 @@ téléchargement, et les bruitages s'y déposent à la main (jamais dans le dép
 `npx wrangler r2 object put ygo-duel/sounds/draw.mp3 --file data/sounds/draw.mp3 --remote`.
 Sans R2, les images passent par le cache de Cloudflare (efficace seulement sur un domaine personnalisé) et il n'y a pas de bruitages.
 
+Parties en ligne : chaque partie est un Durable Object (`PartyRoomDO`, binding `PARTIES`, stockage SQLite intégré,
+disponible sur le plan gratuit). Déclaré dans `wrangler.jsonc` avec sa migration (`v1`) : le premier `cf:deploy` le crée.
+
 ## Comptes joueurs
 
 Sans compte, on joue normalement : les decks restent dans le navigateur (perdus si on vide ses données).
@@ -85,6 +88,26 @@ navigateur sont ajoutés au compte.
   viennent de `ADMIN_EMAILS`.
 - Réglages : voir `.env.example` (`.env.local` en développement, `.env` à côté de `docker-compose.yml`
   en production). Sans `RESEND_API_KEY`, les e-mails sont écrits dans la console du serveur.
+
+## Parties en ligne
+
+Onglet « En ligne » (`/en-ligne`) : chacun joue avec son deck contre un autre joueur, en direct.
+Pas besoin de compte : sans compte, on choisit un pseudo (gardé dans le navigateur).
+
+- Créer une partie : format, publique (visible dans la liste « Parties publiques ») ou sur invitation,
+  chrono par tour (aucun, 1, 2, 3 ou 5 min ; à zéro, le joueur perd), qui commence (pile ou face, moi, l'adversaire).
+  On partage ensuite le lien `/partie/<CODE>` ou le code (« K7F-2QX ») ; chacun choisit son deck et clique « Prêt ! ».
+- Amis (comptes seulement) : ajout par pseudo, demandes à accepter, présence (en ligne depuis moins de 3 min),
+  invitation à une partie en un clic.
+- Pendant le duel : émotes, abandon, revanche (le perdant commence). Un joueur déconnecté a 60 s pour revenir ;
+  ensuite l'adversaire peut réclamer la victoire.
+
+Fonctionnement : les deux navigateurs font tourner le même duel (même graine) et la salle (`server/party.ts`)
+relaie dans l'ordre les réponses de chacun au moteur (« coups » numérotés) par WebSocket. Une reconnexion
+rejoue tous les coups. Le serveur ne vérifie pas les coups : un tricheur pourrait voir la main adverse
+(choix assumé pour commencer ; un moteur côté serveur pourrait s'appuyer sur les mêmes coups numérotés).
+Sous Node, WebSocket maison sans dépendance (`server/nodeWs.ts`) et salles en SQLite ; sous Cloudflare, un
+Durable Object par partie (API d'hibernation). Routes : `server/parties.ts`.
 
 ## Interface web (phase 2)
 
@@ -146,6 +169,8 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 | `src/game/` | `runDuel` (boucle de duel, limite de tours, RETRY) et `DuelView` (LP, phase, terrain masqué) |
 | `src/game/DuelSession.ts` | Duel pas à pas (`advance` → demande ou fin, `respond`) ; `runDuel` est bâti dessus |
 | `src/game/redact.ts` | Masquage des messages pour un joueur (information cachée) |
+| `server/` | Serveur (routes web, comptes, parties en ligne) et ses adaptateurs Node / Cloudflare |
+| `src/web/online/` | Parties en ligne côté navigateur (connexion à la salle, amis) ; écrans dans `ui/Online.tsx` |
 | `src/web/` | Interface React (`ui/` : duel, éditeur de decks `DeckBuilder`), worker du duel (`worker/`), protocole worker ↔ interface |
 | `scripts/build-web-data.ts` | Prépare `public/data/` pour le navigateur |
 | `src/cli/setup.ts` | Chargement des ressources et configuration commune aux CLI |

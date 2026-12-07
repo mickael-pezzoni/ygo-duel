@@ -33,6 +33,11 @@
 	// Stockage R2 : images des cartes (gardées après le premier téléchargement) et bruitages (sounds/<nom>.mp3,
 	// envoyés à la main : npx wrangler r2 object put ygo-duel/sounds/draw.mp3 --file data/sounds/draw.mp3 --remote).
 	"r2_buckets": [{ "binding": "BLOBS", "bucket_name": "ygo-duel" }],
+	// Parties en ligne : un Durable Object par partie (stockage SQLite intégré, offert sur le plan gratuit).
+	"durable_objects": {
+		"bindings": [{ "name": "PARTIES", "class_name": "PartyRoomDO" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["PartyRoomDO"] }],
 	// Réglages non secrets. Les secrets, chiffrés chez Cloudflare et absents de ce fichier :
 	// « npx wrangler secret put RESEND_API_KEY » et « npx wrangler secret put ADMIN_EMAILS ».
 	"vars": {
