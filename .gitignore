@@ -3,3 +3,8 @@
 .claude/settings.local.json
 /public/data/
 /dist/
+
+# Réglages locaux (clés, adresses) : jamais versionnés
+.env
+.env.local
+.env.*.local

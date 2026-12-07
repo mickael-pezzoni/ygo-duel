@@ -6,12 +6,14 @@
  *   /data/sounds/<nom>.mp3                          bruitages déposés à la main (jamais versionnés)
  *   /api/decks, /api/cardnames                       relais vers YGOPRODeck (decks en ligne, textes)
  *   /api/format/<id>                                 banlists et cartes autorisées des formats
+ *   /api/auth/…, /api/me, /api/me/decks/…            comptes joueurs (voir server/accounts.ts)
  *
  * Uniquement des modules Node intégrés : le serveur de production tourne sans node_modules.
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, normalize } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { accounts } from "./accounts.ts";
 
 export type Handler = (req: IncomingMessage, res: ServerResponse, next: () => void) => void | Promise<void>;
 
@@ -20,6 +22,8 @@ export interface ApiDirs {
   scripts: string;
   /** Dossier inscriptible : pics/, sounds/, formats/. */
   cache: string;
+  /** Base SQLite des comptes (défaut : <cache>/ygo.sqlite). */
+  db?: string;
 }
 
 const UA = { "User-Agent": "ygo-duel" };
@@ -250,6 +254,7 @@ export function createApi(dirs: ApiDirs): Handler {
     duelSounds(join(dirs.cache, "sounds")),
     onlineDecks(),
     formats(join(dirs.cache, "formats")),
+    accounts(dirs.db ?? join(dirs.cache, "ygo.sqlite")),
   ];
   return (req, res, next) => {
     const run = (i: number): void => {

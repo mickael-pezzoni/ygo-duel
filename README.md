@@ -43,6 +43,21 @@ avec le serveur de développement. Le volume `/app/cache` garde les images des c
 les sons se déposent dans `/app/cache/sounds/*.mp3` (jamais inclus dans l'image). Santé : `GET /healthz`.
 Sans Docker : `npm run build && node server/main.ts` (Node ≥ 22.18).
 
+## Comptes joueurs
+
+Sans compte, on joue normalement : les decks restent dans le navigateur (perdus si on vide ses données).
+Avec un compte, les decks sont enregistrés sur le serveur (`server/accounts.ts`, base SQLite intégrée à Node
+`node:sqlite`, fichier `ygo.sqlite` dans le dossier de cache) ; à la première connexion, les decks du
+navigateur sont ajoutés au compte.
+
+- Connexion sans mot de passe : un code à 6 chiffres envoyé par e-mail (Resend), valable 10 minutes
+  (5 essais, envois limités), puis cookie de session HttpOnly de 180 jours.
+- Comptes sur invitation : rôles `admin` et `user` ; seuls les administrateurs invitent (menu du compte →
+  « Joueurs et invitations »), changent un rôle ou suppriment un compte. Les premiers administrateurs
+  viennent de `ADMIN_EMAILS`.
+- Réglages : voir `.env.example` (`.env.local` en développement, `.env` à côté de `docker-compose.yml`
+  en production). Sans `RESEND_API_KEY`, les e-mails sont écrits dans la console du serveur.
+
 ## Interface web (phase 2)
 
 `npm run dev` lance Vite. `npm run build-web-data` (appelé automatiquement) copie
@@ -58,7 +73,7 @@ des decks (`scripts.json`) et les decks de `decks/` (`decks.json`).
   (40-60 cartes, 15 en Extra et en Side, 3 exemplaires), import / export `.ydk`.
   Bouton « Decks en ligne » : recherche dans les decks publiés sur YGOPRODeck (relais `/api/decks`
   du serveur Vite, API non documentée du site) et import en un clic ; les cartes absentes de la base sont retirées.
-  Les decks sont gardés dans le navigateur. Les 4 decks de `decks/` servent
+  Les decks sont gardés dans le navigateur, ou sur le compte du joueur s'il est connecté. Les 4 decks de `decks/` servent
   d'exemples (en lecture seule, à dupliquer pour les modifier).
 - Les scripts des cartes sont servis à la demande depuis `data/CardScripts` par un
   middleware Vite (`vite.config.ts`).

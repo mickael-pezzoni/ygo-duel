@@ -9,6 +9,8 @@
  *   DIST_DIR      jeu compilé (./dist)
  *   SCRIPTS_DIR   clone de ProjectIgnis/CardScripts (./data/CardScripts)
  *   CACHE_DIR     dossier inscriptible : images des cartes, formats, sons (./data)
+ *   DB_PATH       base SQLite des comptes (<CACHE_DIR>/ygo.sqlite)
+ *   RESEND_API_KEY, MAIL_FROM  envoi des codes de connexion (voir server/accounts.ts)
  */
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
@@ -23,6 +25,7 @@ const DIST = resolve(process.env.DIST_DIR ?? join(ROOT, "dist"));
 const api = createApi({
   scripts: resolve(process.env.SCRIPTS_DIR ?? join(ROOT, "data/CardScripts")),
   cache: resolve(process.env.CACHE_DIR ?? join(ROOT, "data")),
+  db: process.env.DB_PATH ? resolve(process.env.DB_PATH) : undefined,
 });
 
 const TYPES: Record<string, string> = {
@@ -62,9 +65,10 @@ function load(path: string) {
 }
 
 const server = createServer((req, res) => {
-  if (req.method !== "GET" && req.method !== "HEAD") { res.statusCode = 405; res.end(); return; }
   if (req.url === "/healthz") { res.end("ok"); return; }
   api(req, res, async () => {
+    // Hors API : fichiers du jeu, en lecture seule.
+    if (req.method !== "GET" && req.method !== "HEAD") { res.statusCode = 405; res.end(); return; }
     let path = decodeURIComponent((req.url ?? "/").split("?")[0]!);
     let file = normalize(join(DIST, path));
     if (file !== DIST && !file.startsWith(DIST + sep)) { res.statusCode = 403; res.end(); return; }

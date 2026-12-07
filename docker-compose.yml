@@ -7,6 +7,12 @@ services:
       - "8080:8080"
     volumes:
       - ygo-cache:/app/cache
+    # Comptes : valeurs prises dans le fichier .env à côté de ce fichier (voir .env.example).
+    environment:
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      APP_URL: ${APP_URL:-}
 
 volumes:
   ygo-cache:

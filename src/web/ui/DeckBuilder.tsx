@@ -10,7 +10,9 @@ import type { CardMeta, CatalogCard, DeckInfo, MissingCard } from "../protocol.t
 import { CardView } from "./CardView.tsx";
 import { pictureUrl, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
-import { deckFromYdk, loadCustomDecks, saveCustomDecks } from "./customDecks.ts";
+import { deckFromYdk } from "./customDecks.ts";
+import { saveMyDecks, useAccount } from "./account.ts";
+import { GuestNotice } from "./AccountPanel.tsx";
 import { addCard, deckProblems, fold, isExtraDeck, LIMITS, removeCard, toYdk, type Section } from "./deckRules.ts";
 import { CardSheet } from "./CardSheet.tsx";
 import { resolveMissing, similarCards } from "./similar.ts";
@@ -58,7 +60,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const { builtIn, catalog, requestCatalog } = props;
   useEffect(() => { if (!catalog) requestCatalog(); }, [catalog, requestCatalog]);
 
-  const [custom, setCustom] = useState<DeckInfo[]>(loadCustomDecks);
+  const custom = useAccount().decks;
   const currentId = props.deckId ?? "";
   const [message, setMessage] = useState<string | null>(null);
   const [toSide, setToSide] = useState(false);
@@ -107,7 +109,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
     if (hover && !props.cards.get(hover.code)?.desc) props.requestCards([hover.code]);
   }, [hover]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = (next: DeckInfo[]) => { setCustom(next); saveCustomDecks(next); };
+  const save = (next: DeckInfo[]) => saveMyDecks(next);
   const update = (d: DeckInfo) => save(custom.map((x) => (x.id === d.id ? d : x)));
   const flash = (text: string) => { setMessage(text); setTimeout(() => setMessage((m) => (m === text ? null : m)), 2500); };
 
@@ -275,6 +277,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
             {importButtons}
           </div>
         </div>
+        <GuestNotice />
         {FORMATS.map((f) => {
           const mine = show === "examples" ? [] : custom.filter((d) => formatInfo(d.format).id === f.id);
           const examples = show === "mine" ? [] : builtIn.filter((d) => formatInfo(d.format).id === f.id);

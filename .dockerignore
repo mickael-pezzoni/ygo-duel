@@ -6,3 +6,6 @@ public/data
 .claude
 docs
 *.log
+.env
+.env.local
+.env.*.local

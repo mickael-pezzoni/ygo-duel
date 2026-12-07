@@ -18,7 +18,8 @@ import { isExtraType, linkedExtra } from "./links.ts";
 import { setSounds, sfx, soundsOn } from "./sounds.ts";
 import { cardName, describeEffect, hintText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
-import { loadCustomDecks } from "./customDecks.ts";
+import { useAccount } from "./account.ts";
+import { AccountButton } from "./AccountPanel.tsx";
 import { DeckBuilder } from "./DeckBuilder.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
@@ -95,6 +96,7 @@ export function App() {
             <button className="toggle toggle--quit" onClick={toSetup}><LogOut {...ICON} />Quitter le duel</button>
           </div>
         )}
+        <AccountButton compact={view === "play" && inDuel} />
       </header>
 
       {state.status === "loading" && <div className="center"><span className="spinner" /> Chargement du moteur et des cartes…</div>}
@@ -207,7 +209,7 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
   onManageDecks(): void;
   onStart(options: Omit<StartOptions, "seed" | "aiDelay">): void;
 }) {
-  const [custom] = useState<DeckInfo[]>(loadCustomDecks);
+  const custom = useAccount().decks;
   // Exemples rangés par format (Libre, puis Edison, GOAT…), comme dans la liste.
   const fmtRank = (d: DeckInfo) => FORMATS.findIndex((f) => f.id === formatInfo(d.format).id);
   const builtIn = [...examples].sort((a, b) => fmtRank(a) - fmtRank(b));

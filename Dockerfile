@@ -4,8 +4,9 @@
 #   docker build -t ygo-duel .
 #   docker run -p 8080:8080 -v ygo-cache:/app/cache ygo-duel
 #
-# /app/cache (volume conseillé) : images des cartes téléchargées, banlists des formats,
-# et sons (déposez vos .mp3 dans /app/cache/sounds, ils ne sont jamais inclus dans l'image).
+# /app/cache (volume conseillé) : images des cartes téléchargées, banlists des formats, base des comptes
+# (ygo.sqlite) et sons (déposez vos .mp3 dans /app/cache/sounds, ils ne sont jamais inclus dans l'image).
+# Comptes : ADMIN_EMAILS, RESEND_API_KEY, MAIL_FROM, APP_URL (voir .env.example).
 
 # --- Données du moteur : scripts Lua des cartes, base des cartes, textes français ---
 FROM alpine:3.22 AS data
@@ -38,4 +39,4 @@ USER node
 VOLUME /app/cache
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s CMD wget -qO- http://127.0.0.1:${PORT}/healthz || exit 1
-CMD ["node", "server/main.ts"]
+CMD ["node", "--disable-warning=ExperimentalWarning", "server/main.ts"]
