@@ -285,6 +285,10 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
         <span className="setup__dot">·</span>
         <button className="linkbtn" onClick={onManageDecks}>Créer ou importer un deck <ArrowRight size={14} aria-hidden /></button>
       </p>
+      <p className="setup__legal">
+        Projet de fan gratuit et non officiel, sans lien avec Konami. Yu-Gi-Oh!, les textes et les illustrations des cartes
+        appartiennent à leurs ayants droit.
+      </p>
     </div>
   );
 }

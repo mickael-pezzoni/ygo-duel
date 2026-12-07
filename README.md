@@ -157,3 +157,8 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 
 Seuls `src/data/loadFromDisk.ts`, `src/engine/nodeCore.ts`, `src/cli/`, `src/main.ts`, `src/bench.ts`
 et `scripts/` dépendent de Node ; le moteur, les joueurs et la boucle de duel tournent tels quels dans le worker.
+
+## Mentions
+
+Projet de fan gratuit et non officiel, sans lien avec Konami. Yu-Gi-Oh!, les textes et les illustrations
+des cartes appartiennent à leurs ayants droit (images servies depuis la banque d'images de YGOPRODeck).
