@@ -36,7 +36,7 @@ export interface DeckBuilderProps {
 }
 
 type KindFilter = "all" | "monster" | "spell" | "trap" | "extra";
-const PAGE = 120;
+const PAGE = 60;
 
 const KIND_LABEL: Record<KindFilter, string> = {
   all: "toutes les cartes", monster: "les monstres", extra: "les monstres d'Extra Deck", spell: "les Magies", trap: "les Pièges",
@@ -759,12 +759,27 @@ function Search({ catalog, index, deck, rules, toSide, setToSide, onAdd, onHover
           </div>
         )}
         {results.slice(0, limit).map(tile)}
-        {results.length > limit && <button className="btn search__more" onClick={() => setLimit(limit + PAGE)}><ChevronDown {...ICON} />Afficher plus</button>}
+        {results.length > limit && <MoreOnScroll key={limit} onMore={() => setLimit(limit + PAGE)} />}
       </div>
     </>
   );
 }
 
+
+/** Bas de la liste : la page suivante arrive quand on s'en approche en faisant défiler (bouton en secours). */
+function MoreOnScroll({ onMore }: { onMore(): void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let root: Element | null = el.parentElement;
+    while (root && !/(auto|scroll)/.test(getComputedStyle(root).overflowY)) root = root.parentElement;
+    const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { io.disconnect(); onMore(); } }, { root, rootMargin: "400px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [onMore]);
+  return <button ref={ref} className="btn search__more" onClick={onMore}><ChevronDown {...ICON} />Afficher plus</button>;
+}
 
 /** Cartes d'un deck importé absentes de notre base : on clique pour chercher un équivalent. */
 function MissingSection({ missing, replacing, onPick, onDrop }: {

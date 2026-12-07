@@ -58,6 +58,7 @@ export function nodePlatform(dirs: NodeDirs, env: Record<string, string | undefi
     },
     script: async (folder, file) => readFile(join(dirs.scripts, folder, file), "utf8").catch(() => null),
     sound: async (name) => { const b = await readFile(join(dirs.cache, "sounds", `${name}.mp3`)).catch(() => null); return b ? new Uint8Array(b) : null; },
+    sharedIo: true,
     waitUntil: (job) => { void job.catch(() => {}); },
   };
 }

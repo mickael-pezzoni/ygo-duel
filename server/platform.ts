@@ -28,6 +28,12 @@ export interface Platform {
   script?(folder: "official" | "pre-release", file: string): Promise<string | null>;
   /** Bruitage déposé à la main ; absent : pas de sons. */
   sound?(name: string): Promise<Uint8Array | null>;
+  /**
+   * Plusieurs requêtes peuvent-elles attendre le même téléchargement en cours (et une file d'attente commune) ?
+   * Oui sous Node. Non sur Cloudflare Workers : chaque requête doit faire ses propres entrées-sorties, sinon une
+   * requête annulée fait échouer (ou bloque) celles qui l'attendaient.
+   */
+  sharedIo?: boolean;
   /** Travail à finir après la réponse (rafraîchissement en arrière-plan). */
   waitUntil(job: Promise<unknown>): void;
 }

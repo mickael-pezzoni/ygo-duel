@@ -38,30 +38,41 @@ const PIC_SOURCES = {
  * d'images de YGOPRODeck (qui demande qu'on héberge ses propres copies).
  */
 function cardPictures(p: Platform): App {
-  const pending = new Map<string, Promise<Uint8Array | null>>();
+  const pending = new Map<string, Promise<Picture>>();
   let active = 0;
   const waiters: (() => void)[] = [];
-  // Au plus 4 téléchargements simultanés, pour rester poli avec le serveur d'images.
+  // Au plus 4 téléchargements simultanés, pour rester poli avec le serveur d'images (sous Node seulement).
   const limited = async <T>(job: () => Promise<T>): Promise<T> => {
+    if (!p.sharedIo) return job();
     if (active >= 4) await new Promise<void>((r) => waiters.push(r));
     active++;
     try { return await job(); } finally { active--; waiters.shift()?.(); }
   };
-  const fetchPicture = (size: keyof typeof PIC_SOURCES, code: string) => {
+  const download = async (size: keyof typeof PIC_SOURCES, code: string): Promise<Picture> => {
     const key = `pics/${size}/${code}.jpg`;
-    let job = pending.get(key);
-    if (!job) {
-      job = (async () => {
-        const kept = await p.blobs.get(key);
-        if (kept) return kept;
-        return limited(async () => {
-          const res = await fetch(`${PIC_SOURCES[size]}${code}.jpg`, { headers: UA });
-          if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) return null;
+    const kept = await p.blobs.get(key).catch(() => null);
+    if (kept) return kept;
+    return limited(async () => {
+      for (let attempt = 0; ; attempt++) {
+        const res = await fetch(`${PIC_SOURCES[size]}${code}.jpg`, { headers: UA }).catch(() => null);
+        if (res?.ok && (res.headers.get("content-type") ?? "").startsWith("image/")) {
           const data = new Uint8Array(await res.arrayBuffer());
           p.waitUntil(p.blobs.put(key, data, "image/jpeg").catch(() => {}));
           return data;
-        });
-      })().catch(() => null);
+        }
+        // Image inexistante : rien à retenter. Sinon (serveur saturé, réseau) : une nouvelle tentative, puis abandon.
+        if (res && (res.status === 404 || res.ok)) return "missing";
+        if (attempt >= 1) return "failed";
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    });
+  };
+  const fetchPicture = (size: keyof typeof PIC_SOURCES, code: string) => {
+    if (!p.sharedIo) return download(size, code).catch((): Picture => "failed");
+    const key = `${size}/${code}`;
+    let job = pending.get(key);
+    if (!job) {
+      job = download(size, code).catch((): Picture => "failed");
       pending.set(key, job);
       // Gardé en mémoire le temps du téléchargement seulement : ensuite, c'est le stockage qui sert.
       void job.then(() => pending.delete(key));
@@ -72,9 +83,14 @@ function cardPictures(p: Platform): App {
     const m = /^\/data\/pics\/(small|full|cropped)\/(\d+|back_high)\.jpg$/.exec(new URL(req.url).pathname);
     if (!m) return null;
     const data = await fetchPicture(m[1] as keyof typeof PIC_SOURCES, m[2]!);
-    return data ? bytes(data, "image/jpeg", 604800) : notFound();
+    if (data === "missing") return new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=3600" } });
+    // Échec passager : à ne pas garder en cache, le navigateur réessaiera.
+    if (data === "failed") return new Response(null, { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "2" } });
+    return bytes(data, "image/jpeg", 604800);
   };
 }
+/** Image trouvée, inexistante chez la source, ou échec passager. */
+type Picture = Uint8Array | "missing" | "failed";
 
 function duelSounds(p: Platform): App {
   return async (req) => {
