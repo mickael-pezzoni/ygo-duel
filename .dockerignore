@@ -9,3 +9,6 @@ docs
 .env
 .env.local
 .env.*.local
+dist-cf
+.wrangler
+.dev.vars

@@ -1,0 +1,104 @@
+/**
+ * Plateforme Node (serveur de développement Vite, image Docker) : base node:sqlite, fichiers sur disque,
+ * et adaptateur entre le serveur HTTP de Node et les routes écrites en Request/Response.
+ */
+import { mkdirSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { dirname, join, normalize, resolve, sep } from "node:path";
+import { Readable } from "node:stream";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { createApp } from "./app.ts";
+import type { Db, Platform } from "./platform.ts";
+
+export interface NodeDirs {
+  /** Clone de ProjectIgnis/CardScripts (sous-dossiers official/ et pre-release/). */
+  scripts: string;
+  /** Dossier inscriptible : pics/, sounds/, formats/ et la base des comptes. */
+  cache: string;
+  /** Base SQLite des comptes (défaut : <cache>/ygo.sqlite). */
+  db?: string;
+}
+
+function sqlite(path: string): Db {
+  mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+  const args = (p: unknown[]) => p as SQLInputValue[];
+  return {
+    get: async <T>(sql: string, ...p: unknown[]) => db.prepare(sql).get(...args(p)) as T | undefined,
+    all: async <T>(sql: string, ...p: unknown[]) => db.prepare(sql).all(...args(p)) as T[],
+    run: async (sql: string, ...p: unknown[]) => { db.prepare(sql).run(...args(p)); },
+  };
+}
+
+/** Chemin sous `root` uniquement (pas de « ../ »). */
+const inside = (root: string, rel: string) => {
+  const full = normalize(join(root, rel));
+  return full.startsWith(resolve(root) + sep) ? full : null;
+};
+
+export function nodePlatform(dirs: NodeDirs, env: Record<string, string | undefined> = process.env): Platform {
+  let db: Db | null = null;
+  return {
+    env: (name) => env[name],
+    db: () => (db ??= sqlite(dirs.db ?? join(dirs.cache, "ygo.sqlite"))),
+    blobs: {
+      get: async (key) => {
+        const file = inside(dirs.cache, key);
+        const data = file ? await readFile(file).catch(() => null) : null;
+        return data ? new Uint8Array(data) : null;
+      },
+      put: async (key, data) => {
+        const file = inside(dirs.cache, key);
+        if (!file) return;
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, data);
+      },
+    },
+    script: async (folder, file) => readFile(join(dirs.scripts, folder, file), "utf8").catch(() => null),
+    sound: async (name) => { const b = await readFile(join(dirs.cache, "sounds", `${name}.mp3`)).catch(() => null); return b ? new Uint8Array(b) : null; },
+    waitUntil: (job) => { void job.catch(() => {}); },
+  };
+}
+
+type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
+
+/** Branche les routes du serveur sur un serveur HTTP Node (ou un middleware Connect, comme celui de Vite). */
+export function nodeHandler(dirs: NodeDirs): Middleware {
+  const app = createApp(nodePlatform(dirs));
+  return (req, res, next) => {
+    void (async () => {
+      const encrypted = (req.socket as { encrypted?: boolean }).encrypted === true;
+      const url = `${encrypted ? "https" : "http"}://${req.headers.host ?? "localhost"}${req.url ?? "/"}`;
+      const headers = new Headers();
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (v === undefined || k.startsWith(":")) continue;
+        headers.set(k, Array.isArray(v) ? v.join(", ") : v);
+      }
+      // Adresse du client vue par Node (en-tête interne : celui envoyé par le client est remplacé).
+      headers.delete("cf-connecting-ip");
+      headers.set("x-client-ip", req.socket.remoteAddress ?? "");
+      const hasBody = req.method !== "GET" && req.method !== "HEAD" && (req.url ?? "").startsWith("/api/");
+      const request = new Request(url, {
+        method: req.method,
+        headers,
+        body: hasBody ? (Readable.toWeb(req) as ReadableStream) : undefined,
+        ...(hasBody ? { duplex: "half" } : {}),
+      } as RequestInit);
+      const response = await app(request);
+      if (!response) return next();
+      res.statusCode = response.status;
+      response.headers.forEach((value, key) => { if (key !== "set-cookie") res.setHeader(key, value); });
+      const cookies = response.headers.getSetCookie();
+      if (cookies.length) res.setHeader("Set-Cookie", cookies);
+      const body = response.body ? Buffer.from(await response.arrayBuffer()) : null;
+      if (body) res.setHeader("Content-Length", body.length);
+      res.end(req.method === "HEAD" ? undefined : body);
+    })().catch((err) => {
+      console.error("[serveur]", err);
+      if (!res.headersSent) res.statusCode = 500;
+      res.end();
+    });
+  };
+}

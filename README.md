@@ -38,10 +38,36 @@ docker compose up -d --build      # ou : docker build -t ygo-duel . && docker ru
 
 L'image télécharge elle-même les données (CardScripts, cards.cdb, textes français), compile le jeu
 et le sert avec `server/main.ts` (Node seul, sans dépendance) sur le port `PORT` (8080). Les routes
-serveur (scripts des cartes, images, relais YGOPRODeck, formats) sont dans `server/api.ts`, partagées
+serveur (scripts des cartes, images, relais YGOPRODeck, formats, comptes) sont dans `server/` (`app.ts`), partagées
 avec le serveur de développement. Le volume `/app/cache` garde les images des cartes et les banlists ;
 les sons se déposent dans `/app/cache/sounds/*.mp3` (jamais inclus dans l'image). Santé : `GET /healthz`.
 Sans Docker : `npm run build && node server/main.ts` (Node ≥ 22.18).
+
+## Cloudflare (Workers)
+
+Le même serveur tourne aussi sur Cloudflare : les routes (`server/app.ts`) n'utilisent que les API du web,
+et deux adaptateurs les branchent — `server/node.ts` (Vite, Docker : SQLite, fichiers sur disque) et
+`server/worker.ts` (Cloudflare : base D1, images en cache ou dans R2). Le jeu compilé et les scripts Lua
+des cartes sont publiés comme fichiers statiques (`npm run build:cf` prépare `dist-cf/`, ~14 000 fichiers).
+
+Première mise en place :
+
+```bash
+npx wrangler login                       # autorise Wrangler sur votre compte Cloudflare
+npx wrangler d1 create ygo-duel          # puis recopier le database_id dans wrangler.jsonc
+# dans wrangler.jsonc : vars ADMIN_EMAILS, MAIL_FROM (et APP_URL une fois l'adresse connue)
+npx wrangler secret put RESEND_API_KEY   # clé Resend, chiffrée chez Cloudflare
+```
+
+Ensuite :
+
+- `npm run cf:dev` : le Worker en local (D1 simulée ; réglages locaux dans `.dev.vars`, non versionné) ;
+- `npm run cf:preview` : envoie une nouvelle version **sans la publier** et affiche son adresse de test ;
+- `npm run cf:deploy` : publie (ou promouvoir une version testée : `npx wrangler versions deploy`).
+
+Images des cartes : sans bucket R2, elles sont gardées dans le cache de Cloudflare (efficace seulement sur
+un domaine personnalisé) ; avec R2 (`npx wrangler r2 bucket create ygo-duel`, puis décommenter
+`r2_buckets` dans `wrangler.jsonc`), elles sont gardées durablement. Pas de bruitages sur Cloudflare.
 
 ## Comptes joueurs
 

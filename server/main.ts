@@ -1,5 +1,5 @@
 /**
- * Serveur de production : sert le jeu compilé (dist/) et les routes de server/api.ts.
+ * Serveur de production : sert le jeu compilé (dist/) et les routes du serveur (server/app.ts).
  * Aucune dépendance npm ; lancé directement par Node (types TypeScript effacés à la volée) :
  *
  *   node server/main.ts
@@ -17,12 +17,12 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
-import { createApi } from "./api.ts";
+import { nodeHandler } from "./node.ts";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const PORT = Number(process.env.PORT ?? 8080);
 const DIST = resolve(process.env.DIST_DIR ?? join(ROOT, "dist"));
-const api = createApi({
+const api = nodeHandler({
   scripts: resolve(process.env.SCRIPTS_DIR ?? join(ROOT, "data/CardScripts")),
   cache: resolve(process.env.CACHE_DIR ?? join(ROOT, "data")),
   db: process.env.DB_PATH ? resolve(process.env.DB_PATH) : undefined,

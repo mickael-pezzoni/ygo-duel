@@ -11,7 +11,11 @@
     "build-web-data": "tsx scripts/build-web-data.ts",
     "dev": "npm run build-web-data && vite",
     "build": "npm run build-web-data && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:cf": "npm run build && tsx scripts/build-cf.ts",
+    "cf:dev": "wrangler dev",
+    "cf:preview": "npm run build:cf && wrangler versions upload",
+    "cf:deploy": "npm run build:cf && wrangler deploy"
   },
   "license": "ISC",
   "dependencies": {
@@ -30,7 +34,8 @@
     "@vitejs/plugin-react": "^6.3.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "wrangler": "^4.171.1"
   },
   "type": "module"
 }

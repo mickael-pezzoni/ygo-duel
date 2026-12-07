@@ -1,7 +1,7 @@
 /**
  * Formats de jeu : cartes autorisées, banlist et règles d'époque.
  * « Libre » : toutes les cartes, sans banlist, règles actuelles.
- * Les données (banlist, cartes autorisées) viennent de /api/format/<id> (voir server/api.ts).
+ * Les données (banlist, cartes autorisées) viennent de /api/format/<id> (voir server/routes.ts).
  */
 export type FormatId = "libre" | "tcg" | "ocg" | "edison" | "goat";
 
