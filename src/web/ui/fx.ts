@@ -12,6 +12,8 @@ import type { CardIndex } from "./text.ts";
 export interface FxContext {
   cards: CardIndex;
   me: number;
+  /** Pseudo de l'adversaire en ligne (null : l'IA). */
+  oppName: string | null;
   /** Variation de LP à appliquer à l'affichage au moment où l'animation la montre. */
   onLp(player: number, delta: number): void;
   /** Multiplicateur de durée (1 = normal). */
@@ -773,7 +775,7 @@ async function showcase(code: number, ctx: FxContext, player: number, ms: number
   wrap.appendChild(g);
   const name = document.createElement("div");
   name.className = "fxshow__name";
-  name.textContent = `${label ?? (player === ctx.me ? "Vous activez" : "L'IA active")} « ${ctx.cards.get(code)?.name ?? "?"} »`;
+  name.textContent = `${label ?? (player === ctx.me ? "Vous activez" : (ctx.oppName ? `${ctx.oppName} active` : "L'IA active"))} « ${ctx.cards.get(code)?.name ?? "?"} »`;
   wrap.appendChild(name);
   layer().appendChild(wrap);
   place(wrap, x, y);
@@ -822,7 +824,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
     switch (e.kind) {
       case "turn":
         sfx(e.player === ctx.me ? "myTurn" : "oppTurn");
-        await banner(e.player === ctx.me ? "Votre tour" : "Tour de l'IA", e.player === ctx.me ? "fxbanner--me" : "fxbanner--opp", t(1000));
+        await banner(e.player === ctx.me ? "Votre tour" : (ctx.oppName ? `Tour de ${ctx.oppName}` : "Tour de l'IA"), e.player === ctx.me ? "fxbanner--me" : "fxbanner--opp", t(1000));
         break;
       case "phase":
         if (e.phase === OcgPhase.BATTLE_START) sfx("battle");
@@ -903,7 +905,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         break;
       case "reveal":
         for (const code of e.codes.slice(0, 5)) {
-          await showcase(code, ctx, e.player, t(e.player === ctx.me ? 900 : 1300), e.player === ctx.me ? "Vous révélez" : "L'IA révèle");
+          await showcase(code, ctx, e.player, t(e.player === ctx.me ? 900 : 1300), e.player === ctx.me ? "Vous révélez" : (ctx.oppName ? `${ctx.oppName} révèle` : "L'IA révèle"));
         }
         break;
       case "activate": {

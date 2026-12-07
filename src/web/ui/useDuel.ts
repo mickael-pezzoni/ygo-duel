@@ -133,6 +133,7 @@ export function useDuel() {
         await playFx(msg.fx, {
           cards: cardsRef.current,
           me: msg.board.me,
+          oppName: saved.current?.options.online?.oppName ?? null,
           speed: 1,
           onLp: (player, delta) => {
             if (generation.current !== gen) return;
