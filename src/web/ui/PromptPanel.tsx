@@ -278,7 +278,7 @@ function CardList({ options, picked, onPick, render, cards, onHover, request }: 
         <li key={i}
           className={`cardlist__item ${picked?.(i) ? "is-picked" : ""} ${onPick ? "is-clickable" : ""}`}
           onClick={onPick ? () => onPick(i) : undefined}
-          onMouseEnter={() => onHover(c.code)} onMouseLeave={() => onHover(null)}>
+          data-code={c.code} onMouseEnter={() => onHover(c.code)} onMouseLeave={() => onHover(null)}>
           <span className="cardlist__name">{cardName(c.code, cards)}</span>
           <span className="cardlist__where">{LOCATION_NAMES[c.location] ?? ""}{request && c.controller !== request.player ? " adverse" : ""}</span>
           {render?.(c, i)}
@@ -328,7 +328,7 @@ function AnnounceCard({ choices, onRespond, onHover }: { choices: { code: number
       <ul className="cardlist">
         {shown.map((c) => (
           <li key={c.code} className="cardlist__item is-clickable" onClick={() => onRespond({ type: OcgResponseType.ANNOUNCE_CARD, card: c.code })}
-            onMouseEnter={() => onHover(c.code)} onMouseLeave={() => onHover(null)}>
+            data-code={c.code} onMouseEnter={() => onHover(c.code)} onMouseLeave={() => onHover(null)}>
             <span className="cardlist__name">{c.name}</span>
           </li>
         ))}

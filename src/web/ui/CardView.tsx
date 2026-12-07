@@ -31,7 +31,7 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
   if (faceDown) {
     return (
       <div className={[...classes, "card--back", "card--mine"].join(" ")} onClick={onClick}
-        onMouseEnter={() => onHover?.(card.code)} onMouseLeave={() => onHover?.(null)}
+        data-code={card.code} onMouseEnter={() => onHover?.(card.code)} onMouseLeave={() => onHover?.(null)}
         title={`Posée : ${meta.name}`} />
     );
   }
@@ -68,7 +68,7 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
       <div
         className={[...classes, "card--pic", `card--${kind}`, faceDown ? "card--set" : ""].join(" ")}
         onClick={onClick}
-        onMouseEnter={() => onHover?.(card.code)}
+        data-code={card.code} onMouseEnter={() => onHover?.(card.code)}
         onMouseLeave={() => onHover?.(null)}
         title={meta.name}
       >
@@ -84,7 +84,7 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
     <div
       className={[...classes, `card--${kind}`, faceDown ? "card--set" : ""].join(" ")}
       onClick={onClick}
-      onMouseEnter={() => onHover?.(card.code)}
+      data-code={card.code} onMouseEnter={() => onHover?.(card.code)}
       onMouseLeave={() => onHover?.(null)}
       title={meta.name}
     >

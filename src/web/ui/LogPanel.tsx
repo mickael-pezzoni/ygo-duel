@@ -31,7 +31,7 @@ function LineText({ entry, onHover }: { entry: LogEntry; onHover: OnHover }) {
         if (i % 2 === 0) return <Fragment key={i}>{p}</Fragment>;
         const code = entry.codes?.[n++];
         return (
-          <b key={i} className="jl__card" onMouseEnter={code ? () => onHover(code) : undefined} onMouseLeave={code ? () => onHover(null) : undefined}>
+          <b key={i} className="jl__card" data-code={code || undefined} onMouseEnter={code ? () => onHover(code) : undefined} onMouseLeave={code ? () => onHover(null) : undefined}>
             {p}
           </b>
         );

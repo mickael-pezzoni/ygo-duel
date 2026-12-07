@@ -135,6 +135,9 @@ des decks (`scripts.json`) et les decks de `decks/` (`decks.json`).
   en surbrillance), choix de cartes, Tributs, chaînes, zones, positions, oui/non,
   options, sommes (Rituel), déclarations (nom, nombre, Type, Attribut), compteurs.
   Seul l'ordre des effets déclenchés simultanément reste automatique.
+- Tablette (écran tactile) : appui long sur une carte (plateau, main, journal, éditeur de deck) pour ouvrir sa fiche
+  en grand, avec « Épingler » et « Monstres liés » en duel (`ui/touch.ts`, `ui/CardZoom.tsx`) ; main plus grande ;
+  quand la barre du haut manque de place, les réglages du duel passent dans un menu « Réglages ».
 - Animations (case « Animations ») : le worker joint à chaque mise à jour des
   événements visuels (`worker/fxEvents.ts`) que `ui/fx.ts` joue dans l'ordre
   (pioche, déplacements, invocations, activations avec numéros de chaîne, attaques,

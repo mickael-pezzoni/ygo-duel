@@ -1,8 +1,8 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, ChevronRight, Film, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Film, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
@@ -24,6 +24,8 @@ import { DeckBuilder } from "./DeckBuilder.tsx";
 import { OnlineLobby, PartyScreen, useInviteCount } from "./Online.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
+import { CardZoom } from "./CardZoom.tsx";
+import { hoverFilter, installTouch, setZoomActions, type ZoomAction } from "./touch.ts";
 import { useRoute } from "./router.ts";
 import { FORMATS, formatInfo, RULES_LABEL } from "../formats.ts";
 import { EMOTES, type EndReason } from "../online/net.ts";
@@ -37,6 +39,8 @@ const SPEEDS = [
   { label: "Rapide", delay: 150 },
   { label: "Instant", delay: 0 },
 ];
+
+installTouch();
 
 export function App() {
   const duel = useDuel();
@@ -64,6 +68,8 @@ export function App() {
   const toSetup = () => { backToSetup(); navigate({ page: "setup" }); };
   const [speed, setSpeed] = useState(1);
   const [manualZones, setManualZones] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const topbarRef = useCompactBar(onBoard, state.online, () => setToolsOpen(false));
   const [pictures, setPictures] = useState(loadPicturesSetting);
   const lastOptions = useRef<StartOptions | null>(null);
 
@@ -77,7 +83,7 @@ export function App() {
   return (
     <PicturesContext.Provider value={pictures}>
     <div className="app">
-      <header className="topbar">
+      <header className="topbar" ref={topbarRef}>
         <div className="topbar__left">
           <h1 className="logo"><span className="logo__mark" aria-hidden="true" /><b>Duel</b><small>contre l'IA</small></h1>
           {state.status !== "loading" && state.status !== "error" && (
@@ -95,24 +101,28 @@ export function App() {
           )}
         </div>
         {onBoard && (
-          <div className="topbar__tools">
-            {!state.online && <div className="speed" title="Vitesse de jeu de l'IA">
-              <span><Gauge {...ICON} />IA</span>
-              {SPEEDS.map((s, i) => (
-                <button key={i} className={i === speed ? "is-on" : ""} title={s.label}
-                  onClick={() => { setSpeed(i); setDelay(s.delay); }}>{s.label}</button>
-              ))}
-            </div>}
-            <button className={`toggle ${pictures ? "is-on" : ""}`} title="Images des cartes"
-              onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>{pictures ? <Image {...ICON} /> : <ImageOff {...ICON} />}Images</button>
-            <button className={`toggle ${animated ? "is-on" : ""}`} title="Déplacements, invocations, activations, attaques…"
-              onClick={() => { setAnimated(!animated); setAnimations(!animated); }}><Film {...ICON} />Animations</button>
-            <button className={`toggle ${sounds ? "is-on" : ""}`} title="Bruitages : pioche, invocations, attaques, dégâts…"
-              onClick={() => { setSounds(!sounds); setSoundsState(!sounds); }}>{sounds ? <Volume2 {...ICON} /> : <VolumeX {...ICON} />}Sons</button>
-            <button className={`toggle ${manualZones ? "is-on" : ""}`}
-              title="Choisir soi-même la zone où poser chaque carte (sinon : automatiquement, du centre vers les bords)"
-              onClick={() => setManualZones(!manualZones)}><Grid3x3 {...ICON} />Zones manuelles</button>
-            {!state.online && <button className="toggle toggle--quit" onClick={toSetup}><LogOut {...ICON} />Quitter le duel</button>}
+          <div className="topbar__right">
+            <button className={`toggle topbar__more ${toolsOpen ? "is-on" : ""}`} aria-expanded={toolsOpen} title="Réglages du duel"
+              onClick={() => setToolsOpen(!toolsOpen)}><SlidersHorizontal {...ICON} />Réglages</button>
+            <div className={`topbar__tools ${toolsOpen ? "is-open" : ""}`}>
+              {!state.online && <div className="speed" title="Vitesse de jeu de l'IA">
+                <span><Gauge {...ICON} />IA</span>
+                {SPEEDS.map((s, i) => (
+                  <button key={i} className={i === speed ? "is-on" : ""} title={s.label}
+                    onClick={() => { setSpeed(i); setDelay(s.delay); }}>{s.label}</button>
+                ))}
+              </div>}
+              <button className={`toggle ${pictures ? "is-on" : ""}`} title="Images des cartes"
+                onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>{pictures ? <Image {...ICON} /> : <ImageOff {...ICON} />}Images</button>
+              <button className={`toggle ${animated ? "is-on" : ""}`} title="Déplacements, invocations, activations, attaques…"
+                onClick={() => { setAnimated(!animated); setAnimations(!animated); }}><Film {...ICON} />Animations</button>
+              <button className={`toggle ${sounds ? "is-on" : ""}`} title="Bruitages : pioche, invocations, attaques, dégâts…"
+                onClick={() => { setSounds(!sounds); setSoundsState(!sounds); }}>{sounds ? <Volume2 {...ICON} /> : <VolumeX {...ICON} />}Sons</button>
+              <button className={`toggle ${manualZones ? "is-on" : ""}`}
+                title="Choisir soi-même la zone où poser chaque carte (sinon : automatiquement, du centre vers les bords)"
+                onClick={() => setManualZones(!manualZones)}><Grid3x3 {...ICON} />Zones manuelles</button>
+            </div>
+            {!state.online && <button className="toggle toggle--quit" onClick={toSetup} title="Quitter le duel"><LogOut {...ICON} /><span>Quitter le duel</span></button>}
           </div>
         )}
         <AccountButton compact={onBoard} />
@@ -152,6 +162,7 @@ export function App() {
           onSetup={toSetup}
         />
       )}
+      {view !== "decks" && <CardZoom cards={state.cards} />}
     </div>
     </PicturesContext.Provider>
   );
@@ -349,7 +360,15 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
   onSetup(): void;
 }) {
   const { board, request, cards } = state;
-  const [hover, setHover] = useState<number | null>(null);
+  const [hover, setHoverState] = useState<number | null>(null);
+  // Au doigt, pas de fiche « au survol » (un tapotement la laisserait affichée) : appui long à la place.
+  const setHover = useMemo(() => hoverFilter(setHoverState), []);
+  // Actions sous la fiche ouverte par appui long (mêmes que le menu du clic droit).
+  const zoomActions = useRef<(code: number) => ZoomAction[]>(() => []);
+  useEffect(() => {
+    setZoomActions((code) => zoomActions.current(code));
+    return () => setZoomActions(null);
+  }, []);
   const [logOpen, setLogOpen] = useState(false);
   // Fin du duel : petite fanfare ou air triste.
   const winner = state.status === "ended" ? state.result?.winner : undefined;
@@ -530,6 +549,18 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
   const me = board.me;
   const opp = (1 - me) as 0 | 1;
   const myTurn = board.turnPlayer === me;
+  zoomActions.current = (code) => {
+    const meta = cards.get(code);
+    if (!meta) return [];
+    const pinned = pins.includes(code);
+    const out: ZoomAction[] = [{ label: pinned ? "Désépingler la fiche" : "Épingler la fiche", icon: pinned ? "unpin" : "pin", run: () => togglePin(code) }];
+    if (isExtraType(meta.type)) out.push({ label: "Matériaux et ce que j'ai", icon: "materials", run: () => setLinksOf(code) });
+    else {
+      const n = linkedExtra(meta, myExtra(board, cards)).length;
+      out.push({ label: n ? `Monstres liés de l'Extra Deck (${n})` : "Aucun monstre lié dans l'Extra Deck", icon: "links", disabled: n === 0, run: () => setLinksOf(code) });
+    }
+    return out;
+  };
 
   // Demandes sans affichage dédié sur le plateau : le panneau de réponse s'ouvre au centre du terrain.
   const onBoardUi = !request || request.type === OcgMessageType.SELECT_IDLECMD || request.type === OcgMessageType.SELECT_BATTLECMD
@@ -896,6 +927,7 @@ function PileModal({ board, pile, cards, onClose, onHover }: {
  * les 5 rangées de zones et votre main dans l'espace disponible.
  * Fixe --cw / --ch sur le conteneur (les deux, --ch étant dérivé à la racine).
  */
+const HAND_TOUCH = 1.3;
 function useCardSize() {
   const observer = useRef<ResizeObserver | null>(null);
   // Ref « callback » : le plateau n'apparaît qu'une fois le premier état reçu.
@@ -904,19 +936,61 @@ function useCardSize() {
     observer.current = null;
     if (!el || typeof ResizeObserver === "undefined") return;
     const fit = () => {
-      if (window.innerWidth <= 1100) { el.style.removeProperty("--cw"); el.style.removeProperty("--ch"); return; }
+      if (window.innerWidth <= 1100) { for (const v of ["--cw", "--ch", "--hcw"]) el.style.removeProperty(v); return; }
       const { clientWidth: w, clientHeight: h } = el;
-      // Hauteur ≈ 6,7 hauteurs de carte (main adverse réduite + 5 rangées + votre main) + marges ;
+      // Au doigt, votre main est plus grande (HAND_TOUCH fois une carte du terrain).
+      const k = window.matchMedia("(pointer: coarse)").matches ? HAND_TOUCH : 1;
+      // Hauteur ≈ 5,7 hauteurs de carte (main adverse réduite + 5 rangées) + votre main + marges ;
       // largeur = 8 colonnes de zones (une zone fait une hauteur de carte, pour la position de défense).
-      const ch = Math.min((h - 156) / 6.7, (w - 120) / 8);
+      const ch = Math.min((h - 156) / (5.7 + k), (w - 120) / 8);
       const cw = Math.max(40, Math.min(150, ch / 1.46));
       el.style.setProperty("--cw", `${cw.toFixed(1)}px`);
       el.style.setProperty("--ch", `${(cw * 1.46).toFixed(1)}px`);
+      el.style.setProperty("--hcw", `${(cw * k).toFixed(1)}px`);
     };
     observer.current = new ResizeObserver(fit);
     observer.current.observe(el);
     fit();
   }, []);
+}
+
+/**
+ * Barre du haut compacte quand ses réglages ne tiennent pas (tablette, petite fenêtre) : ils passent dans un
+ * menu « Réglages ». La largeur nécessaire est mesurée barre dépliée, puis comparée à la largeur disponible.
+ * La classe est posée directement sur l'élément (pas par React) pour pouvoir remesurer sans clignotement.
+ */
+function useCompactBar(onBoard: boolean, online: boolean, close: () => void) {
+  const ref = useRef<HTMLElement>(null);
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    if (!bar) return;
+    let need = 0;
+    const measure = () => {
+      bar.classList.remove("topbar--compact", "topbar--tight");
+      need = bar.scrollWidth;
+    };
+    const apply = () => {
+      bar.classList.remove("topbar--tight");
+      const compact = need > bar.clientWidth;
+      bar.classList.toggle("topbar--compact", compact);
+      if (!compact) closeRef.current();
+      // Encore trop étroit (portrait) : onglets et boutons réduits.
+      bar.classList.toggle("topbar--tight", compact && bar.scrollWidth > bar.clientWidth);
+    };
+    measure();
+    apply();
+    const ro = new ResizeObserver(() => apply());
+    ro.observe(bar);
+    // Fermeture du menu au toucher ailleurs.
+    const outside = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest?.(".topbar__tools, .topbar__more")) closeRef.current();
+    };
+    window.addEventListener("pointerdown", outside, true);
+    return () => { ro.disconnect(); window.removeEventListener("pointerdown", outside, true); };
+  }, [onBoard, online]);
+  return ref;
 }
 
 /** Valeur affichée qui « défile » jusqu'à la nouvelle valeur (compteur de LP). */

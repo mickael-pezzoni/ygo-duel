@@ -181,7 +181,7 @@ function Slot(props: BoardProps & { at: CardRef; card: SeenCard | null; zone?: b
     );
   }
   return (
-    <div className="slot" data-ref={`${at.controller}-${at.location}-${at.sequence}`}>
+    <div className={`slot ${props.openMenu === key ? "is-open" : ""}`} data-ref={`${at.controller}-${at.location}-${at.sequence}`}>
       {card && <CardView card={card} cards={props.cards} className={classes} onClick={() => props.onCard(at)} onHover={props.onHover} />}
       {menu}
     </div>

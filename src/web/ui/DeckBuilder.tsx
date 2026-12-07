@@ -15,6 +15,8 @@ import { saveMyDecks, useAccount } from "./account.ts";
 import { GuestNotice } from "./AccountPanel.tsx";
 import { addCard, deckProblems, fold, isExtraDeck, LIMITS, removeCard, toYdk, type Section } from "./deckRules.ts";
 import { CardSheet } from "./CardSheet.tsx";
+import { CardZoom } from "./CardZoom.tsx";
+import { hoverFilter } from "./touch.ts";
 import { resolveMissing, similarCards } from "./similar.ts";
 import { deckRulesOf, FREE, useAllFormats, type FormatRules } from "./useFormat.ts";
 import { FORMATS, formatInfo, RULES_LABEL, type FormatId } from "../formats.ts";
@@ -67,7 +69,8 @@ export function DeckBuilder(props: DeckBuilderProps) {
   const [cardSize, setCardSize] = useState<CardSize>(loadCardSize);
   const changeCardSize = (size: CardSize) => { setCardSize(size); localStorage.setItem(CARD_SIZE_KEY, size); };
   const [hover, setHoverState] = useState<{ code: number; from: "deck" | "search" } | null>(null);
-  const hoverFrom = (from: "deck" | "search") => (code: number | null) => setHoverState(code ? { code, from } : null);
+  // Au doigt, pas de fiche au survol : appui long à la place (CardZoom).
+  const hoverFrom = (from: "deck" | "search") => hoverFilter((code: number | null) => setHoverState(code ? { code, from } : null));
   const setHover = hoverFrom("deck");
   /** Position de la tuile survolée : la fiche s'affiche juste à côté. */
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
@@ -353,6 +356,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
       {confirmModal}
       {drag && <DragGhost drag={drag} cards={index} landing={landing} />}
       {!drag && hover && anchor && index.get(hover.code) && <FloatingSheet code={hover.code} cards={index} anchor={anchor} />}
+      <CardZoom cards={index} />
     </div>
   );
 }
