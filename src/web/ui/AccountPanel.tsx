@@ -258,7 +258,7 @@ function AdminModal({ me, onClose }: { me: string; onClose(): void }) {
             {requests.map((q) => (
               <div key={q.email} className="admin__row admin__row--request">
                 <span className="account__avatar account__avatar--pending">{q.email[0]!.toUpperCase()}</span>
-                <div className="admin__who"><b>{q.email}</b><small>Demandé le {DATE.format(q.createdAt)}</small></div>
+                <div className="admin__who"><b title={q.email}>{q.email}</b><small>Demandé le {DATE.format(q.createdAt)}</small></div>
                 <select className="admin__role" value={requestRole[q.email] ?? "user"} disabled={busy}
                   onChange={(e) => setRequestRole({ ...requestRole, [q.email]: e.target.value as Role })}>
                   <option value="user">Joueur</option>
@@ -283,7 +283,7 @@ function AdminModal({ me, onClose }: { me: string; onClose(): void }) {
               <div key={u.id} className="admin__row">
                 <span className="account__avatar">{u.email[0]!.toUpperCase()}</span>
                 <div className="admin__who">
-                  <b>{u.email}{self && <small> (vous)</small>}</b>
+                  <b title={u.email}>{u.email}{self && <small> (vous)</small>}</b>
                   <small>
                     {u.lastLogin ? `Dernière connexion le ${DATE.format(u.lastLogin)}` : "Jamais connecté"}
                     {` · ${u.decks} deck${u.decks > 1 ? "s" : ""}`}

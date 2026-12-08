@@ -1782,7 +1782,9 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   background: linear-gradient(180deg, #1a1f29, #12161d); border: 1px solid rgba(201,164,92,.35); box-shadow: 0 18px 40px rgba(0,0,0,.6);
   display: flex; flex-direction: column; gap: 10px; animation: hovercard-in .14s ease-out;
 }
-.account__who { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #f1e7d0; overflow-wrap: anywhere; }
+.account__who { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #f1e7d0; }
+.account__who > span:not(.role) { min-width: 0; overflow-wrap: anywhere; }
+.account__who .role, .account__who .lucide { flex: none; }
 .account__who .lucide { color: #f3d48a; }
 .account__state { margin: 0; display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: #9fdcb8; }
 .account__state--bad { color: #ffb08a; }
@@ -2037,7 +2039,9 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
    Barre du haut compacte (tablette, petite fenêtre) : réglages du duel dans un menu
    ===================================================================== */
 .topbar { flex-wrap: nowrap; }
-.topbar > *, .topbar__left > *, .tabs button, .logo { flex-shrink: 0; white-space: nowrap; }
+.topbar > *, .topbar__left > * { flex-shrink: 0; }
+/* Sans retour à la ligne : seulement les éléments de la barre elle-même (pas les fenêtres et menus qu'elle contient). */
+.tabs button, .logo, .topbar .toggle, .topbar .speed, .account__btn { white-space: nowrap; }
 .topbar__right { display: flex; align-items: center; gap: 6px; margin-left: auto; position: relative; }
 .topbar__more { display: none; }
 .topbar--compact .topbar__more { display: inline-flex; }
@@ -2100,3 +2104,25 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   .menu .btn { font-size: 15px; padding: 10px 16px; min-height: 44px; }
 }
 .hand--me .slot.is-open .menu--up { bottom: calc(100% + var(--ch) * .24); }
+.overlay, .account__menu, .topbar__tools { white-space: normal; }
+/* Adresses e-mail longues (sans espace) : coupées plutôt que de dépasser. */
+.login p b { overflow-wrap: anywhere; }
+/* Boutons de la fenêtre de connexion : le texte revient à la ligne plutôt que de dépasser. */
+.login__submit { height: auto; min-height: 40px; white-space: normal; line-height: 1.25; padding-top: 8px; padding-bottom: 8px; }
+@media (max-width: 480px) {
+  .overlay__box.login { padding: 20px 16px; }
+  .login__tabs button { padding-left: 10px; padding-right: 10px; font-size: 12.5px; white-space: nowrap; }
+  .login__close { top: 4px; right: 4px; }
+}
+
+/* Fenêtre « Joueurs » sur petit écran : invitation sur deux lignes, demandes avec leurs boutons en dessous. */
+@media (max-width: 560px) {
+  .overlay__box.admin { padding: 20px 14px; }
+  .admin__invite { flex-wrap: wrap; }
+  .admin__invite .login__input { flex: 1 1 100%; }
+  .admin__invite .admin__role { flex: 1; }
+  .admin__row--request { flex-wrap: wrap; }
+  .admin__row--request .admin__who { flex: 1 1 calc(100% - 50px); }
+  .admin__row--request .admin__who b { white-space: normal; overflow-wrap: anywhere; }
+  .admin__row--request .admin__role { margin-left: 36px; }
+}
