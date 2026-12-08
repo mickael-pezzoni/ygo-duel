@@ -10,6 +10,7 @@ import type { BoardState, CardMeta, SeenCard, SideState } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "../ui/pictures.ts";
 import { cardKind, isMonster, type CardIndex, type CardKind } from "../ui/text.ts";
 import { livingMat, THEME_VEC3, type LivingMat } from "./matShader.ts";
+import { onQuality, quality } from "./quality.ts";
 import { averageColor, matTheme, onMatTheme, themeFromColor, type MatTheme } from "./themes.ts";
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -277,6 +278,7 @@ export class CardNode extends Container {
     this.glare.alpha = 0;
     this.glare.scale.set((cw * 1.6) / 128);
     this.shine.addChild(this.glare);
+    this.shine.visible = false;
     this.body.addChild(this.glow, this.shadow, this.face, mask, this.shine, this.outline, this.stats, this.badges);
     this.spin.addChild(this.body);
     this.tilt.addChild(this.stack, this.spin);
@@ -343,6 +345,7 @@ export class CardNode extends Container {
       this.holo.width = this.cw * 2.4;
       this.holo.height = this.ch * 2.4;
       this.shine.addChildAt(this.holo, 0);
+      this.shine.visible = quality().shine;
     } else if (!foil && this.holo) {
       this.holo.destroy();
       this.holo = null;
@@ -361,7 +364,11 @@ export class CardNode extends Container {
     sp.skew.x = -y * 0.07;
     sp.scale.set(1 - 0.08 * Math.abs(x), 1 - 0.05 * Math.abs(y));
     const strength = Math.min(1, Math.hypot(x, y) * 1.4);
-    this.glare.alpha = 0.45 * strength;
+    const shine = quality().shine;
+    this.glare.alpha = shine ? 0.45 * strength : 0;
+    if (this.holo) this.holo.visible = shine;
+    // Le découpage à la forme de la carte coûte cher : seulement quand un reflet est visible.
+    this.shine.visible = shine && (this.glare.alpha > 0.01 || !!this.holo);
     this.glare.position.set(x * this.cw * 0.45, y * this.ch * 0.45);
     if (this.holo) {
       this.holo.position.set(
@@ -721,6 +728,19 @@ export class BoardScene {
     this.highlight.addChild(this.freeGfx, this.chosenGfx);
     this.cardLayer.sortableChildren = true;
     this.offTheme = onMatTheme((t) => { this.theme = t; this.makeEmbers(); });
+    this.offQuality = onQuality(() => this.applyQuality());
+  }
+  private offQuality: (() => void) | null = null;
+
+  /** Qualité graphique : résolution du dessin, cadence, finesse du tapis, braises, reflets. */
+  private applyQuality() {
+    const q = quality();
+    if (this.ready) {
+      this.app.ticker.maxFPS = q.fps;
+      this.app.renderer.resize(Math.max(1, this.size.w), Math.max(1, this.size.h), Math.min(window.devicePixelRatio || 1, q.resolution));
+    }
+    if (this.mat) this.mat.uniforms.uDetail = q.detail;
+    if (this.layout) this.makeEmbers();
   }
 
   /** Ambiance affichée : celle de la Magie de Terrain active, sinon le thème choisi. */
@@ -743,18 +763,20 @@ export class BoardScene {
 
   async init(host: HTMLElement) {
     await this.app.init({
-      backgroundAlpha: 0, antialias: true, autoDensity: true, resolution: Math.min(window.devicePixelRatio || 1, 2),
+      backgroundAlpha: 0, antialias: quality().id === "haute", autoDensity: true, resolution: Math.min(window.devicePixelRatio || 1, quality().resolution),
       width: Math.max(1, this.size.w), height: Math.max(1, this.size.h), preference: "webgl",
     });
     this.app.canvas.classList.add("pxboard__canvas");
     host.prepend(this.app.canvas);
     this.app.stage.addChild(this.root);
     this.app.ticker.add((tk) => this.tick(tk.deltaMS));
+    this.app.ticker.maxFPS = quality().fps;
     this.ready = true;
   }
 
   destroy() {
     this.offTheme?.();
+    this.offQuality?.();
     this.listeners.clear();
     if (this.ready) this.app.destroy(true, { children: true });
     else this.root.destroy({ children: true });
@@ -771,7 +793,7 @@ export class BoardScene {
   resize(w: number, h: number, phaseH: number) {
     if (w === this.size.w && h === this.size.h && phaseH === this.size.phaseH) return;
     this.size = { w, h, phaseH };
-    if (this.ready) this.app.renderer.resize(w, h);
+    if (this.ready) this.app.renderer.resize(w, h, Math.min(window.devicePixelRatio || 1, quality().resolution));
     if (this.props) this.rebuild();
   }
 
@@ -814,7 +836,7 @@ export class BoardScene {
     for (const c of this.ambient.removeChildren()) c.destroy();
     this.embers = [];
     const e = this.ambience().embers;
-    const n = Math.round(Math.min(70, ((w * h) / 26000) * e.amount));
+    const n = Math.round(Math.min(70, ((w * h) / 26000) * e.amount) * quality().embers);
     for (let i = 0; i < n; i++) {
       const s = new Sprite(GLOW);
       s.anchor.set(0.5);
@@ -837,6 +859,7 @@ export class BoardScene {
     const shadow = new Graphics().poly(outline.map((v, i) => (i % 2 ? v + 12 : v))).fill({ color: 0x000000, alpha: 0.45 });
     this.mat = livingMat(gridGeometry(l, 24, 18), w, h, [l.pad, l.cell, l.gap], { x: l.pad + 3 * period + l.cell / 2, y: l.pad + 2 * period + l.cell / 2, r: l.cell * 1.55 });
     this.mat.uniforms.uTurn = this.turnSide();
+    this.mat.uniforms.uDetail = quality().detail;
     this.applyTheme(0, true);
     // Tranche de la table (bord proche, en relief) et liseré.
     const a = l.project(0, h), b = l.project(w, h);

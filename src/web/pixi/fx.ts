@@ -9,6 +9,7 @@ import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
 import { DRAW_STEP, sfx } from "../ui/sounds.ts";
 import { clearFx as clearDomFx, type FxContext } from "../ui/fx.ts";
 import { cardKind } from "../ui/text.ts";
+import { quality } from "./quality.ts";
 import type { FxEvent, FxRef, MoveCause, SummonStyle } from "../protocol.ts";
 import { applyTilt, BoardScene, CardNode, cardFace, COLORS, EASE, GLOW, PILLAR, center as boxCenter, currentScene, pileKey, slotKey, type Proj, type Rect } from "./scene.ts";
 
@@ -118,7 +119,8 @@ interface Emit { color: number; n: number; speed?: number; size?: number; gravit
 function emit(s: BoardScene, at: Pt, o: Emit) {
   const list = particleList(s);
   const unit = s.layout!.cw / 70;
-  for (let i = 0; i < o.n; i++) {
+  const count = Math.max(1, Math.round(o.n * quality().particles));
+  for (let i = 0; i < count; i++) {
     const sp = new Sprite(GLOW);
     sp.anchor.set(0.5);
     sp.tint = o.color;

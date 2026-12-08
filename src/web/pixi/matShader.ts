@@ -43,6 +43,7 @@ uniform vec3 uVeinOpp;
 uniform vec3 uVeinMe;
 uniform vec3 uCircle;
 uniform float uStyle;   // motif : 0 losanges, 1 feuillage, 2 lave, 3 eau, 4 étoiles
+uniform float uDetail;  // finesse (qualité) : couches de brume, 1 à 4 ; motif du thème à partir de 2
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -52,7 +53,10 @@ float noise(vec2 p) {
 }
 float fbm(vec2 p) {
   float v = 0.0, a = 0.5;
-  for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+  for (int i = 0; i < 4; i++) {
+    if (float(i) >= uDetail) break;
+    v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5;
+  }
   return v;
 }
 vec2 hash2(vec2 p) {
@@ -96,14 +100,16 @@ void main() {
 
   // Brume d'énergie (bruit déformé par lui-même : volutes).
   vec2 q = px / uSize.y * 2.6;
-  float warp = fbm(q * 0.8 + vec2(uTime * 0.03, -uTime * 0.02));
+  // Qualité basse : une seule couche de bruit, sans volutes.
+  float warp = uDetail > 1.5 ? fbm(q * 0.8 + vec2(uTime * 0.03, -uTime * 0.02)) : 0.5;
   float n = fbm(q + vec2(uTime * 0.045, -uTime * 0.028) + warp * 1.6);
+  if (uDetail < 1.5) n = n * 2.0 - 0.05;
   col += (n - 0.45) * uMist * mix(uMistOpp, uMistMe, y);
 
   // Motif propre au thème.
   vec2 dq = px / 22.0;
-  if (uStyle < 0.5) {
-    // Losanges très discrets.
+  if (uStyle < 0.5 || uDetail < 1.5) {
+    // Losanges très discrets (et motif unique en qualité basse).
     float diamond = min(abs(fract(dq.x + dq.y) - 0.5), abs(fract(dq.x - dq.y) - 0.5));
     col += vec3(0.018) * smoothstep(0.06, 0.0, diamond);
   } else if (uStyle < 1.5) {
@@ -192,7 +198,7 @@ export const THEME_VEC3 = ["uTop", "uMid", "uBot", "uMistOpp", "uMistMe", "uVein
 
 export interface LivingMat {
   mesh: Mesh<Geometry, Shader>;
-  uniforms: { uTime: number; uTurn: number; uFlash: number; uMist: number; uStyle: number } & Record<(typeof THEME_VEC3)[number], Float32Array>;
+  uniforms: { uTime: number; uTurn: number; uFlash: number; uMist: number; uStyle: number; uDetail: number } & Record<(typeof THEME_VEC3)[number], Float32Array>;
 }
 
 /** Tapis vivant sur une grille de points (déjà projetée) ; grid = marge, côté d'une case, écart (à plat). */
@@ -215,6 +221,7 @@ export function livingMat(grid: { positions: Float32Array; uvs: Float32Array; in
         ...Object.fromEntries(THEME_VEC3.map((k) => [k, { value: new Float32Array(3), type: "vec3<f32>" }])),
         uMist: { value: 0.16, type: "f32" },
         uStyle: { value: 0, type: "f32" },
+        uDetail: { value: 4, type: "f32" },
       },
     },
   });

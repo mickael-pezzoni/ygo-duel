@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, ChevronRight, Film, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff, Palette } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Film, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -10,6 +10,7 @@ import { LogPanel } from "./LogPanel.tsx";
 import type { PileKind } from "./Board.tsx";
 import { PixiBoard } from "../pixi/PixiBoard.tsx";
 import { matTheme, setMatTheme, THEMES } from "../pixi/themes.ts";
+import { quality, QUALITIES, setQuality } from "../pixi/quality.ts";
 import { CardView } from "./CardView.tsx";
 import { commandActions, onBoard, refKey, selectableCards, selectablePlaces, selectionState, type Action, type CardRef } from "./interaction.ts";
 import { PromptPanel } from "./PromptPanel.tsx";
@@ -54,6 +55,7 @@ export function App() {
   const [animated, setAnimated] = useState(animationsOn);
   const [sounds, setSoundsState] = useState(soundsOn);
   const [terrain, setTerrain] = useState(() => matTheme().id);
+  const [gfx, setGfx] = useState(() => quality().id);
   const [route, navigate] = useRoute();
   const view = route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" ? "online" : "play";
   const inDuel = state.status === "playing" || state.status === "ended";
@@ -116,6 +118,12 @@ export function App() {
                     onClick={() => { setSpeed(i); setDelay(s.delay); }}>{s.label}</button>
                 ))}
               </div>}
+              <div className="speed" title="Qualité graphique : baissez-la si le jeu rame (tablette, petit ordinateur)">
+                <span><MonitorCog {...ICON} />Qualité</span>
+                {QUALITIES.map((q) => (
+                  <button key={q.id} className={q.id === gfx ? "is-on" : ""} onClick={() => { setQuality(q.id); setGfx(q.id); }}>{q.name}</button>
+                ))}
+              </div>
               <button className={`toggle ${pictures ? "is-on" : ""}`} title="Images des cartes"
                 onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>{pictures ? <Image {...ICON} /> : <ImageOff {...ICON} />}Images</button>
               <button className={`toggle ${animated ? "is-on" : ""}`} title="Déplacements, invocations, activations, attaques…"
