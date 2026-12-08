@@ -4,7 +4,7 @@
  * L'interaction (clics, survol, appui long, menus) reste en HTML : des cases transparentes posées
  * par PixiBoard aux mêmes endroits (voir layout).
  */
-import { Application, Assets, Container, FillGradient, Graphics, Mesh, MeshGeometry, Sprite, Text, Texture, type TextStyleOptions } from "pixi.js";
+import { Application, Assets, Container, FillGradient, Graphics, Mesh, MeshGeometry, RenderTexture, Sprite, Text, Texture, type TextStyleOptions } from "pixi.js";
 import { OcgLocation, OcgPosition } from "@n1xx1/ocgcore-wasm";
 import type { BoardState, CardMeta, SeenCard, SideState } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "../ui/pictures.ts";
@@ -731,6 +731,10 @@ export class BoardScene {
     this.offQuality = onQuality(() => this.applyQuality());
   }
   private offQuality: (() => void) | null = null;
+  private matRT: RenderTexture | null = null;
+  private matEvery = 1;
+  private matFrame = 0;
+  private themeMoving = false;
 
   /** Qualité graphique : résolution du dessin, cadence, finesse du tapis, braises, reflets. */
   private applyQuality() {
@@ -739,8 +743,7 @@ export class BoardScene {
       this.app.ticker.maxFPS = q.fps;
       this.app.renderer.resize(Math.max(1, this.size.w), Math.max(1, this.size.h), Math.min(window.devicePixelRatio || 1, q.resolution));
     }
-    if (this.mat) this.mat.uniforms.uDetail = q.detail;
-    if (this.layout) this.makeEmbers();
+    if (this.layout) { this.drawMat(); this.makeEmbers(); }
   }
 
   /** Ambiance affichée : celle de la Magie de Terrain active, sinon le thème choisi. */
@@ -752,11 +755,17 @@ export class BoardScene {
     if (!u) return;
     const t = this.ambience();
     const f = instant ? 1 : 1 - Math.exp(-dt / 500);
+    let moving = false;
     for (const key of THEME_VEC3) {
       const want = t[({ uTop: "top", uMid: "mid", uBot: "bot", uMistOpp: "mistOpp", uMistMe: "mistMe", uVeinOpp: "veinOpp", uVeinMe: "veinMe", uCircle: "circle" } as const)[key]];
       const v = u[key];
-      for (let i = 0; i < 3; i++) v[i]! += (want[i]! - v[i]!) * f;
+      for (let i = 0; i < 3; i++) {
+        const d = want[i]! - v[i]!;
+        if (Math.abs(d) > 0.004) moving = true;
+        v[i]! += d * f;
+      }
     }
+    this.themeMoving = moving;
     u.uMist += (t.mist - u.uMist) * f;
     u.uStyle = t.style;
   }
@@ -772,12 +781,16 @@ export class BoardScene {
     this.app.ticker.add((tk) => this.tick(tk.deltaMS));
     this.app.ticker.maxFPS = quality().fps;
     this.ready = true;
+    // Tapis dessiné avant que le rendu soit prêt : le refaire selon la qualité (calcul à part si réduite).
+    if (this.layout) this.drawMat();
   }
 
   destroy() {
     this.offTheme?.();
     this.offQuality?.();
     this.listeners.clear();
+    if (this.mat && !this.mat.mesh.parent && !this.mat.mesh.destroyed) this.mat.mesh.destroy();
+    this.matRT?.destroy(true);
     if (this.ready) this.app.destroy(true, { children: true });
     else this.root.destroy({ children: true });
   }
@@ -857,6 +870,9 @@ export class BoardScene {
     const period = l.cell + l.gap;
     const outline = projRoundRect(l, l.flatMat, 14);
     const shadow = new Graphics().poly(outline.map((v, i) => (i % 2 ? v + 12 : v))).fill({ color: 0x000000, alpha: 0.45 });
+    if (this.mat && !this.mat.mesh.destroyed) this.mat.mesh.destroy();
+    this.matRT?.destroy(true);
+    this.matRT = null;
     this.mat = livingMat(gridGeometry(l, 24, 18), w, h, [l.pad, l.cell, l.gap], { x: l.pad + 3 * period + l.cell / 2, y: l.pad + 2 * period + l.cell / 2, r: l.cell * 1.55 });
     this.mat.uniforms.uTurn = this.turnSide();
     this.mat.uniforms.uDetail = quality().detail;
@@ -865,7 +881,16 @@ export class BoardScene {
     const a = l.project(0, h), b = l.project(w, h);
     const edge = new Graphics().poly([a.x, a.y, b.x, b.y, b.x, b.y + 7, a.x, a.y + 7]).fill(0x0d1a14);
     const border = new Graphics().poly(outline).stroke({ width: 1.5, color: 0x3a5f4f });
-    this.matLayer.addChild(shadow, edge, this.mat.mesh, border);
+    // Qualité réduite : le tapis est calculé à part, en plus petit, puis affiché agrandi (le reste reste net).
+    const q = quality().mat;
+    let matView: Container = this.mat.mesh;
+    if (q && this.ready) {
+      this.matRT = RenderTexture.create({ width: Math.max(1, this.size.w), height: Math.max(1, this.size.h), resolution: q.resolution });
+      this.matEvery = q.every;
+      this.matFrame = 0;
+      matView = new Sprite(this.matRT);
+    }
+    this.matLayer.addChild(shadow, edge, matView, border);
   }
 
   /** +1 : votre tour, -1 : celui de l'adversaire. */
@@ -1080,6 +1105,15 @@ export class BoardScene {
       u.uTurn += (side - u.uTurn) * (1 - Math.exp(-dt / 450));
       u.uFlash *= Math.exp(-dt / 600);
       this.applyTheme(dt);
+      if (this.matRT) {
+        // Tapis fixe : redessiné seulement pendant une transition (couleurs, tour), quelques fois par seconde.
+        const still = this.matEvery === 0;
+        const moving = Math.abs(u.uTurn - side) > 0.01 || u.uFlash > 0.02 || this.themeMoving;
+        if (still ? (this.matFrame++ === 0 || (moving && this.matFrame % 6 === 0)) : this.matFrame++ % this.matEvery === 0) {
+          if (still) u.uTime = 1.75; // image figée, au moment où le cercle magique brille le plus
+          this.app.renderer.render({ container: this.mat.mesh, target: this.matRT, clear: true });
+        }
+      }
     }
     const step = dt / 16.7;
     for (const e of this.embers) {

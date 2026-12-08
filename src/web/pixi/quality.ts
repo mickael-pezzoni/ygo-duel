@@ -7,8 +7,15 @@ export type QualityId = "haute" | "moyenne" | "basse";
 export interface Quality {
   id: QualityId;
   name: string;
-  /** Résolution maximale du dessin (1 = un point par pixel CSS ; l'écran peut en avoir 2 ou 3). */
+  /** Résolution maximale du dessin (1 = un point par pixel CSS ; l'écran peut en avoir 2 ou 3). Cartes et textes
+   *  restent nets à toutes les qualités. */
   resolution: number;
+  /**
+   * Tapis vivant (le plus coûteux) : null, calculé à pleine résolution à chaque image ; sinon calculé à part, à
+   * cette résolution, une image sur `every`, puis agrandi (il est flou par nature, ça ne se voit pas).
+   * every = 0 : tapis fixe (pas d'animation), redessiné seulement quand il change (tour, thème, Magie de Terrain).
+   */
+  mat: { resolution: number; every: number } | null;
   /** Images par seconde au plus (0 : autant que l'écran). */
   fps: number;
   /** Quantité de particules des animations, et de braises d'ambiance. */
@@ -21,9 +28,9 @@ export interface Quality {
 }
 
 export const QUALITIES: Quality[] = [
-  { id: "haute", name: "Haute", resolution: 2, fps: 0, particles: 1, embers: 1, detail: 4, shine: true },
-  { id: "moyenne", name: "Moyenne", resolution: 1.25, fps: 45, particles: 0.55, embers: 0.5, detail: 2, shine: true },
-  { id: "basse", name: "Basse", resolution: 1, fps: 30, particles: 0.3, embers: 0, detail: 1, shine: false },
+  { id: "haute", name: "Haute", resolution: 2, mat: null, fps: 0, particles: 1, embers: 1, detail: 4, shine: true },
+  { id: "moyenne", name: "Moyenne", resolution: 2, mat: { resolution: 0.75, every: 1 }, fps: 45, particles: 0.55, embers: 0.5, detail: 2, shine: true },
+  { id: "basse", name: "Basse", resolution: 2, mat: { resolution: 0.6, every: 0 }, fps: 30, particles: 0.3, embers: 0, detail: 1, shine: false },
 ];
 
 const KEY = "ygo.quality";
