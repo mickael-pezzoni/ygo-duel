@@ -9,6 +9,7 @@ import { OcgLocation, OcgPosition } from "@n1xx1/ocgcore-wasm";
 import type { BoardState, CardMeta, SeenCard, SideState } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "../ui/pictures.ts";
 import { cardKind, isMonster, type CardIndex, type CardKind } from "../ui/text.ts";
+import { livingMat, type LivingMat } from "./matShader.ts";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export const center = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
@@ -470,6 +471,8 @@ export class BoardScene {
   private hover: string | null = null;
   private size = { w: 0, h: 0, phaseH: 0 };
   private time = 0;
+  private mat: LivingMat | null = null;
+  private lastTurn = 0;
   private shakeAmp = 0;
   private listeners = new Set<(dt: number) => void>();
   onLayout: ((l: Layout) => void) | null = null;
@@ -565,48 +568,20 @@ export class BoardScene {
 
   private drawMat() {
     const l = this.layout!;
-    for (const c of this.matLayer.removeChildren()) c.destroy({ children: true, texture: true });
-    const res = Math.min(window.devicePixelRatio || 1, 2);
-    const { w, h } = l.mat;
-    const tex = canvasTexture(w * res, h * res, (g, W, H) => {
-      const r = 14 * res;
-      g.beginPath();
-      g.roundRect(0, 0, W, H, r);
-      g.clip();
-      const lin = g.createLinearGradient(0, 0, 0, H);
-      lin.addColorStop(0, "#24171a");
-      lin.addColorStop(0.46, "#152a22");
-      lin.addColorStop(0.54, "#152a22");
-      lin.addColorStop(1, "#142233");
-      g.fillStyle = lin;
-      g.fillRect(0, 0, W, H);
-      g.strokeStyle = "rgba(255,255,255,.022)";
-      g.lineWidth = 2 * res;
-      const step = 22 * res;
-      for (let x = -H; x < W + H; x += step) {
-        g.beginPath(); g.moveTo(x, 0); g.lineTo(x + H * 0.577, H); g.stroke();
-        g.beginPath(); g.moveTo(x, 0); g.lineTo(x - H * 0.577, H); g.stroke();
-      }
-      const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
-      v.addColorStop(0, "rgba(0,0,0,0)");
-      v.addColorStop(1, "rgba(0,0,0,.45)");
-      g.fillStyle = v;
-      g.fillRect(0, 0, W, H);
-      // Ligne de séparation dorée au milieu.
-      const mid = g.createLinearGradient(W * 0.04, 0, W * 0.96, 0);
-      mid.addColorStop(0, "rgba(255,210,94,0)");
-      mid.addColorStop(0.5, "rgba(255,210,94,.35)");
-      mid.addColorStop(1, "rgba(255,210,94,0)");
-      g.fillStyle = mid;
-      g.fillRect(W * 0.04, H / 2 - res / 2, W * 0.92, res);
-    });
-    const shadow = new Graphics().roundRect(l.mat.x, l.mat.y + 10, w, h, 14).fill({ color: 0x000000, alpha: 0.4 });
-    const mat = new Sprite(tex);
-    mat.position.set(l.mat.x, l.mat.y);
-    mat.width = w;
-    mat.height = h;
-    const border = new Graphics().roundRect(l.mat.x, l.mat.y, w, h, 14).stroke({ width: 1, color: 0x2c4a3d });
-    this.matLayer.addChild(shadow, mat, border);
+    for (const c of this.matLayer.removeChildren()) c.destroy({ children: true });
+    const { x, y, w, h } = l.mat;
+    const gap = l.ch * GAP, pad = l.ch * MAT_PAD, period = l.cell + gap;
+    const shadow = new Graphics().roundRect(x, y + 10, w, h, 14).fill({ color: 0x000000, alpha: 0.4 });
+    this.mat = livingMat(x, y, w, h, [pad, l.cell, gap], { x: pad + 3 * period + l.cell / 2, y: pad + 2 * period + l.cell / 2, r: l.cell * 1.55 });
+    this.mat.uniforms.uTurn = this.turnSide();
+    const border = new Graphics().roundRect(x, y, w, h, 14).stroke({ width: 1, color: 0x2c4a3d });
+    this.matLayer.addChild(shadow, this.mat.mesh, border);
+  }
+
+  /** +1 : votre tour, -1 : celui de l'adversaire. */
+  private turnSide(): number {
+    const b = this.props?.board;
+    return !b || b.turnPlayer === b.me ? 1 : -1;
   }
 
   private drawZones() {
@@ -798,6 +773,14 @@ export class BoardScene {
       if (n.state) n.glow.alpha = n.state === "selected" ? 0.75 : pulse;
     }
     this.freeGfx.alpha = 0.55 + 0.45 * Math.sin(this.time * 5.2);
+    if (this.mat) {
+      const u = this.mat.uniforms;
+      u.uTime = this.time;
+      const side = this.turnSide();
+      if (this.props && this.props.board.turn !== this.lastTurn) { this.lastTurn = this.props.board.turn; u.uFlash = 1; }
+      u.uTurn += (side - u.uTurn) * (1 - Math.exp(-dt / 450));
+      u.uFlash *= Math.exp(-dt / 600);
+    }
     const step = dt / 16.7;
     for (const e of this.embers) {
       e.s.y -= e.v * step;
