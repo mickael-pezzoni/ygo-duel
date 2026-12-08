@@ -7,7 +7,8 @@ import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
 import { LogPanel } from "./LogPanel.tsx";
-import { Board, type PileKind } from "./Board.tsx";
+import type { PileKind } from "./Board.tsx";
+import { PixiBoard } from "../pixi/PixiBoard.tsx";
 import { CardView } from "./CardView.tsx";
 import { commandActions, onBoard, refKey, selectableCards, selectablePlaces, selectionState, type Action, type CardRef } from "./interaction.ts";
 import { PromptPanel } from "./PromptPanel.tsx";
@@ -659,7 +660,7 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
           {online && state.status === "playing" && <OnlineBar online={online} />}
         </div>
         {online && !online.oppOnline && state.status === "playing" && <NetBanner online={online} />}
-        <Board
+        <PixiBoard
           board={board} cards={cards} actions={commands?.byCard ?? new Map()} selectable={selectable} places={placeMap}
           openMenu={openMenu} onCard={onCard}
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}

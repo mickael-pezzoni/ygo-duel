@@ -1,0 +1,947 @@
+/**
+ * Animations du duel dessinées par PixiJS, sur la scène du plateau (scene.ts).
+ * Le plateau affiche déjà l'état final : les cartes qui « arrivent » sont cachées jusqu'à ce que
+ * leur copie volante se pose, et celles qui sont déjà parties restent affichées (copies) jusqu'à leur départ.
+ * Bandeaux (tour, Battle Phase…) et grande carte centrale restent en HTML (ui/fx.ts).
+ */
+import { Container, Graphics, Sprite, Text } from "pixi.js";
+import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
+import { DRAW_STEP, sfx } from "../ui/sounds.ts";
+import { banner, showcase, clearFx as clearDomFx, type FxContext } from "../ui/fx.ts";
+import type { FxEvent, FxRef, MoveCause, SummonStyle } from "../protocol.ts";
+import { BoardScene, CardNode, COLORS, EASE, GLOW, PILLAR, center, currentScene, pileKey, slotKey, type Rect } from "./scene.ts";
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const PILES = OcgLocation.DECK | OcgLocation.GRAVE | OcgLocation.REMOVED | OcgLocation.EXTRA;
+const strip = (loc: number) => loc & ~OcgLocation.OVERLAY;
+const refId = (r: FxRef) => slotKey(r.controller, strip(r.location), r.sequence);
+type Pt = { x: number; y: number };
+type T = (ms: number) => number;
+
+// ---------------------------------------------------------------------------------------------
+// Outils
+
+/** Anime de 0 à 1 (fn reçoit l'avancement), image par image ; se résout à la fin, même si la scène disparaît. */
+function animate(s: BoardScene, ms: number, fn: (k: number) => void, ease: (t: number) => number = EASE.linear): Promise<void> {
+  return new Promise((resolve) => {
+    if (ms <= 0) { fn(1); resolve(); return; }
+    let t = 0, done = false;
+    const finish = () => { if (done) return; done = true; stop(); clearTimeout(timer); resolve(); };
+    const stop = s.onFrame((dt) => {
+      t += dt;
+      const k = Math.min(1, t / ms);
+      try { fn(ease(k)); } catch { finish(); return; }
+      if (k >= 1) finish();
+    });
+    // Onglet en arrière-plan, scène détruite : on n'attend pas indéfiniment.
+    const timer = setTimeout(finish, ms * 2 + 400);
+  });
+}
+
+function rectOf(s: BoardScene, ref: FxRef): Rect | null {
+  const l = s.layout;
+  if (!l) return null;
+  const loc = strip(ref.location);
+  if (loc & PILES) {
+    for (const p of [OcgLocation.DECK, OcgLocation.EXTRA, OcgLocation.GRAVE, OcgLocation.REMOVED]) {
+      if (loc & p) return l.piles.get(pileKey(ref.controller, p)) ?? null;
+    }
+  }
+  if (loc === OcgLocation.HAND) return l.hand.get(slotKey(ref.controller, loc, ref.sequence)) ?? l.hands[ref.controller as 0 | 1] ?? null;
+  return l.zones.get(slotKey(ref.controller, loc, ref.sequence)) ?? null;
+}
+
+/** Échelle d'une carte à cet emplacement (main : plus grande chez nous, réduite chez l'adversaire). */
+function scaleAt(s: BoardScene, ref: FxRef, r: Rect): number {
+  return strip(ref.location) === OcgLocation.HAND ? r.w / s.layout!.cw : 1;
+}
+
+const hidden = new Set<CardNode>();
+function hide(n: CardNode | undefined | null): () => void {
+  if (!n) return () => {};
+  n.hiddenBy = 1;
+  hidden.add(n);
+  return () => reveal(n);
+}
+function reveal(n: CardNode) {
+  n.hiddenBy = 0;
+  hidden.delete(n);
+}
+function revealAll() {
+  for (const n of hidden) n.hiddenBy = 0;
+  hidden.clear();
+}
+
+/** Une carte volante (face visible si code connu, sinon dos). */
+function ghost(s: BoardScene, code: number, faceDown: boolean, layer: Container = s.fxLayer): CardNode {
+  const l = s.layout!;
+  const g = new CardNode(l.cw, l.ch);
+  g.show(code, faceDown, false, s.props!.cards);
+  layer.addChild(g);
+  return g;
+}
+
+// --- Particules ---
+
+interface Particle { s: Sprite; vx: number; vy: number; life: number; max: number; g: number; drag: number; grow: number }
+const particles = new WeakMap<BoardScene, Particle[]>();
+function particleList(s: BoardScene): Particle[] {
+  let list = particles.get(s);
+  if (!list) {
+    const own: Particle[] = [];
+    list = own;
+    particles.set(s, own);
+    s.onFrame((dt) => {
+      const f = dt / 16.7;
+      for (let i = own.length - 1; i >= 0; i--) {
+        const p = own[i]!;
+        p.life += dt;
+        p.vx *= p.drag ** f;
+        p.vy = p.vy * p.drag ** f + p.g * f;
+        p.s.x += p.vx * f;
+        p.s.y += p.vy * f;
+        p.s.scale.set(Math.max(0.001, p.s.scale.x + p.grow * f));
+        const k = p.life / p.max;
+        p.s.alpha = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
+        if (p.life >= p.max || p.s.destroyed) { if (!p.s.destroyed) p.s.destroy(); own.splice(i, 1); }
+      }
+    });
+  }
+  return list;
+}
+
+interface Emit { color: number; n: number; speed?: number; size?: number; gravity?: number; life?: number; spread?: number; drag?: number; up?: number; grow?: number }
+/** Gerbe de particules lumineuses (additives) autour d'un point. */
+function emit(s: BoardScene, at: Pt, o: Emit) {
+  const list = particleList(s);
+  const unit = s.layout!.cw / 70;
+  for (let i = 0; i < o.n; i++) {
+    const sp = new Sprite(GLOW);
+    sp.anchor.set(0.5);
+    sp.tint = o.color;
+    sp.blendMode = "add";
+    const a = Math.random() * Math.PI * 2;
+    const v = (0.3 + Math.random()) * (o.speed ?? 5) * unit;
+    const r = (o.spread ?? 0) * Math.random();
+    sp.position.set(at.x + Math.cos(a) * r, at.y + Math.sin(a) * r);
+    sp.scale.set((0.06 + Math.random() * 0.14) * (o.size ?? 1) * unit);
+    sp.alpha = 0;
+    s.fxLayer.addChild(sp);
+    list.push({ s: sp, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up ?? 0) * unit, life: 0, max: (o.life ?? 650) * (0.6 + Math.random() * 0.6), g: (o.gravity ?? 0.1) * unit, drag: o.drag ?? 0.95, grow: o.grow ?? 0 });
+  }
+}
+
+/** Particules attirées vers un point (énergie qui converge). */
+function inward(s: BoardScene, at: Pt, radius: number, color: number, n: number, ms: number) {
+  for (let i = 0; i < n; i++) {
+    const sp = new Sprite(GLOW);
+    sp.anchor.set(0.5);
+    sp.tint = color;
+    sp.blendMode = "add";
+    const a0 = (Math.PI * 2 * i) / n + Math.random() * 0.5;
+    const d = radius * (0.8 + Math.random() * 0.5);
+    const spin = (Math.random() < 0.5 ? -1 : 1) * 1.2;
+    const size = (0.12 + Math.random() * 0.12) * (s.layout!.cw / 70);
+    s.fxLayer.addChild(sp);
+    void animate(s, ms * (0.8 + Math.random() * 0.4), (k) => {
+      const a = a0 + spin * k;
+      const r = d * (1 - k);
+      sp.position.set(at.x + Math.cos(a) * r, at.y + Math.sin(a) * r);
+      sp.scale.set(size * (1.2 - k * 0.8));
+      sp.alpha = k < 0.2 ? k / 0.2 : 1 - Math.max(0, k - 0.8) / 0.2;
+    }, EASE.in).then(() => sp.destroy());
+  }
+}
+
+/** Anneau lumineux qui s'élargit. */
+function ring(s: BoardScene, at: Pt, color: number, size: number, ms = 600, width = 5) {
+  const g = new Graphics().circle(0, 0, 50).stroke({ width, color });
+  g.blendMode = "add";
+  g.position.set(at.x, at.y);
+  s.fxLayer.addChild(g);
+  const r = (s.layout!.cw * size) / 100;
+  void animate(s, ms, (k) => { g.scale.set(r * (0.2 + 0.8 * k)); g.alpha = 0.95 * (1 - k); }, EASE.out).then(() => g.destroy());
+}
+
+/** Éclair (halo blanc ou coloré qui grandit et s'efface). */
+function flash(s: BoardScene, at: Pt, color: number, size: number, ms = 420) {
+  const f = new Sprite(GLOW);
+  f.anchor.set(0.5);
+  f.tint = color;
+  f.blendMode = "add";
+  f.position.set(at.x, at.y);
+  s.fxLayer.addChild(f);
+  const unit = s.layout!.cw / 128;
+  void animate(s, ms, (k) => { f.scale.set(unit * size * (0.4 + 0.6 * k)); f.alpha = 1 - k; }, EASE.out).then(() => f.destroy());
+}
+
+/** Colonne de lumière qui s'élève d'une zone. */
+function pillar(s: BoardScene, at: Pt, color: number, ms = 760) {
+  const l = s.layout!;
+  const p = new Sprite(PILLAR);
+  p.anchor.set(0.5, 1);
+  p.blendMode = "add";
+  p.tint = color;
+  p.position.set(at.x, at.y + l.ch * 0.5);
+  s.fxLayer.addChild(p);
+  const tall = Math.min(l.height, l.ch * 5);
+  void animate(s, ms, (k) => {
+    const up = Math.min(1, k / 0.35);
+    p.height = l.ch * 0.3 + (tall - l.ch * 0.3) * EASE.out(up);
+    p.width = l.cw * (1.5 - (k > 0.35 ? (k - 0.35) * 1.6 : 0));
+    p.alpha = k < 0.35 ? 0.95 : 0.95 * (1 - (k - 0.35) / 0.65);
+  }).then(() => p.destroy());
+}
+
+/** Le monstre apparaît au cœur de l'effet : il grandit depuis rien dans un éclair coloré. */
+async function materialize(s: BoardScene, node: CardNode | undefined, color: number, ms: number) {
+  if (!node) return wait(ms);
+  reveal(node);
+  const base = node.target.scale;
+  node.glow.tint = color;
+  await animate(s, ms, (k) => {
+    const sc = k < 0.55 ? 0.2 + (1.25 - 0.2) * EASE.out(k / 0.55) : 1.25 - 0.25 * EASE.inOut((k - 0.55) / 0.45);
+    node.scale.set(base * sc);
+    node.alpha = Math.min(1, k / 0.3);
+    node.glow.alpha = 1 - k;
+  });
+  node.alpha = 1;
+  node.glow.alpha = 0;
+  node.setState(node.state, false);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Copies des cartes qui quittent le terrain
+
+const standIns = new Map<number, CardNode>();
+const standInAt = new Map<string, CardNode>();
+const standInsAfter = new Map<number, CardNode[]>();
+
+function placeStandIns(s: BoardScene, events: readonly FxEvent[]) {
+  const taken = new Set<string>();
+  events.forEach((e, i) => {
+    if (e.kind !== "move") return;
+    const loc = strip(e.from.location);
+    if (loc !== OcgLocation.MZONE && loc !== OcgLocation.SZONE) return;
+    if (e.from.location & OcgLocation.OVERLAY) return; // matériel Xyz : sous le monstre
+    const id = refId(e.from);
+    if (taken.has(id)) return;
+    taken.add(id);
+    const r = rectOf(s, e.from);
+    const shown = s.nodes.get(id);
+    if (!r || (shown && shown.hiddenBy === 0)) return;
+    const g = ghost(s, e.code, e.faceDown, s.standLayer);
+    if (e.fromDefense) g.body.rotation = -Math.PI / 2;
+    const c = center(r);
+    g.position.set(c.x, c.y);
+    standIns.set(i, g);
+    standInAt.set(id, g);
+    // La carte n'arrive dans cette zone que pendant ces effets : copie cachée jusque-là.
+    for (let k = i - 1; k >= 0; k--) {
+      const a = events[k]!;
+      if (a.kind === "move" && refId(a.to) === id && refId(a.from) !== id) {
+        g.visible = false;
+        standInsAfter.set(k, [...(standInsAfter.get(k) ?? []), g]);
+        break;
+      }
+    }
+  });
+}
+
+function clearStandIns() {
+  for (const g of standIns.values()) if (!g.destroyed) g.destroy();
+  standIns.clear();
+  standInAt.clear();
+  standInsAfter.clear();
+}
+
+/** La carte affichée sur un emplacement, ou sa copie si elle est déjà partie. */
+function nodeAt(s: BoardScene, ref: FxRef): CardNode | undefined {
+  const n = s.nodes.get(refId(ref));
+  if (n && n.hiddenBy === 0) return n;
+  return standInAt.get(refId(ref)) ?? n;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pioche, déplacements
+
+function drawTargets(s: BoardScene, player: number, count: number, later = 0): string[] {
+  const n = s.props!.board.players[player as 0 | 1].hand.length;
+  const end = Math.max(0, n - later);
+  const out: string[] = [];
+  for (let i = Math.max(0, end - count); i < end; i++) out.push(slotKey(player, OcgLocation.HAND, i));
+  return out;
+}
+
+function drawsAfter(events: readonly FxEvent[]): Map<number, number> {
+  const out = new Map<number, number>();
+  const pending = new Map<number, number>();
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!;
+    if (e.kind !== "draw") continue;
+    out.set(i, pending.get(e.player) ?? 0);
+    pending.set(e.player, (pending.get(e.player) ?? 0) + e.codes.length);
+  }
+  return out;
+}
+
+let materializing = new Set<number>();
+function bigSummonArrivals(events: readonly FxEvent[]): Set<number> {
+  const out = new Set<number>();
+  events.forEach((e, i) => {
+    if (e.kind !== "summon" || !SUMMON_FX[e.style]) return;
+    for (let k = i - 1; k >= 0 && k >= i - 4; k--) {
+      const m = events[k]!;
+      if (m.kind === "move" && refId(m.to) === refId(e.at)) { out.add(k); break; }
+    }
+  });
+  return out;
+}
+
+function hideArrivals(s: BoardScene, events: readonly FxEvent[], later: Map<number, number>) {
+  for (const [i, e] of events.entries()) {
+    if (e.kind === "draw") for (const key of drawTargets(s, e.player, e.codes.length, later.get(i))) hide(s.nodes.get(key));
+    else if (e.kind === "move" && !(strip(e.to.location) & PILES) && refId(e.from) !== refId(e.to)) hide(s.nodes.get(refId(e.to)));
+  }
+}
+
+interface FlyOpts { destroyed?: boolean; spent?: boolean; fromDefense?: boolean; toDefense?: boolean; fromScale?: number; toScale?: number; land?: CardNode }
+
+/** Une copie de la carte vole d'un point à un autre en arc ; la carte d'arrivée apparaît quand elle se pose. */
+async function fly(s: BoardScene, code: number, faceDown: boolean, a: Pt, b: Pt, ms: number, o: FlyOpts = {}) {
+  const g = ghost(s, code, faceDown);
+  const r0 = o.fromDefense ? -Math.PI / 2 : 0;
+  const r1 = o.toDefense ? -Math.PI / 2 : 0;
+  const s0 = o.fromScale ?? 1, s1 = o.toScale ?? 1;
+  g.position.set(a.x, a.y);
+  g.scale.set(s0);
+  g.body.rotation = r0;
+  g.zIndex = 50;
+  if (o.destroyed) {
+    // Frappée : rougeoie, tremble, se fissure en étincelles.
+    g.face.tint = 0xff8a7a;
+    emit(s, a, { color: 0xff5a3d, n: 18, speed: 3, life: 600, gravity: -0.03, spread: s.layout!.cw * 0.35 });
+    await animate(s, 320, (k) => { g.x = a.x + Math.sin(k * 40) * 5 * (1 - k); g.face.tint = k < 0.5 ? 0xff7060 : 0xffb0a0; });
+  }
+  if (o.spent) {
+    await animate(s, 300, (k) => { const v = Math.round(255 - 110 * k); g.face.tint = (v << 16) | (v << 8) | v; g.alpha = 1 - 0.25 * k; }, EASE.out);
+  }
+  const lift = Math.min(s.layout!.ch * 0.7, Math.hypot(b.x - a.x, b.y - a.y) / 4);
+  await animate(s, ms, (k) => {
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - lift;
+    const u = 1 - k;
+    g.x = u * u * a.x + 2 * u * k * mx + k * k * b.x;
+    g.y = u * u * a.y + 2 * u * k * my + k * k * b.y;
+    g.scale.set((s0 + (s1 - s0) * k) * (1 + 0.14 * Math.sin(Math.PI * k)));
+    g.body.rotation = r0 + (r1 - r0) * k;
+    if (o.destroyed) g.alpha = 1 - 0.5 * k;
+  }, EASE.inOut);
+  if (o.land) reveal(o.land);
+  g.destroy();
+}
+
+type Vanish = (s: BoardScene, code: number, faceDown: boolean, at: Pt, t: T, defense: boolean) => Promise<void>;
+
+/** Sacrifice : la carte s'éclaircit et son âme monte en particules dorées. */
+const tribute: Vanish = async (s, code, faceDown, at, t, defense) => {
+  sfx("tribute");
+  const g = ghost(s, code, faceDown);
+  g.position.set(at.x, at.y);
+  if (defense) g.body.rotation = -Math.PI / 2;
+  g.glow.tint = 0xffe7a0;
+  emit(s, at, { color: 0xffe08a, n: 26, speed: 1.2, gravity: -0.12, life: 1100, spread: s.layout!.cw * 0.45, drag: 0.97 });
+  await animate(s, t(650), (k) => { g.y = at.y - k * s.layout!.ch * 0.25; g.alpha = 1 - k; g.glow.alpha = Math.sin(Math.PI * k); g.scale.set(1 + 0.08 * k); }, EASE.in);
+  g.destroy();
+};
+
+/** Matériel (Fusion, Synchro, Lien…) : la carte tourbillonne et se dissout dans la couleur de l'invocation. */
+const vortex = (color: number): Vanish => async (s, code, faceDown, at, t, defense) => {
+  sfx("material");
+  const g = ghost(s, code, faceDown);
+  g.position.set(at.x, at.y);
+  if (defense) g.body.rotation = -Math.PI / 2;
+  g.glow.tint = color;
+  inward(s, at, s.layout!.cw * 1.1, color, 14, t(600));
+  await animate(s, t(600), (k) => { g.rotation = k * Math.PI * 2.2; g.scale.set(1 - 0.85 * k); g.alpha = 1 - k * k; g.glow.alpha = k; }, EASE.in);
+  emit(s, at, { color, n: 14, speed: 3, life: 500 });
+  g.destroy();
+};
+
+/** Bannissement : éclair blanc, la carte s'efface dans la lumière. */
+const banish: Vanish = async (s, code, faceDown, at, t, defense) => {
+  sfx("banish");
+  const g = ghost(s, code, faceDown);
+  g.position.set(at.x, at.y);
+  if (defense) g.body.rotation = -Math.PI / 2;
+  g.glow.tint = 0xffffff;
+  flash(s, at, 0xe8f4ff, 4, t(500));
+  emit(s, at, { color: 0xdff0ff, n: 22, speed: 4, life: 700, gravity: -0.02 });
+  await animate(s, t(520), (k) => { g.alpha = 1 - k; g.scale.set(1 + 0.25 * k); g.glow.alpha = 1 - k; }, EASE.out);
+  g.destroy();
+};
+
+const VANISH: Partial<Record<MoveCause, Vanish>> = {
+  tribute, fusion: vortex(0xb46bff), synchro: vortex(0xeaffff), link: vortex(0x3fa0ff), material: vortex(0xffcf5a), banish,
+};
+
+// ---------------------------------------------------------------------------------------------
+// Invocations
+
+type SummonFx = (s: BoardScene, at: Pt, node: CardNode | undefined, t: T) => Promise<void>;
+
+/** Fusion : deux anneaux violets tournent en sens contraire, l'énergie s'enroule, puis le monstre jaillit. */
+const fusionFx: SummonFx = async (s, at, node, t) => {
+  const w = s.layout!.cw;
+  sfx("fusion");
+  const rings = [0, 1].map((i) => {
+    const g = new Graphics();
+    const r = w * (i ? 0.95 : 1.3);
+    for (let a = 0; a < 3; a++) g.arc(0, 0, r, (a * Math.PI * 2) / 3, (a * Math.PI * 2) / 3 + 1.4).stroke({ width: 5, color: i ? 0xd59bff : 0xb46bff });
+    g.blendMode = "add";
+    g.position.set(at.x, at.y);
+    s.fxLayer.addChild(g);
+    return g;
+  });
+  inward(s, at, w * 1.6, 0xd59bff, 26, t(800));
+  void animate(s, t(1000), (k) => rings.forEach((g, i) => {
+    const sc = k < 0.4 ? 0.3 + 0.7 * (k / 0.4) : 1 - 0.85 * ((k - 0.4) / 0.6);
+    g.scale.set(sc);
+    g.rotation = (i ? -1 : 1) * k * Math.PI * 3.5;
+    g.alpha = k < 0.4 ? k / 0.4 : 1 - (k - 0.4) / 0.6;
+  }), EASE.inOut).then(() => rings.forEach((g) => g.destroy()));
+  await wait(t(700));
+  ring(s, at, 0xb46bff, 300);
+  flash(s, at, 0xc58bff, 6);
+  emit(s, at, { color: 0xc58bff, n: 30, speed: 6, life: 700 });
+  s.shake(6);
+  await materialize(s, node, 0xb46bff, t(520));
+};
+
+/** Synchro : des anneaux (les niveaux) traversent la zone, puis un rayon blanc. */
+const synchroFx: SummonFx = async (s, at, node, t) => {
+  const { cw: w, ch: h } = s.layout!;
+  sfx("synchro");
+  for (let i = 0; i < 3; i++) {
+    const g = new Graphics().ellipse(0, 0, w * 0.95, w * 0.28).stroke({ width: 4, color: 0xeaffff });
+    g.blendMode = "add";
+    g.position.set(at.x, at.y + h);
+    g.alpha = 0;
+    s.fxLayer.addChild(g);
+    void wait(t(i * 150)).then(() => animate(s, t(760), (k) => {
+      g.y = at.y + h * 0.9 - k * h * 1.8;
+      g.scale.set(0.6 + 0.55 * k);
+      g.alpha = k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65;
+    }, EASE.inOut)).then(() => g.destroy());
+  }
+  await wait(t(650));
+  pillar(s, at, 0xeaffff, t(650));
+  flash(s, at, 0xffffff, 6);
+  ring(s, at, 0xd9fff5, 280);
+  emit(s, at, { color: 0xeaffff, n: 26, speed: 5, life: 650 });
+  s.shake(6);
+  await materialize(s, node, 0xd9fff5, t(500));
+};
+
+/** Xyz : une galaxie tourbillonne, deux orbes en orbite, puis le monstre en sort. */
+const xyzFx: SummonFx = async (s, at, node, t) => {
+  const w = s.layout!.cw;
+  sfx("xyz");
+  const galaxy = new Container();
+  galaxy.position.set(at.x, at.y);
+  for (let arm = 0; arm < 3; arm++) {
+    for (let i = 0; i < 16; i++) {
+      const sp = new Sprite(GLOW);
+      sp.anchor.set(0.5);
+      sp.blendMode = "add";
+      sp.tint = i % 3 ? 0xffcf5a : 0x9c7bff;
+      const d = (i / 16) * w * 1.4;
+      const a = arm * ((Math.PI * 2) / 3) + i * 0.32;
+      sp.position.set(Math.cos(a) * d, Math.sin(a) * d * 0.75);
+      sp.scale.set((0.18 - i * 0.006) * (w / 70));
+      galaxy.addChild(sp);
+    }
+  }
+  s.fxLayer.addChild(galaxy);
+  void animate(s, t(1100), (k) => {
+    galaxy.rotation = -k * Math.PI * 3;
+    galaxy.scale.set(k < 0.45 ? k / 0.45 : 1 - 0.6 * ((k - 0.45) / 0.55));
+    galaxy.alpha = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
+  }, EASE.inOut).then(() => galaxy.destroy({ children: true }));
+  const orbs = [0, 1].map(() => { const o = new Sprite(GLOW); o.anchor.set(0.5); o.blendMode = "add"; o.tint = 0xffe08a; o.scale.set(0.28 * (w / 70)); s.fxLayer.addChild(o); return o; });
+  void animate(s, t(900), (k) => orbs.forEach((o, i) => {
+    const a = k * Math.PI * 3 + i * Math.PI, f = 1 - k;
+    o.position.set(at.x + Math.cos(a) * w * 1.05 * f, at.y + Math.sin(a) * w * 0.4 * f);
+  })).then(() => orbs.forEach((o) => o.destroy()));
+  await wait(t(800));
+  ring(s, at, 0xffd25e, 270);
+  flash(s, at, 0xffd77a, 6);
+  emit(s, at, { color: 0xffcf5a, n: 26, speed: 5, life: 650 });
+  s.shake(6);
+  await materialize(s, node, 0xffcf5a, t(520));
+};
+
+/** Lien : des flèches bleues arrivent de toutes les directions et verrouillent le monstre. */
+const linkFx: SummonFx = async (s, at, node, t) => {
+  const w = s.layout!.cw;
+  sfx("link");
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const a = (Math.PI * 2 * i) / n;
+    const g = new Graphics().poly([0, -10, 14, 0, 0, 10]).fill(0x4aa8ff);
+    g.blendMode = "add";
+    g.rotation = a + Math.PI;
+    g.scale.set(w / 60);
+    s.fxLayer.addChild(g);
+    g.alpha = 0;
+    void wait(t(i * 40)).then(() => animate(s, t(620), (k) => {
+      const d = w * 1.9 * (1 - k) + w * 0.45 * k;
+      g.position.set(at.x + Math.cos(a) * d, at.y + Math.sin(a) * d);
+      g.alpha = k < 0.5 ? k * 2 : 2 - k * 2;
+    }, EASE.in)).then(() => g.destroy());
+  }
+  await wait(t(640));
+  const grid = new Graphics();
+  const r = w * 1.1;
+  grid.rect(-r, -r, r * 2, r * 2).stroke({ width: 3, color: 0x4aa8ff }).moveTo(-r, 0).lineTo(r, 0).moveTo(0, -r).lineTo(0, r).stroke({ width: 2, color: 0x4aa8ff });
+  grid.blendMode = "add";
+  grid.position.set(at.x, at.y);
+  grid.rotation = Math.PI / 4;
+  s.fxLayer.addChild(grid);
+  void animate(s, t(650), (k) => { grid.scale.set(0.5 + 0.8 * k); grid.alpha = k < 0.3 ? k / 0.3 : 1 - (k - 0.3) / 0.7; }, EASE.out).then(() => grid.destroy());
+  ring(s, at, 0x3fa0ff, 280);
+  flash(s, at, 0x6fbaff, 6);
+  emit(s, at, { color: 0x6fbaff, n: 24, speed: 5, life: 600 });
+  s.shake(6);
+  await materialize(s, node, 0x4aa8ff, t(480));
+};
+
+/** Rituel : un cercle magique se dessine sous la zone, une colonne de lumière s'élève. */
+const ritualFx: SummonFx = async (s, at, node, t) => {
+  const w = s.layout!.cw;
+  sfx("ritual");
+  const c = new Graphics();
+  const R = w * 1.25;
+  const tri = (flip: number) => [0, 1, 2].flatMap((i) => { const a = -Math.PI / 2 + flip * Math.PI + (i * Math.PI * 2) / 3; return [Math.cos(a) * R * 0.82, Math.sin(a) * R * 0.82]; });
+  c.circle(0, 0, R).stroke({ width: 3, color: 0x7fc8ff }).circle(0, 0, R * 0.82).stroke({ width: 1.5, color: 0x7fc8ff })
+    .poly(tri(0)).stroke({ width: 2, color: 0x7fc8ff }).poly(tri(1)).stroke({ width: 2, color: 0x7fc8ff })
+    .circle(0, 0, R * 0.26).stroke({ width: 2, color: 0x7fc8ff });
+  c.blendMode = "add";
+  c.position.set(at.x, at.y);
+  c.scale.y = 0.55; // couché sur le tapis
+  s.fxLayer.addChild(c);
+  void animate(s, t(1200), (k) => {
+    c.rotation = k * Math.PI * 1.3;
+    const sc = k < 0.35 ? 0.2 + 0.8 * (k / 0.35) : 1 + 0.2 * Math.max(0, k - 0.8) / 0.2;
+    c.scale.set(sc, sc * 0.55);
+    c.alpha = k < 0.35 ? k / 0.35 : k > 0.8 ? 1 - (k - 0.8) / 0.2 : 1;
+  }, EASE.out).then(() => c.destroy());
+  await wait(t(550));
+  pillar(s, at, 0x7fc8ff, t(760));
+  emit(s, at, { color: 0x9fd8ff, n: 26, speed: 2, gravity: -0.1, life: 900 });
+  await wait(t(200));
+  s.shake(5);
+  await materialize(s, node, 0x7fc8ff, t(520));
+};
+
+const SUMMON_FX: Partial<Record<SummonStyle, SummonFx>> = {
+  fusion: fusionFx, synchro: synchroFx, xyz: xyzFx, link: linkFx, ritual: ritualFx,
+};
+
+/** Invocation Normale / Spéciale : onde de choc, colonne de lumière, étincelles ; la carte s'abat sur la zone. */
+async function summonFx(s: BoardScene, at: Pt, node: CardNode | undefined, special: boolean, t: T) {
+  const color = special ? 0x5fd3ff : 0xffd25e;
+  ring(s, at, color, special ? 290 : 240);
+  pillar(s, at, special ? 0x9fe4ff : 0xffe7a6, t(700));
+  flash(s, at, special ? 0xbfeaff : 0xfff0c0, 4.5);
+  emit(s, at, { color, n: special ? 36 : 26, speed: 6, life: 650 });
+  emit(s, at, { color: 0xffffff, n: 10, speed: 3, life: 450, size: 0.7 });
+  s.shake(special ? 7 : 5);
+  if (!node) return wait(t(300));
+  const base = node.target.scale;
+  node.glow.tint = 0xffffff;
+  await animate(s, t(380), (k) => { node.scale.set(base * (1.35 - 0.35 * k)); node.glow.alpha = 1 - k; }, EASE.out);
+  node.glow.alpha = 0;
+  node.setState(node.state, false);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Autres effets
+
+async function flipFx(s: BoardScene, e: Extract<FxEvent, { kind: "flip" }>, t: T) {
+  const node = nodeAt(s, e.at);
+  if (!node) return;
+  const r0 = e.fromDefense ? -Math.PI / 2 : 0;
+  const r1 = e.toDefense ? -Math.PI / 2 : 0;
+  if (e.fromFaceDown === e.toFaceDown) {
+    sfx("set");
+    await animate(s, t(320), (k) => { node.body.rotation = r0 + (r1 - r0) * k; }, EASE.inOut);
+    return;
+  }
+  // Première moitié : l'ancienne face (copie) se referme ; seconde moitié : la nouvelle s'ouvre.
+  sfx("flip");
+  const g = ghost(s, e.code, e.fromFaceDown);
+  g.position.set(node.x, node.y);
+  g.body.rotation = r0;
+  const back = hide(node);
+  const mid = (r0 + r1) / 2;
+  await animate(s, t(170), (k) => { g.scale.x = 1 - k; g.body.rotation = r0 + (mid - r0) * k; }, EASE.in);
+  g.destroy();
+  back();
+  const base = node.target.scale;
+  await animate(s, t(200), (k) => { node.scale.x = base * k; node.body.rotation = mid + (r1 - mid) * k; }, EASE.out);
+  node.scale.set(base);
+}
+
+/** Viseur qui se verrouille sur chaque carte ciblée. */
+async function targetFx(s: BoardScene, refs: FxRef[], t: T) {
+  sfx("target");
+  const w = s.layout!.cw;
+  await Promise.all(refs.map((ref) => {
+    const r = rectOf(s, ref);
+    if (!r) return Promise.resolve();
+    const at = center(r);
+    const g = new Graphics();
+    const R = w * 0.55;
+    g.circle(0, 0, R).stroke({ width: 3, color: 0xff4d3d }).circle(0, 0, 4).fill(0xff4d3d);
+    for (const [x1, y1, x2, y2] of [[-1.4, 0, -0.7, 0], [0.7, 0, 1.4, 0], [0, -1.4, 0, -0.7], [0, 0.7, 0, 1.4]]) g.moveTo(x1! * R, y1! * R).lineTo(x2! * R, y2! * R);
+    g.stroke({ width: 3, color: 0xff4d3d });
+    g.position.set(at.x, at.y);
+    s.fxLayer.addChild(g);
+    return animate(s, t(820), (k) => {
+      if (k < 0.35) { const q = EASE.out(k / 0.35); g.scale.set(2 - q); g.rotation = -Math.PI / 2 * (1 - q); g.alpha = q; }
+      else if (k < 0.55) g.scale.set(1 + 0.08 * Math.sin(((k - 0.35) / 0.2) * Math.PI));
+      else if (k > 0.8) { g.alpha = 1 - (k - 0.8) / 0.2; g.scale.set(1 - 0.1 * ((k - 0.8) / 0.2)); }
+    }).then(() => g.destroy());
+  }));
+}
+
+/** Équipement : un trait de lumière relie la carte au monstre qui la reçoit. */
+async function equipFx(s: BoardScene, from: FxRef, to: FxRef, t: T) {
+  const ra = rectOf(s, from), rb = rectOf(s, to);
+  if (!ra || !rb) return;
+  const a = center(ra), b = center(rb);
+  sfx("equip");
+  const g = new Graphics();
+  g.blendMode = "add";
+  s.fxLayer.addChild(g);
+  await animate(s, t(700), (k) => {
+    const p = Math.min(1, k / 0.45);
+    g.clear().moveTo(a.x, a.y).lineTo(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p).stroke({ width: 4, color: 0xffd25e, alpha: k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55 });
+  });
+  g.destroy();
+  ring(s, b, 0xffd25e, 160);
+  emit(s, b, { color: 0xffd25e, n: 12, speed: 3 });
+  await wait(t(150));
+}
+
+/** Mélange : quelques cartes s'écartent de la pile et s'y réinsèrent. */
+async function shuffleFx(s: BoardScene, player: number, t: T) {
+  const r = rectOf(s, { controller: player, location: OcgLocation.DECK, sequence: 0 });
+  if (!r) return;
+  const c = center(r);
+  sfx("shuffle");
+  await Promise.all([0, 1, 2].map(async (i) => {
+    const g = ghost(s, 0, true);
+    g.position.set(c.x, c.y);
+    await wait(t(i * 50));
+    const dx = ((i - 1) * 26 || 14) * (s.layout!.cw / 70);
+    await animate(s, t(560), (k) => {
+      const q = Math.sin(k * Math.PI * 2);
+      g.x = c.x + dx * q;
+      g.y = c.y - Math.abs(q) * 8;
+      g.rotation = q * 0.15 * (i - 1 || 0.5);
+    }, EASE.inOut);
+    g.destroy();
+  }));
+}
+
+function counterFx(s: BoardScene, ref: FxRef, delta: number, t: T) {
+  const r = rectOf(s, ref);
+  if (!r) return;
+  const at = center(r);
+  sfx(delta > 0 ? "counter" : "slide");
+  const txt = new Text({ text: `${delta > 0 ? "+" : "−"}${Math.abs(delta)}`, style: { fontFamily: "system-ui, sans-serif", fontSize: Math.round(s.layout!.cw * 0.32), fontWeight: "900", fill: delta > 0 ? 0x7fd0ff : 0xff8a7a, stroke: { color: 0x000000, width: 4 } } });
+  txt.anchor.set(0.5);
+  txt.position.set(at.x, at.y);
+  s.fxLayer.addChild(txt);
+  void animate(s, t(900), (k) => { txt.y = at.y + 6 - k * s.layout!.ch * 0.35; txt.scale.set(k < 0.3 ? 0.4 + 0.75 * (k / 0.3) : 1.15 - 0.15 * k); txt.alpha = k < 0.3 ? k / 0.3 : 1 - (k - 0.3) / 0.7; }).then(() => txt.destroy());
+}
+
+/** Numéros de chaîne posés sur les cartes activées, jusqu'à la fin de la chaîne. */
+const chainBadges = new Map<number, Container>();
+function chainBadge(s: BoardScene, chain: number, at: Pt) {
+  const size = Math.max(22, s.layout!.cw * 0.36);
+  const c = new Container();
+  const bg = new Graphics().circle(0, 0, size / 2).fill(0x14202c).stroke({ width: 2.5, color: COLORS.gold });
+  const txt = new Text({ text: String(chain), style: { fontFamily: "system-ui, sans-serif", fontSize: Math.round(size * 0.55), fontWeight: "900", fill: COLORS.gold } });
+  txt.anchor.set(0.5);
+  c.addChild(bg, txt);
+  c.position.set(at.x, at.y);
+  s.topLayer.addChild(c);
+  void animate(s, 250, (k) => { c.scale.set(2.2 - 1.2 * k); c.alpha = k; }, EASE.out);
+  chainBadges.get(chain)?.destroy({ children: true });
+  chainBadges.set(chain, c);
+}
+
+/** Attaque : flèche de visée, élan, charge, impact (étincelles, secousse), retour. */
+async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
+  const node = nodeAt(s, from);
+  const ra = rectOf(s, from);
+  const rb = to ? rectOf(s, to) : s.layout!.hands[(1 - from.controller) as 0 | 1];
+  if (!node || !ra || !rb) return;
+  const a = { x: node.x, y: node.y }, b = center(rb);
+  const direct = !to;
+  // 1. Visée
+  const aim = new Graphics();
+  s.fxLayer.addChild(aim);
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+  const end = { x: b.x - ux * 18, y: b.y - uy * 18 };
+  await animate(s, t(420), (k) => {
+    const p = EASE.out(Math.min(1, k / 0.7));
+    const x = a.x + (end.x - a.x) * p, y = a.y + (end.y - a.y) * p;
+    aim.clear().moveTo(a.x, a.y).lineTo(x, y).stroke({ width: 4, color: 0xff4d3d, alpha: 0.9 });
+    aim.poly([x + ux * 12, y + uy * 12, x - uy * 8, y + ux * 8, x + uy * 8, y - ux * 8]).fill(0xff4d3d);
+    if (!direct) aim.circle(b.x, b.y, s.layout!.cw * 0.45 * (1.4 - 0.4 * p)).stroke({ width: 3, color: 0xff4d3d, alpha: p });
+  });
+  // 2. Une copie de la carte charge au-dessus de tout.
+  const g = ghost(s, node.code, node.faceDown);
+  g.body.rotation = node.body.rotation;
+  g.position.set(a.x, a.y);
+  g.scale.set(node.scale.x);
+  const back = hide(node);
+  const dx = (b.x - a.x) * 0.82, dy = (b.y - a.y) * 0.82;
+  const recoil = Math.min(18, Math.hypot(dx, dy) * 0.08);
+  const s0 = node.scale.x;
+  await animate(s, t(220), (k) => {
+    g.position.set(a.x - ux * recoil * k, a.y - uy * recoil * k);
+    g.scale.set(s0 * (1 + 0.18 * k));
+    g.rotation = (ux > 0 ? -0.1 : 0.1) * k;
+  }, EASE.out);
+  await animate(s, t(200), (k) => {
+    g.position.set(a.x - ux * recoil * (1 - k) + dx * k, a.y - uy * recoil * (1 - k) + dy * k);
+    g.scale.set(s0 * (1.18 + 0.07 * k));
+    g.rotation = (ux > 0 ? -0.1 : 0.1) * (1 - k);
+  }, EASE.in);
+  // 3. Impact
+  aim.destroy();
+  sfx(direct ? "direct" : "impact");
+  const hit = { x: a.x + dx, y: a.y + dy };
+  flash(s, hit, 0xffd38a, 6, 380);
+  ring(s, b, 0xff5a4f, 260);
+  emit(s, hit, { color: 0xffb347, n: 40, speed: 8, life: 600, gravity: 0.18 });
+  emit(s, hit, { color: 0xffffff, n: 10, speed: 5, life: 350, size: 0.6 });
+  s.shake(direct ? 14 : 11);
+  const tn = to ? nodeAt(s, to) : undefined;
+  if (tn) {
+    const ox = tn.x, oy = tn.y;
+    tn.glow.tint = 0xffffff;
+    void animate(s, t(380), (k) => { tn.x = ox + Math.sin(k * 30) * 7 * (1 - k); tn.y = oy + Math.cos(k * 26) * 3 * (1 - k); tn.glow.alpha = 1 - k; })
+      .then(() => { tn.glow.alpha = 0; tn.setState(tn.state, false); });
+  }
+  await wait(t(160));
+  // 4. Retour
+  await animate(s, t(300), (k) => {
+    g.position.set(hit.x + (a.x - hit.x) * k, hit.y + (a.y - hit.y) * k);
+    g.scale.set(s0 * (1.25 - 0.25 * k));
+  }, EASE.inOut);
+  g.destroy();
+  back();
+}
+
+/** Gros chiffre de perte (ou gain) de LP au centre du camp du joueur concerné. */
+function lpFloat(s: BoardScene, player: number, delta: number, ms: number) {
+  const half = s.layout!.halves[player as 0 | 1];
+  const at = center(half);
+  const big = Math.abs(delta) >= 2000;
+  const txt = new Text({
+    text: `${delta < 0 ? "−" : "+"}${Math.abs(delta)}`,
+    style: { fontFamily: "system-ui, sans-serif", fontSize: Math.round(s.layout!.ch * (big ? 0.62 : 0.48)), fontWeight: "900", fill: delta < 0 ? 0xff5a4a : 0x6ee7a0, stroke: { color: 0x000000, width: 8 } },
+  });
+  txt.anchor.set(0.5);
+  txt.position.set(at.x, at.y);
+  s.topLayer.addChild(txt);
+  const mine = player === s.props?.board.me;
+  void animate(s, ms, (k) => {
+    txt.scale.set(k < 0.12 ? 2.2 - 1.2 * EASE.out(k / 0.12) : k < 0.7 ? 1 + 0.04 * ((k - 0.12) / 0.58) : 1.04 - 0.08 * ((k - 0.7) / 0.3));
+    txt.alpha = k < 0.12 ? k / 0.12 : k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+    if (k > 0.7) txt.y = at.y + (mine ? 1 : -1) * s.layout!.ch * 0.3 * ((k - 0.7) / 0.3);
+  }).then(() => txt.destroy());
+  if (delta < 0) emit(s, at, { color: 0xff5a3d, n: big ? 30 : 16, speed: big ? 7 : 4, life: 650 });
+}
+
+// ---------------------------------------------------------------------------------------------
+
+export function clearFx() {
+  clearDomFx();
+  revealAll();
+  clearStandIns();
+  for (const b of chainBadges.values()) if (!b.destroyed) b.destroy({ children: true });
+  chainBadges.clear();
+  const s = currentScene();
+  if (s) for (const c of s.fxLayer.removeChildren()) c.destroy({ children: true });
+}
+
+/** Joue les événements dans l'ordre ; se termine quand tout est posé. */
+export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promise<void> {
+  const s = currentScene();
+  if (!s?.layout || !s.props) {
+    for (const e of events) if (e.kind === "lp") ctx.onLp(e.player, e.delta);
+    return;
+  }
+  const t: T = (ms) => Math.round(ms * ctx.speed);
+  const later = drawsAfter(events);
+  materializing = bigSummonArrivals(events);
+  hideArrivals(s, events, later);
+  placeStandIns(s, events);
+  try {
+    for (const [index, e] of events.entries()) {
+      switch (e.kind) {
+        case "turn":
+          sfx(e.player === ctx.me ? "myTurn" : "oppTurn");
+          await banner(e.player === ctx.me ? "Votre tour" : (ctx.oppName ? `Tour de ${ctx.oppName}` : "Tour de l'IA"), e.player === ctx.me ? "fxbanner--me" : "fxbanner--opp", t(1000));
+          break;
+        case "phase":
+          if (e.phase === OcgPhase.BATTLE_START) {
+            sfx("battle");
+            await banner("Battle Phase", "fxbanner--battle", t(700));
+          }
+          break;
+        case "draw": {
+          const deck = rectOf(s, { controller: e.player, location: OcgLocation.DECK, sequence: 0 });
+          const keys = drawTargets(s, e.player, e.codes.length, later.get(index));
+          if (!deck || !keys.length) break;
+          await Promise.all(keys.map(async (key, i) => {
+            const r = s.layout!.hand.get(key);
+            if (!r) return;
+            await wait(i * t(DRAW_STEP));
+            sfx("draw");
+            await fly(s, e.codes[i] ?? 0, e.player !== ctx.me, center(deck), center(r), t(440), { toScale: r.w / s.layout!.cw, land: s.nodes.get(key) });
+          }));
+          break;
+        }
+        case "move": {
+          if (materializing.has(index)) break; // le monstre apparaîtra dans l'effet de son invocation
+          const stand = standIns.get(index);
+          const ra = rectOf(s, e.from), rb = rectOf(s, e.to);
+          const a = stand && !stand.destroyed ? { x: stand.x, y: stand.y } : ra ? center(ra) : null;
+          if (stand) { if (!stand.destroyed) stand.destroy(); standIns.delete(index); standInAt.delete(refId(e.from)); }
+          if (!a || !ra || !rb || ra === rb) break;
+          const onField = e.to.location === OcgLocation.MZONE || e.to.location === OcgLocation.SZONE;
+          const toPile = (strip(e.to.location) & PILES) !== 0;
+          const vanish = toPile ? VANISH[e.cause] : undefined;
+          if (vanish) { await vanish(s, e.code, e.faceDown, a, t, e.fromDefense); break; }
+          const destroyed = e.cause === "destroy";
+          if (destroyed) sfx("destroy");
+          else if (!onField) sfx("slide");
+          await fly(s, e.code, e.faceDown, a, center(rb), t(destroyed ? 440 : 380), {
+            destroyed, spent: e.cause === "spent", fromDefense: e.fromDefense, toDefense: e.toDefense,
+            fromScale: scaleAt(s, e.from, ra), toScale: scaleAt(s, e.to, rb), land: s.nodes.get(refId(e.to)),
+          });
+          if (destroyed && toPile) emit(s, center(rb), { color: 0xff6a3d, n: 10, speed: 2, life: 400 });
+          for (const g of standInsAfter.get(index) ?? []) g.visible = true;
+          standInsAfter.delete(index);
+          if (onField && !destroyed) sfx(e.faceDown ? "set" : "place");
+          break;
+        }
+        case "summon": {
+          const r = rectOf(s, e.at);
+          if (!r) break;
+          const node = s.nodes.get(refId(e.at));
+          const big = SUMMON_FX[e.style];
+          if (big) await big(s, center(r), node, t);
+          else await summonFx(s, center(r), node, e.style === "special", t);
+          break;
+        }
+        case "flip":
+          await flipFx(s, e, t);
+          break;
+        case "target":
+          await targetFx(s, e.cards, t);
+          break;
+        case "equip":
+          await equipFx(s, e.card, e.target, t);
+          break;
+        case "shuffle":
+          await shuffleFx(s, e.player, t);
+          break;
+        case "counter":
+          counterFx(s, e.at, e.delta, t);
+          await wait(t(250));
+          break;
+        case "reveal":
+          for (const code of e.codes.slice(0, 5)) {
+            await showcase(code, ctx, e.player, t(e.player === ctx.me ? 900 : 1300), e.player === ctx.me ? "Vous révélez" : (ctx.oppName ? `${ctx.oppName} révèle` : "L'IA révèle"));
+          }
+          break;
+        case "activate": {
+          sfx("activate");
+          const r = rectOf(s, e.at);
+          const node = nodeAt(s, e.at);
+          if (r) {
+            const at = center(r);
+            ring(s, at, COLORS.gold, 190);
+            emit(s, at, { color: COLORS.gold, n: 16, speed: 3.5, life: 600 });
+            if (node) {
+              node.glow.tint = COLORS.gold;
+              void animate(s, t(900), (k) => { node.glow.alpha = Math.sin(Math.PI * k); }).then(() => { node.glow.alpha = 0; node.setState(node.state, false); });
+            }
+          }
+          await showcase(e.code, ctx, e.player, t(e.player === ctx.me ? 750 : 1150));
+          if (r) chainBadge(s, e.chain, center(r));
+          break;
+        }
+        case "solving": {
+          const b = chainBadges.get(e.chain);
+          if (b && !b.destroyed) {
+            emit(s, { x: b.x, y: b.y }, { color: COLORS.gold, n: 10, speed: 2.5, life: 450 });
+            await animate(s, t(320), (k) => b.scale.set(1 + 0.6 * Math.sin(Math.PI * k)));
+          }
+          break;
+        }
+        case "negated": {
+          const b = chainBadges.get(e.chain);
+          sfx("negated");
+          if (b && !b.destroyed) {
+            const [bg, txt] = b.children as [Graphics, Text];
+            bg.clear().circle(0, 0, b.width / 2 / b.scale.x).fill(0x3a0d0d).stroke({ width: 2.5, color: 0xff4d3d });
+            txt.text = "✕";
+            txt.style.fill = 0xff6a5a;
+            emit(s, { x: b.x, y: b.y }, { color: 0xff4d3d, n: 12, speed: 3 });
+          }
+          await wait(t(300));
+          break;
+        }
+        case "chainEnd":
+          for (const b of chainBadges.values()) {
+            if (!b.destroyed) void animate(s, 250, (k) => { b.alpha = 1 - k; }).then(() => { if (!b.destroyed) b.destroy({ children: true }); });
+          }
+          chainBadges.clear();
+          break;
+        case "attack":
+          await attackFx(s, e.from, e.to, t);
+          break;
+        case "lp": {
+          ctx.onLp(e.player, e.delta);
+          sfx(e.delta < 0 ? (e.delta <= -2000 ? "bigDamage" : "damage") : "heal");
+          lpFloat(s, e.player, e.delta, Math.max(900, t(1700)));
+          if (e.delta <= -2000) s.shake(16);
+          await wait(t(500));
+          break;
+        }
+        case "coin":
+          sfx("chance");
+          await banner(`Pièce : ${e.results.map((r) => (r ? "Face" : "Pile")).join(", ")}`, "fxbanner--luck", t(1100));
+          break;
+        case "dice":
+          sfx("chance");
+          await banner(`Dé : ${e.results.join(", ")}`, "fxbanner--luck", t(1100));
+          break;
+      }
+    }
+  } finally {
+    // Une carte dont l'animation n'a pas eu lieu (emplacement introuvable…) ne doit pas rester cachée.
+    revealAll();
+    clearStandIns();
+  }
+}

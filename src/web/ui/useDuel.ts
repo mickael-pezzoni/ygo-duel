@@ -4,7 +4,7 @@ import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { DuelResult } from "../../game/DuelSession.ts";
 import type { SelectRequest } from "../../players/Player.ts";
 import { flushSync } from "react-dom";
-import { clearFx, playFx } from "./fx.ts";
+import { clearFx, playFx } from "../pixi/fx.ts";
 import { sfxForEvents } from "./sounds.ts";
 import type { BoardState, CardMeta, CatalogCard, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
 

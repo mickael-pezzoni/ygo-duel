@@ -2221,3 +2221,19 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 /* Fond de la Magie de Terrain : flou fixe, isolé sur son propre calque (dessiné une fois) ; arrivée sans flou animé. */
 .field__art { will-change: transform; animation-name: backdrop-zoom-light; }
 @keyframes backdrop-zoom-light { from { transform: scale(1.12); opacity: .4; } }
+
+/* =====================================================================
+   Plateau PixiJS (WebGL) : le dessin est dans le canvas, les cases HTML transparentes
+   par-dessus servent aux clics, au survol, à l'appui long et aux menus.
+   ===================================================================== */
+.duel__board:has(.pxboard) { padding: 0; overflow: hidden; }
+.pxboard { position: absolute; inset: 0; }
+.pxboard__canvas { position: absolute; inset: 0; display: block; touch-action: manipulation; }
+.pxboard__hits { position: absolute; inset: 0; }
+.pxhit { position: absolute; border-radius: 8px; }
+.pxhit--place, .pxhit--open { cursor: pointer; }
+.pxhit.is-open { z-index: 30; }
+.pxboard .pxcard { all: unset; position: absolute; inset: 0; display: block; cursor: pointer; -webkit-touch-callout: none; user-select: none; }
+.pxhand, .pxhalf { position: absolute; pointer-events: none; }
+.pxboard__phase { position: absolute; z-index: 3; }
+.pxboard__phase .phasebar { margin: 0; }
