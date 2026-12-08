@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, ChevronRight, Film, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -48,11 +48,10 @@ installTouch();
 
 export function App() {
   const duel = useDuel();
-  const { state, start, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn } = duel;
+  const { state, start, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards } = duel;
   /** Partie en ligne ouverte (pour y revenir depuis les autres onglets pendant un duel). */
   const [partyCode, setPartyCode] = useState<string | null>(null);
   const invites = useInviteCount();
-  const [animated, setAnimated] = useState(animationsOn);
   const [sounds, setSoundsState] = useState(soundsOn);
   const [terrain, setTerrain] = useState(() => matTheme().id);
   const [gfx, setGfx] = useState(() => quality().id);
@@ -118,7 +117,7 @@ export function App() {
                     onClick={() => { setSpeed(i); setDelay(s.delay); }}>{s.label}</button>
                 ))}
               </div>}
-              <div className="speed" title="Qualité graphique : baissez-la si le jeu rame (tablette, petit ordinateur). Essentiel : rien ne bouge, aucune animation.">
+              <div className="speed" title="Qualité graphique : baissez-la si le jeu rame (tablette, petit ordinateur). Essentiel : aucune animation, rien ne bouge.">
                 <span><MonitorCog {...ICON} />Qualité</span>
                 {QUALITIES.map((q) => (
                   <button key={q.id} className={q.id === gfx ? "is-on" : ""} onClick={() => { setQuality(q.id); setGfx(q.id); }}>{q.name}</button>
@@ -126,9 +125,6 @@ export function App() {
               </div>
               <button className={`toggle ${pictures ? "is-on" : ""}`} title="Images des cartes"
                 onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>{pictures ? <Image {...ICON} /> : <ImageOff {...ICON} />}Images</button>
-              <button className={`toggle ${animated && gfx !== "essentiel" ? "is-on" : ""}`} disabled={gfx === "essentiel"}
-                title={gfx === "essentiel" ? "Coupées en qualité Essentiel" : "Déplacements, invocations, activations, attaques…"}
-                onClick={() => { setAnimated(!animated); setAnimations(!animated); }}><Film {...ICON} />Animations</button>
               <button className="toggle is-on" title="Ambiance du terrain (cliquer pour changer)"
                 onClick={() => {
                   const next = THEMES[(THEMES.findIndex((t) => t.id === terrain) + 1) % THEMES.length]!;

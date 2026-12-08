@@ -44,7 +44,10 @@ let current: Quality = (() => {
   let saved: string | null = null;
   try { saved = localStorage.getItem(KEY); } catch { /* stockage indisponible */ }
   const coarse = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
-  return QUALITIES.find((q) => q.id === saved) ?? QUALITIES[coarse ? 1 : 0]!;
+  // Ancien réglage « Animations » coupé : il est remplacé par la qualité Essentiel.
+  let noAnim = false;
+  try { noAnim = localStorage.getItem("ygo.animations") === "off"; } catch { /* stockage indisponible */ }
+  return QUALITIES.find((q) => q.id === saved) ?? (noAnim ? QUALITIES[3]! : QUALITIES[coarse ? 1 : 0]!);
 })();
 const listeners = new Set<(q: Quality) => void>();
 
