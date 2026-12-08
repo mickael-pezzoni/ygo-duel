@@ -87,20 +87,20 @@ export function App() {
   return (
     <PicturesContext.Provider value={pictures}>
     <div className="app">
-      <header className="topbar" ref={topbarRef}>
+      <header className={`topbar ${onBoard ? "topbar--board" : ""}`} ref={topbarRef}>
         <div className="topbar__left">
           <h1 className="logo"><span className="logo__mark" aria-hidden="true" /><b>Duel</b><small>contre l'IA</small></h1>
           {state.status !== "loading" && state.status !== "error" && (
             <nav className="tabs">
-              <button className={view === "play" ? "is-current" : ""} onClick={() => navigate({ page: inDuel && !state.online ? "duel" : "setup" })}>
+              <button className={view === "play" ? "is-current" : ""} title="Contre l'IA" onClick={() => navigate({ page: inDuel && !state.online ? "duel" : "setup" })}>
                 <Swords {...ICON} />{state.status === "playing" && !state.online ? "Duel en cours" : "Contre l'IA"}
               </button>
-              <button className={view === "online" ? "is-current" : ""}
+              <button className={view === "online" ? "is-current" : ""} title="En ligne"
                 onClick={() => navigate(partyCode ? { page: "party", code: partyCode } : { page: "online" })}>
                 <Globe {...ICON} />{onlineDuel && state.status === "playing" ? "Duel en ligne" : "En ligne"}
                 {invites > 0 && <span className="account__badge tabs__badge">{invites}</span>}
               </button>
-              <button className={view === "decks" ? "is-current" : ""} onClick={() => navigate({ page: "decks", deckId: null })}><Layers {...ICON} />Mes decks</button>
+              <button className={view === "decks" ? "is-current" : ""} title="Mes decks" onClick={() => navigate({ page: "decks", deckId: null })}><Layers {...ICON} />Mes decks</button>
             </nav>
           )}
         </div>
@@ -1035,20 +1035,16 @@ function useCompactBar(onBoard: boolean, online: boolean, close: () => void) {
   useLayoutEffect(() => {
     const bar = ref.current;
     if (!bar) return;
-    let need = 0;
-    const measure = () => {
-      bar.classList.remove("topbar--compact", "topbar--tight");
-      need = bar.scrollWidth;
-    };
     const apply = () => {
-      bar.classList.remove("topbar--tight");
-      const compact = need > bar.clientWidth;
+      // Mesurée à chaque fois : la barre devient un rail vertical pendant le duel en paysage, et redevient
+      // horizontale en portrait.
+      bar.classList.remove("topbar--compact", "topbar--tight");
+      const compact = bar.scrollWidth > bar.clientWidth;
       bar.classList.toggle("topbar--compact", compact);
       if (!compact) closeRef.current();
       // Encore trop étroit (portrait) : onglets et boutons réduits.
       bar.classList.toggle("topbar--tight", compact && bar.scrollWidth > bar.clientWidth);
     };
-    measure();
     apply();
     const ro = new ResizeObserver(() => apply());
     ro.observe(bar);
