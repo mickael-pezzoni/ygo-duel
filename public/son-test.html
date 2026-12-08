@@ -1,0 +1,112 @@
+<!doctype html>
+<!-- Page de diagnostic du son (Safari…) : chaque bouton joue un son d'une façon différente. Pas de lien depuis le jeu. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test du son</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; background: #0b1018; color: #e6ebf0; max-width: 720px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 22px; }
+  button { display: block; width: 100%; text-align: left; margin: 8px 0; padding: 12px 14px; font-size: 15px; border-radius: 10px;
+    border: 1px solid #2a3850; background: #18233a; color: #e6ebf0; cursor: pointer; }
+  button:hover { border-color: #3f8fe0; }
+  button b { color: #ffd36b; margin-right: 6px; }
+  #log { white-space: pre-wrap; background: #000; border: 1px solid #2a3850; border-radius: 10px; padding: 12px; font: 13px/1.4 ui-monospace, monospace; min-height: 120px; }
+  p { color: #8d9bb0; }
+</style>
+</head>
+<body>
+<h1>Test du son</h1>
+<p>Cliquez les boutons dans l'ordre et notez lesquels font un son. Le journal en bas dit ce que répond le navigateur.</p>
+<button id="t1"><b>1</b>Fichier MP3 avec un lecteur audio classique (élément &lt;audio&gt;)</button>
+<button id="t2"><b>2</b>Bip simple (Web Audio, nouveau contexte créé au clic)</button>
+<button id="t3"><b>3</b>Bip avec volume + compresseur (comme le jeu)</button>
+<button id="t4"><b>4</b>Bip avec enveloppe (montée / descente, comme le jeu)</button>
+<button id="t5"><b>5</b>Fichier MP3 décodé (Web Audio, comme le bruit de pioche)</button>
+<button id="t6"><b>6</b>Contexte créé au chargement de la page puis relancé au clic</button>
+<button id="t7"><b>7</b>Bip à 48 000 Hz (contexte à fréquence imposée)</button>
+<div id="log"></div>
+<script>
+const out = document.getElementById("log");
+const log = (...a) => { out.textContent += a.join(" ") + "\n"; };
+const AC = window.AudioContext || window.webkitAudioContext;
+log("Navigateur :", navigator.userAgent);
+log("AudioContext :", !!window.AudioContext, "| webkitAudioContext :", !!window.webkitAudioContext,
+  "| audioSession :", navigator.audioSession ? navigator.audioSession.type : "absent");
+
+const info = (c, label) => log(`${label} : état ${c.state}, ${c.sampleRate} Hz, latence ${c.baseLatency ?? "?"} / ${c.outputLatency ?? "?"}`);
+const watch = (c, label) => c.addEventListener?.("statechange", () => log(`${label} : état → ${c.state}`));
+const beep = (c, dest, freq = 660) => {
+  const o = c.createOscillator();
+  o.frequency.value = freq;
+  o.connect(dest);
+  o.start();
+  o.stop(c.currentTime + 0.4);
+};
+const run = (id, fn) => document.getElementById(id).addEventListener("click", async () => {
+  try { await fn(); } catch (e) { log(`Test ${id.slice(1)} : ERREUR ${e && e.name} ${e && e.message}`); }
+});
+
+run("t1", async () => {
+  const a = new Audio("/data/sounds/draw.mp3");
+  a.addEventListener("error", () => log("Test 1 : erreur de chargement", a.error && a.error.code, a.error && a.error.message));
+  await a.play();
+  log("Test 1 : lecture lancée");
+});
+run("t2", async () => {
+  const c = new AC(); watch(c, "Test 2"); info(c, "Test 2 (créé)");
+  await c.resume();
+  beep(c, c.destination);
+  info(c, "Test 2 (bip)");
+});
+run("t3", async () => {
+  const c = new AC(); watch(c, "Test 3");
+  await c.resume();
+  const g = c.createGain(); g.gain.value = 0.45;
+  const comp = c.createDynamicsCompressor();
+  g.connect(comp); comp.connect(c.destination);
+  beep(c, g, 520);
+  info(c, "Test 3");
+});
+run("t4", async () => {
+  const c = new AC(); watch(c, "Test 4");
+  await c.resume();
+  const at = c.currentTime;
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(0.5, at + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.5);
+  g.connect(c.destination);
+  const o = c.createOscillator(); o.frequency.value = 440; o.connect(g); o.start(at); o.stop(at + 0.6);
+  info(c, "Test 4");
+});
+run("t5", async () => {
+  const c = new AC(); watch(c, "Test 5");
+  await c.resume();
+  const r = await fetch("/data/sounds/draw.mp3");
+  log(`Test 5 : téléchargement ${r.status}, ${r.headers.get("content-type")}, ${r.headers.get("content-length")} octets`);
+  const data = await r.arrayBuffer();
+  log(`Test 5 : reçu ${data.byteLength} octets`);
+  const buf = await c.decodeAudioData(data);
+  log(`Test 5 : décodé ${buf.duration.toFixed(2)} s, ${buf.sampleRate} Hz, ${buf.numberOfChannels} canaux`);
+  const s = c.createBufferSource(); s.buffer = buf; s.connect(c.destination); s.start();
+  info(c, "Test 5");
+});
+const early = new AC();
+watch(early, "Test 6");
+info(early, "Test 6 (créé au chargement)");
+run("t6", async () => {
+  await early.resume();
+  beep(early, early.destination, 880);
+  info(early, "Test 6 (après relance)");
+});
+run("t7", async () => {
+  const c = new AC({ sampleRate: 48000 }); watch(c, "Test 7");
+  await c.resume();
+  beep(c, c.destination, 760);
+  info(c, "Test 7");
+});
+</script>
+</body>
+</html>
