@@ -21,6 +21,7 @@
   "dependencies": {
     "@n1xx1/ocgcore-wasm": "npm:@jsr/n1xx1__ocgcore-wasm@^0.1.6",
     "lucide-react": "^1.88.0",
+    "pixi.js": "^8.23.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sql.js": "^1.17.0"

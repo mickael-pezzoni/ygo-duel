@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, ChevronRight, Film, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -7,7 +7,10 @@ import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
 import { LogPanel } from "./LogPanel.tsx";
-import { Board, type PileKind } from "./Board.tsx";
+import type { PileKind } from "./Board.tsx";
+import { PixiBoard } from "../pixi/PixiBoard.tsx";
+import { matTheme, setMatTheme, THEMES } from "../pixi/themes.ts";
+import { quality, QUALITIES, setQuality } from "../pixi/quality.ts";
 import { CardView } from "./CardView.tsx";
 import { commandActions, onBoard, refKey, selectableCards, selectablePlaces, selectionState, type Action, type CardRef } from "./interaction.ts";
 import { PromptPanel } from "./PromptPanel.tsx";
@@ -45,12 +48,13 @@ installTouch();
 
 export function App() {
   const duel = useDuel();
-  const { state, start, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn } = duel;
+  const { state, start, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards } = duel;
   /** Partie en ligne ouverte (pour y revenir depuis les autres onglets pendant un duel). */
   const [partyCode, setPartyCode] = useState<string | null>(null);
   const invites = useInviteCount();
-  const [animated, setAnimated] = useState(animationsOn);
   const [sounds, setSoundsState] = useState(soundsOn);
+  const [terrain, setTerrain] = useState(() => matTheme().id);
+  const [gfx, setGfx] = useState(() => quality().id);
   const [route, navigate] = useRoute();
   const view = route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" ? "online" : "play";
   const inDuel = state.status === "playing" || state.status === "ended";
@@ -84,20 +88,20 @@ export function App() {
   return (
     <PicturesContext.Provider value={pictures}>
     <div className="app">
-      <header className="topbar" ref={topbarRef}>
+      <header className={`topbar ${onBoard ? "topbar--board" : ""}`} ref={topbarRef}>
         <div className="topbar__left">
           <h1 className="logo"><span className="logo__mark" aria-hidden="true" /><b>Duel</b><small>contre l'IA</small></h1>
           {state.status !== "loading" && state.status !== "error" && (
             <nav className="tabs">
-              <button className={view === "play" ? "is-current" : ""} onClick={() => navigate({ page: inDuel && !state.online ? "duel" : "setup" })}>
+              <button className={view === "play" ? "is-current" : ""} title="Contre l'IA" onClick={() => navigate({ page: inDuel && !state.online ? "duel" : "setup" })}>
                 <Swords {...ICON} />{state.status === "playing" && !state.online ? "Duel en cours" : "Contre l'IA"}
               </button>
-              <button className={view === "online" ? "is-current" : ""}
+              <button className={view === "online" ? "is-current" : ""} title="En ligne"
                 onClick={() => navigate(partyCode ? { page: "party", code: partyCode } : { page: "online" })}>
                 <Globe {...ICON} />{onlineDuel && state.status === "playing" ? "Duel en ligne" : "En ligne"}
                 {invites > 0 && <span className="account__badge tabs__badge">{invites}</span>}
               </button>
-              <button className={view === "decks" ? "is-current" : ""} onClick={() => navigate({ page: "decks", deckId: null })}><Layers {...ICON} />Mes decks</button>
+              <button className={view === "decks" ? "is-current" : ""} title="Mes decks" onClick={() => navigate({ page: "decks", deckId: null })}><Layers {...ICON} />Mes decks</button>
             </nav>
           )}
         </div>
@@ -107,16 +111,26 @@ export function App() {
               onClick={() => setToolsOpen(!toolsOpen)}><SlidersHorizontal {...ICON} />Réglages</button>
             <div className={`topbar__tools ${toolsOpen ? "is-open" : ""}`}>
               {!state.online && <div className="speed" title="Vitesse de jeu de l'IA">
-                <span><Gauge {...ICON} />IA</span>
+                <span><Gauge {...ICON} />Vitesse de l'IA</span>
                 {SPEEDS.map((s, i) => (
                   <button key={i} className={i === speed ? "is-on" : ""} title={s.label}
                     onClick={() => { setSpeed(i); setDelay(s.delay); }}>{s.label}</button>
                 ))}
               </div>}
+              <div className="speed" title="Qualité graphique : baissez-la si le jeu rame (tablette, petit ordinateur). Essentiel : aucune animation, rien ne bouge.">
+                <span><MonitorCog {...ICON} />Qualité</span>
+                {QUALITIES.map((q) => (
+                  <button key={q.id} className={q.id === gfx ? "is-on" : ""} onClick={() => { setQuality(q.id); setGfx(q.id); }}>{q.name}</button>
+                ))}
+              </div>
               <button className={`toggle ${pictures ? "is-on" : ""}`} title="Images des cartes"
                 onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>{pictures ? <Image {...ICON} /> : <ImageOff {...ICON} />}Images</button>
-              <button className={`toggle ${animated ? "is-on" : ""}`} title="Déplacements, invocations, activations, attaques…"
-                onClick={() => { setAnimated(!animated); setAnimations(!animated); }}><Film {...ICON} />Animations</button>
+              <button className="toggle is-on" title="Ambiance du terrain (cliquer pour changer)"
+                onClick={() => {
+                  const next = THEMES[(THEMES.findIndex((t) => t.id === terrain) + 1) % THEMES.length]!;
+                  setMatTheme(next.id);
+                  setTerrain(next.id);
+                }}><Palette {...ICON} />Terrain : {THEMES.find((t) => t.id === terrain)?.name ?? "?"}</button>
               <button className={`toggle ${sounds ? "is-on" : ""}`} title="Bruitages : pioche, invocations, attaques, dégâts…"
                 onClick={() => { setSounds(!sounds); setSoundsState(!sounds); }}>{sounds ? <Volume2 {...ICON} /> : <VolumeX {...ICON} />}Sons</button>
               <button className={`toggle ${manualZones ? "is-on" : ""}`}
@@ -574,12 +588,31 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
     send({ type, places: sorted.slice(0, request.count) } as DuelResponse);
   };
 
+  /** Zone où une carte de la main a été lâchée : réponse toute trouvée quand le moteur demande où la poser. */
+  const dropPlace = useRef<SelectFieldPlace | null>(null);
   // Placement automatique de nos propres cartes (les choix de zone adverse restent manuels).
   useEffect(() => {
-    if (manualZones || request?.type !== OcgMessageType.SELECT_PLACE || !freePlaces?.length) return;
+    if (request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD) dropPlace.current = null;
+    if (request?.type !== OcgMessageType.SELECT_PLACE || !freePlaces?.length) return;
+    const drop = dropPlace.current;
+    dropPlace.current = null;
+    const hit = drop && freePlaces.find((p) => p.player === drop.player && p.location === drop.location && p.sequence === drop.sequence);
+    if (hit && request.count === 1) return send({ type: OcgResponseType.SELECT_PLACE, places: [hit] } as DuelResponse);
+    if (manualZones) return;
     if (freePlaces.every((p) => p.player === request.player)) autoPlace();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.requestId, manualZones]);
+
+  // Élément survolé (carte du plateau, pile, ligne du journal…) : la fiche de survol s'affiche juste à côté.
+  const hoverAnchor = useRef<DOMRect | null>(null);
+  useEffect(() => {
+    const over = (e: PointerEvent) => {
+      const el = (e.target as HTMLElement | null)?.closest?.("[data-code], .jl__card");
+      hoverAnchor.current = el ? el.getBoundingClientRect() : new DOMRect(e.clientX - 10, e.clientY - 10, 20, 20);
+    };
+    window.addEventListener("pointerover", over, { passive: true });
+    return () => window.removeEventListener("pointerover", over);
+  }, []);
 
   const onCard = (ref: CardRef) => {
     const key = refKey(ref);
@@ -593,8 +626,7 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
 
   if (!board) return <div className="center"><span className="spinner" /> Mélange des decks…</div>;
 
-  // Côté de la fiche de survol : toujours à droite, sauf si une fiche y est épinglée (alors à gauche si libre).
-  // (Journal ouvert, à droite : la fiche passe à gauche pour ne pas le cacher.)
+  // Fiches épinglées : la première à droite, la seconde à gauche (journal ouvert, à droite : à gauche d'abord).
   const hoverSide: 0 | 1 = (pins[1] !== null || logOpen) && pins[0] === null ? 0 : 1;
   const hoverShown = hover !== null && cards.has(hover) && !pins.includes(hover);
   const togglePin = (code: number) => setPins((p) => {
@@ -659,11 +691,16 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
           {online && state.status === "playing" && <OnlineBar online={online} />}
         </div>
         {online && !online.oppOnline && state.status === "playing" && <NetBanner online={online} />}
-        <Board
+        <PixiBoard
           board={board} cards={cards} actions={commands?.byCard ?? new Map()} selectable={selectable} places={placeMap}
           openMenu={openMenu} onCard={onCard}
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
-          onAction={(a: Action) => send(a.response)} onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
+          onAction={(a: Action) => send(a.response)}
+          onDrop={(a: Action, r: CardRef) => {
+            dropPlace.current = { player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence };
+            send(a.response);
+          }}
+          onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
           phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act}
             extra={request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD ? otherActions : []} />}
         />
@@ -730,12 +767,10 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
         </div>
       ))}
       {hoverShown && (
-        <div className={`hovercard hovercard--${hoverSide ? "right" : "left"}`}>
-          <div className="hovercard__box">
-            <CardSheet code={hover} cards={cards} compact />
-            <div className="hovercard__hint">Clic droit : épingler, monstres liés…</div>
-          </div>
-        </div>
+        <FloatingCard anchor={hoverAnchor.current}>
+          <CardSheet code={hover} cards={cards} compact />
+          <div className="hovercard__hint">Clic droit : épingler, monstres liés…</div>
+        </FloatingCard>
       )}
       <LogPanel entries={state.log} onHover={setHover} onOpenChange={setLogOpen} oppName={online?.oppName} />
       {ctxMenu && (() => {
@@ -1026,20 +1061,16 @@ function useCompactBar(onBoard: boolean, online: boolean, close: () => void) {
   useLayoutEffect(() => {
     const bar = ref.current;
     if (!bar) return;
-    let need = 0;
-    const measure = () => {
-      bar.classList.remove("topbar--compact", "topbar--tight");
-      need = bar.scrollWidth;
-    };
     const apply = () => {
-      bar.classList.remove("topbar--tight");
-      const compact = need > bar.clientWidth;
+      // Mesurée à chaque fois : la barre devient un rail vertical pendant le duel en paysage, et redevient
+      // horizontale en portrait.
+      bar.classList.remove("topbar--compact", "topbar--tight");
+      const compact = bar.scrollWidth > bar.clientWidth;
       bar.classList.toggle("topbar--compact", compact);
       if (!compact) closeRef.current();
       // Encore trop étroit (portrait) : onglets et boutons réduits.
       bar.classList.toggle("topbar--tight", compact && bar.scrollWidth > bar.clientWidth);
     };
-    measure();
     apply();
     const ro = new ResizeObserver(() => apply());
     ro.observe(bar);
@@ -1051,6 +1082,29 @@ function useCompactBar(onBoard: boolean, online: boolean, close: () => void) {
     return () => { ro.disconnect(); window.removeEventListener("pointerdown", outside, true); };
   }, [onBoard, online]);
   return ref;
+}
+
+/**
+ * Fiche de survol posée juste à côté de la carte survolée (à droite si la place le permet, sinon à gauche),
+ * centrée sur elle en hauteur sans sortir de l'écran.
+ */
+function FloatingCard({ anchor, children }: { anchor: DOMRect | null; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const a = anchor ?? new DOMRect(window.innerWidth / 2, window.innerHeight / 2, 0, 0);
+    const w = el.offsetWidth, h = el.offsetHeight, gap = 14, m = 8;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let left = a.right + gap;
+    if (left + w > vw - m) left = a.left - gap - w >= m ? a.left - gap - w : Math.max(m, vw - m - w);
+    const top = Math.min(Math.max(m, a.top + a.height / 2 - h / 2), Math.max(m, vh - m - h));
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    el.classList.toggle("is-left", left < a.left);
+    el.style.visibility = "visible";
+  });
+  return <div ref={ref} className="hovercard hovercard--float" style={{ visibility: "hidden" }}><div className="hovercard__box">{children}</div></div>;
 }
 
 /** Valeur affichée qui « défile » jusqu'à la nouvelle valeur (compteur de LP). */

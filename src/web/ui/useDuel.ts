@@ -4,7 +4,8 @@ import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { DuelResult } from "../../game/DuelSession.ts";
 import type { SelectRequest } from "../../players/Player.ts";
 import { flushSync } from "react-dom";
-import { clearFx, playFx } from "./fx.ts";
+import { clearFx, playFx } from "../pixi/fx.ts";
+import { quality } from "../pixi/quality.ts";
 import { sfxForEvents } from "./sounds.ts";
 import type { BoardState, CardMeta, CatalogCard, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
 
@@ -99,7 +100,6 @@ export function useDuel() {
   const busy = useRef(false);
   const generation = useRef(0);
   const cardsRef = useRef<Map<number, CardMeta>>(new Map());
-  const animations = useRef(loadAnimationsSetting());
   /** Duel en cours tel qu'il est sauvegardé : options de départ et réponses de l'humain. */
   const saved = useRef<SavedDuel | null>(null);
 
@@ -110,7 +110,8 @@ export function useDuel() {
     busy.current = true;
     const gen = generation.current;
     for (const c of msg.cards) cardsRef.current.set(c.code, c);
-    const playing = animations.current && msg.fx.length > 0;
+    // Animations des actions : toutes, sauf en qualité Essentiel.
+    const playing = !quality().still && msg.fx.length > 0;
     const apply = (s: DuelState): DuelState => {
       const cards = msg.cards.length ? new Map(s.cards) : s.cards;
       for (const c of msg.cards) (cards as Map<number, CardMeta>).set(c.code, c);
@@ -160,11 +161,6 @@ export function useDuel() {
     }
     busy.current = false;
     void pump();
-  }, []);
-
-  const setAnimations = useCallback((on: boolean) => {
-    animations.current = on;
-    saveAnimationsSetting(on);
   }, []);
 
   /** Lance un duel ; replay : reprise d'un duel sauvegardé (réponses déjà données). */
@@ -240,7 +236,7 @@ export function useDuel() {
   /** Options du duel en cours ou qui vient de finir (aussi après une reprise sur rechargement de la page). */
   const currentOptions = useCallback((): StartOptions | null => saved.current?.options ?? null, []);
 
-  return { state, start, startOnline, remoteMove, forceEnd, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards, setAnimations, animationsOn: animations.current };
+  return { state, start, startOnline, remoteMove, forceEnd, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards };
 }
 
 
@@ -249,14 +245,6 @@ function withLp(board: BoardState, lp: readonly [number, number]): BoardState {
     ...board,
     players: [{ ...board.players[0], lp: lp[0] }, { ...board.players[1], lp: lp[1] }],
   };
-}
-
-const ANIM_KEY = "ygo.animations";
-export function loadAnimationsSetting(): boolean {
-  try { return localStorage.getItem(ANIM_KEY) !== "off"; } catch { return true; }
-}
-function saveAnimationsSetting(on: boolean) {
-  try { localStorage.setItem(ANIM_KEY, on ? "on" : "off"); } catch { /* stockage indisponible */ }
 }
 
 /**

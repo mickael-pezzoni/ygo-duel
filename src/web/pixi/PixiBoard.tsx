@@ -1,0 +1,277 @@
+/**
+ * Plateau du duel dessiné par PixiJS (voir scene.ts). Mêmes propriétés que l'ancien plateau HTML (Board).
+ * Par-dessus le dessin : des cases HTML transparentes aux mêmes endroits, pour les clics, le survol,
+ * l'appui long (fiche en grand) et les menus d'actions.
+ */
+import { OcgLocation, OcgResponseType, SelectIdleCMDAction } from "@n1xx1/ocgcore-wasm";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode } from "react";
+import { ActionLabel } from "../ui/icons.tsx";
+import type { BoardProps } from "../ui/Board.tsx";
+import { dropActions, type Action, type CardRef } from "../ui/interaction.ts";
+import type { SeenCard } from "../protocol.ts";
+import { BoardScene, setCurrentScene, slotKey, type Layout, type Rect } from "./scene.ts";
+
+const rectStyle = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
+const parseKey = (key: string): CardRef => {
+  const [controller, location, sequence] = key.split(":").map(Number) as [number, number, number];
+  return { controller, location, sequence };
+};
+
+export function PixiBoard(props: BoardProps) {
+  const { board, cards } = props;
+  const host = useRef<HTMLDivElement>(null);
+  const phaseRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<BoardScene | null>(null);
+  const [layout, setLayout] = useState<Layout | null>(null);
+  const coarse = useMemo(() => window.matchMedia("(pointer: coarse)").matches, []);
+
+  useLayoutEffect(() => {
+    const el = host.current!;
+    const scene = new BoardScene();
+    sceneRef.current = scene;
+    setCurrentScene(scene);
+    scene.onLayout = setLayout;
+    const measure = () => scene.resize(el.clientWidth, el.clientHeight, phaseRef.current?.offsetHeight ?? 0);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    if (phaseRef.current) ro.observe(phaseRef.current);
+    let alive = true;
+    void scene.init(el).then(() => { if (alive) measure(); else scene.destroy(); });
+    return () => {
+      alive = false;
+      ro.disconnect();
+      scene.onLayout = null;
+      setCurrentScene(null);
+      if (scene.ready) scene.destroy();
+    };
+  }, []);
+
+  const actionable = useMemo(() => {
+    const s = new Set<string>();
+    for (const [key, list] of props.actions) if (list.length) s.add(key);
+    return s;
+  }, [props.actions]);
+
+  // Hauteur de la barre des phases, pour y poser les consignes de choix (elles ne cachent alors aucune carte).
+  useLayoutEffect(() => {
+    const parent = host.current?.parentElement;
+    if (!parent || !layout) return;
+    parent.style.setProperty("--px-phase-y", `${layout.phase.y + (phaseRef.current?.offsetHeight ?? 0) / 2}px`);
+  }, [layout]);
+
+  useLayoutEffect(() => {
+    sceneRef.current?.update({ board, cards, actionable, selectable: props.selectable, places: props.places, openMenu: props.openMenu, coarse });
+  });
+
+  const me = board.me;
+
+  // --- Glisser-déposer d'une carte de la main sur une zone ---
+  const drag = useRef<{
+    key: string; id: number; sx: number; sy: number; active: boolean;
+    zones: string[]; over: string | null; acts: Map<string, Action[]>;
+  } | null>(null);
+  /** Fin d'un glisser : le clic qui suit ne doit pas ouvrir le menu de la carte. */
+  const dropped = useRef(0);
+  /** Plusieurs actions possibles sur la zone visée (Invoquer, Poser…) : petit menu sur la zone. */
+  const [dropMenu, setDropMenu] = useState<{ zone: string; actions: Action[] } | null>(null);
+  /** Carte lâchée sur une zone : elle y reste jusqu'à la réponse du moteur (ou l'abandon du menu). */
+  const held = useRef(false);
+  const release = () => { if (held.current) sceneRef.current?.setDrag(null); held.current = false; };
+  useEffect(() => { setDropMenu(null); release(); }, [props.actions]);
+  useEffect(() => {
+    if (!dropMenu) return;
+    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.(".menu")) { setDropMenu(null); release(); } };
+    window.addEventListener("pointerdown", close, true);
+    return () => window.removeEventListener("pointerdown", close, true);
+  }, [dropMenu]);
+
+  /** Zones libres de notre terrain où cette carte de la main peut aller. */
+  const dropInfo = (key: string, card: SeenCard) => {
+    const list = props.actions.get(key);
+    const meta = card.code ? cards.get(card.code) : undefined;
+    if (!list?.length || !meta || !props.onDrop || !layout) return null;
+    const side = board.players[me];
+    const zones: string[] = [];
+    const acts = new Map<string, Action[]>();
+    for (const zk of layout.zones.keys()) {
+      const z = parseKey(zk);
+      if (z.controller !== me) continue;
+      let here = dropActions(list, meta.type, z.location, z.sequence);
+      const taken = (z.location === OcgLocation.MZONE ? side.mzone : side.szone)[z.sequence];
+      if (taken) {
+        if (z.location === OcgLocation.MZONE) {
+          // Invocation Sacrifice (ou Pose) d'un monstre de niveau 5 ou plus : la zone d'un monstre sacrifié se libère.
+          here = (meta.level & 0xff) >= 5 ? here.filter((a) => a.response.type === OcgResponseType.SELECT_IDLECMD
+            && (a.response.action === SelectIdleCMDAction.SELECT_SUMMON || a.response.action === SelectIdleCMDAction.SELECT_MONSTER_SET)) : [];
+        } else if (z.sequence !== 5) here = []; // Zone Terrain : une nouvelle Magie de Terrain remplace l'ancienne.
+      }
+      if (!here.length) continue;
+      zones.push(zk);
+      acts.set(zk, here);
+    }
+    return zones.length ? { acts, zones } : null;
+  };
+  const local = (e: ReactPointerEvent) => {
+    const r = host.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const zoneAt = (x: number, y: number, zones: readonly string[]) => zones.find((k) => {
+    const r = layout?.zones.get(k);
+    return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  }) ?? null;
+  const dragHandlers = (key: string, card: SeenCard) => ({
+    onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      const info = dropInfo(key, card);
+      drag.current = info ? { key, id: e.pointerId, sx: e.clientX, sy: e.clientY, active: false, over: null, ...info } : null;
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d || e.pointerId !== d.id) return;
+      // Bouton relâché hors de la carte (avant le début du glisser) : rien n'est tenu.
+      if (e.buttons === 0) { if (d.active) sceneRef.current?.setDrag(null); drag.current = null; return; }
+      if (!d.active) {
+        // Au-delà de la tolérance de l'appui long (touch.ts), pour que la fiche agrandie ne s'ouvre pas en plein glisser.
+        if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 12) return;
+        d.active = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDropMenu(null);
+        sceneRef.current?.setHover(null);
+        props.onHover(null);
+      }
+      const p = local(e);
+      d.over = zoneAt(p.x, p.y, d.zones);
+      sceneRef.current?.setDrag({ key: d.key, x: p.x, y: p.y, zones: d.zones, over: d.over });
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d || e.pointerId !== d.id) return;
+      drag.current = null;
+      if (!d.active) return;
+      dropped.current = Date.now();
+      const zone = d.over;
+      const at = zone ? parseKey(zone) : null;
+      const acts = zone ? d.acts.get(zone) ?? [] : [];
+      const r = zone ? layout?.zones.get(zone) : null;
+      if (!zone || !at || !acts.length || !r) return sceneRef.current?.setDrag(null);
+      // Posée sur la zone, en attendant.
+      held.current = true;
+      sceneRef.current?.setDrag({ key: d.key, x: r.x + r.w / 2, y: r.y + r.h / 2, zones: [zone], over: zone });
+      if (acts.length === 1) props.onDrop!(acts[0]!, at);
+      else setDropMenu({ zone, actions: acts });
+    },
+    onPointerCancel: () => {
+      if (drag.current?.active) sceneRef.current?.setDrag(null);
+      drag.current = null;
+    },
+  });
+
+  const menu = (key: string, at: CardRef): ReactNode => {
+    if (dropMenu?.zone === key) {
+      return (
+        <div className="menu menu--up">
+          {dropMenu.actions.map((a: Action, i) => (
+            <button key={i} className={`btn btn--${a.tone ?? "neutral"}`} onClick={(e) => { e.stopPropagation(); props.onDrop!(a, at); }}>
+              <ActionLabel label={a.label} />
+            </button>
+          ))}
+        </div>
+      );
+    }
+    const actions = props.actions.get(key);
+    if (props.openMenu !== key || !actions?.length) return null;
+    return (
+      <div className={`menu ${at.controller === me ? "menu--up" : "menu--down"}`}>
+        {actions.map((a: Action, i) => (
+          <button key={i} className={`btn btn--${a.tone ?? "neutral"}`} onClick={(e) => { e.stopPropagation(); props.onAction(a); }}>
+            <ActionLabel label={a.label} />
+          </button>
+        ))}
+      </div>
+    );
+  };
+  /** Case transparente d'une carte : clic, survol, appui long (data-code), clic droit (.card). */
+  const cardHit = (card: SeenCard, at: CardRef, key: string) => {
+    const known = card.code && cards.has(card.code) ? card.code : 0;
+    return (
+      <div className="card pxcard" data-code={known || undefined}
+        data-state={props.selectable.get(key) ?? (props.actions.get(key)?.length ? "actionable" : undefined)}
+        onClick={() => { if (Date.now() - dropped.current > 400) props.onCard(at); }}
+        onMouseEnter={() => { sceneRef.current?.setHover(key); if (known) props.onHover(known); }}
+        onMouseMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          sceneRef.current?.setPointer(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1);
+        }}
+        onMouseLeave={() => { sceneRef.current?.setHover(null); if (known) props.onHover(null); }} />
+    );
+  };
+
+  const hits: ReactNode[] = [];
+  if (layout) {
+    for (const [key, r] of layout.zones) {
+      const at = parseKey(key);
+      if (at.location === OcgLocation.MZONE && at.sequence >= 5 && !layout.emz.includes(key)) continue;
+      const side = board.players[at.controller as 0 | 1];
+      const card = (at.location === OcgLocation.MZONE ? side.mzone : side.szone)[at.sequence] ?? null;
+      const place = props.places.get(key);
+      hits.push(
+        <div key={key} data-ref={`${at.controller}-${at.location}-${at.sequence}`} style={rectStyle(r)}
+          className={`pxhit ${place ? "pxhit--place" : ""} ${props.openMenu === key || dropMenu?.zone === key ? "is-open" : ""}`}
+          onClick={place ? () => props.onPlace(at) : undefined}>
+          {card && cardHit(card, at, key)}
+          {menu(key, at)}
+        </div>,
+      );
+    }
+    for (const p of [0, 1] as const) {
+      const side = board.players[p];
+      side.hand.forEach((card, i) => {
+        const key = slotKey(p, OcgLocation.HAND, i);
+        const r = layout.hand.get(key);
+        if (!r) return;
+        const at = { controller: p, location: OcgLocation.HAND, sequence: i };
+        hits.push(
+          <div key={key} data-ref={`${p}-${OcgLocation.HAND}-${i}`}
+            style={{ ...rectStyle(r), zIndex: props.openMenu === key ? 30 : 2 + i, transform: `rotate(${layout.handRot.get(key) ?? 0}rad)` }}
+            className={`pxhit pxhit--hand ${props.openMenu === key ? "is-open" : ""}`}
+            {...(p === me ? dragHandlers(key, card) : {})}>
+            {cardHit(card, at, key)}
+            {/* Menu droit, même sur une carte inclinée. */}
+            <div className="pxhit__upright" style={{ transform: `rotate(${-(layout.handRot.get(key) ?? 0)}rad)` }}>{menu(key, at)}</div>
+          </div>,
+        );
+      });
+      const pile = (loc: number, kind: "grave" | "banished" | "extra" | null, list: SeenCard[] | null, count: number) => {
+        const r = layout.piles.get(`${p}-${loc}`);
+        if (!r) return;
+        const top = list?.at(-1);
+        const known = loc !== OcgLocation.EXTRA && top?.code && cards.has(top.code) ? top.code : 0;
+        const open = kind && count ? () => props.onPile(p, kind) : undefined;
+        hits.push(
+          <div key={`pile-${p}-${loc}`} data-pile={`${p}-${loc}`} style={rectStyle(r)} className={`pxhit ${open ? "pxhit--open" : ""}`}
+            onClick={open} data-code={known || undefined}
+            onMouseEnter={known ? () => props.onHover(known) : undefined} onMouseLeave={known ? () => props.onHover(null) : undefined} />,
+        );
+      };
+      pile(OcgLocation.GRAVE, "grave", side.grave, side.grave.length);
+      pile(OcgLocation.REMOVED, "banished", side.banished, side.banished.length);
+      pile(OcgLocation.EXTRA, "extra", side.extra, side.extra.length);
+      pile(OcgLocation.DECK, null, null, side.deck);
+    }
+  }
+
+  return (
+    <div className="pxboard" ref={host}>
+      <div className="pxboard__hits">
+        {hits}
+        {layout && [0, 1].map((p) => <div key={`hand-${p}`} data-hand={p} className="pxhand" style={rectStyle(layout.hands[p]!)} />)}
+        {layout && [0, 1].map((p) => <div key={`half-${p}`} className={`pxhalf ${p === me ? "half--me" : "half--opp"}`} style={rectStyle(layout.halves[p]!)} />)}
+      </div>
+      <div className="pxboard__phase" ref={phaseRef}
+        style={layout ? { top: layout.phase.y, left: layout.phase.x, width: layout.phase.w } : { visibility: "hidden", bottom: 0 }}>
+        {props.phaseBar}
+      </div>
+    </div>
+  );
+}

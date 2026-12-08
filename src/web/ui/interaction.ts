@@ -7,6 +7,7 @@ import {
   OcgMessageType,
   OcgResponseType,
   SelectBattleCMDAction,
+  OcgType,
   SelectIdleCMDAction,
   type SelectFieldPlace,
 } from "@n1xx1/ocgcore-wasm";
@@ -83,6 +84,32 @@ export function commandActions(req: SelectRequest, cards: CardIndex): CommandAct
     return { byCard, global };
   }
   return null;
+}
+
+/**
+ * Glisser-déposer d'une carte de la main sur l'une de nos zones : actions possibles sur cette zone.
+ * Monstres (Invoquer, Invocation Spéciale, Poser) → Zones Monstre principales ;
+ * Magies/Pièges (Activer, Poser) → Zones Magie/Piège, ou la Zone Terrain pour une Magie de Terrain.
+ */
+export function dropActions(actions: readonly Action[], type: number, location: number, sequence: number): Action[] {
+  const field = (type & OcgType.FIELD) !== 0;
+  return actions.filter((a) => {
+    const r = a.response;
+    if (r.type !== OcgResponseType.SELECT_IDLECMD) return false;
+    switch (r.action) {
+      case SelectIdleCMDAction.SELECT_SUMMON:
+      case SelectIdleCMDAction.SELECT_SPECIAL_SUMMON:
+      case SelectIdleCMDAction.SELECT_MONSTER_SET:
+        return location === OcgLocation.MZONE && sequence < 5;
+      case SelectIdleCMDAction.SELECT_SPELL_SET:
+      case SelectIdleCMDAction.SELECT_ACTIVATE:
+        // Effet d'un monstre activé depuis la main : il ne se pose nulle part.
+        if (r.action === SelectIdleCMDAction.SELECT_ACTIVATE && (type & OcgType.MONSTER)) return false;
+        return location === OcgLocation.SZONE && (field ? sequence === 5 : sequence < 5);
+      default:
+        return false;
+    }
+  });
 }
 
 /** Cartes proposées par une demande de sélection, dans l'ordre des indices de réponse. */
