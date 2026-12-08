@@ -847,18 +847,59 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
   if (!node || !ra || !rb) return;
   const a = { x: node.x, y: node.y }, b = mid(rb);
   const direct = !to;
-  // 1. Visée
+  // 1. Visée : faisceau d'énergie qui se déploie, chevrons qui filent vers la cible, pointe qui pulse,
+  //    réticule qui tourne et se resserre sur la cible.
   const aim = new Graphics();
+  aim.blendMode = "add";
   s.fxLayer.addChild(aim);
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
-  const end = { x: b.x - ux * 18, y: b.y - uy * 18 };
-  await animate(s, t(420), (k) => {
-    const p = EASE.out(Math.min(1, k / 0.7));
-    const x = a.x + (end.x - a.x) * p, y = a.y + (end.y - a.y) * p;
-    aim.clear().moveTo(a.x, a.y).lineTo(x, y).stroke({ width: 4, color: 0xff4d3d, alpha: 0.9 });
-    aim.poly([x + ux * 12, y + uy * 12, x - uy * 8, y + ux * 8, x + uy * 8, y - ux * 8]).fill(0xff4d3d);
-    if (!direct) aim.circle(b.x, b.y, s.layout!.cw * 0.45 * (1.4 - 0.4 * p)).stroke({ width: 3, color: 0xff4d3d, alpha: p });
+  const nx = -uy, ny = ux;
+  const stop = len - (direct ? 10 : s.layout!.cw * 0.28);
+  const aimMs = t(620);
+  const red = 0xff4d3d, hot = 0xffd0a0;
+  await animate(s, aimMs, (k) => {
+    const ms = k * aimMs;
+    const grow = EASE.out(Math.min(1, k / 0.55));
+    const d = stop * grow;
+    const x = a.x + ux * d, y = a.y + uy * d;
+    aim.clear();
+    // Faisceau effilé : large et pâle, puis cœur fin et clair.
+    const beam = (w: number, color: number, alpha: number) => {
+      aim.poly([a.x + nx * w * 0.35, a.y + ny * w * 0.35, x + nx * w, y + ny * w, x - nx * w, y - ny * w, a.x - nx * w * 0.35, a.y - ny * w * 0.35])
+        .fill({ color, alpha });
+    };
+    beam(9, red, 0.18);
+    beam(4, red, 0.45);
+    beam(1.4, hot, 0.95);
+    // Chevrons qui défilent le long du faisceau.
+    const gap = 26, size = 7;
+    for (let o = (ms * 0.22) % gap; o < d - 14; o += gap) {
+      const f = Math.min(1, o / 40) * Math.min(1, (d - o) / 40);
+      const cx = a.x + ux * o, cy = a.y + uy * o;
+      aim.moveTo(cx - ux * size + nx * size, cy - uy * size + ny * size).lineTo(cx, cy)
+        .lineTo(cx - ux * size - nx * size, cy - uy * size - ny * size)
+        .stroke({ width: 2.2, color: hot, alpha: 0.85 * f, cap: "round", join: "round" });
+    }
+    // Pointe qui pulse.
+    const pulse = 1 + 0.18 * Math.sin(ms / 55);
+    const hl = 16 * pulse, hw = 9 * pulse;
+    aim.poly([x + ux * hl, y + uy * hl, x + nx * hw, y + ny * hw, x - ux * 3, y - uy * 3, x - nx * hw, y - ny * hw]).fill({ color: red, alpha: 0.95 });
+    aim.poly([x + ux * hl * 0.7, y + uy * hl * 0.7, x + nx * hw * 0.4, y + ny * hw * 0.4, x - nx * hw * 0.4, y - ny * hw * 0.4]).fill({ color: hot, alpha: 0.9 });
+    aim.circle(x, y, 14 * pulse).fill({ color: red, alpha: 0.12 });
+    // Réticule sur la cible : trois arcs qui tournent et se resserrent.
+    if (!direct) {
+      const lock = EASE.out(Math.min(1, k / 0.8));
+      const r = s.layout!.cw * 0.5 * (1.6 - 0.6 * lock);
+      const rot = ms / 260;
+      for (let i = 0; i < 3; i++) {
+        const a0 = rot + (i * Math.PI * 2) / 3;
+        aim.moveTo(b.x + Math.cos(a0) * r, b.y + Math.sin(a0) * r * 0.8)
+          .arc(b.x, b.y, r, a0, a0 + 1.3)
+          .stroke({ width: 2.5, color: red, alpha: 0.9 * lock });
+      }
+      aim.circle(b.x, b.y, 3 + 2 * pulse).fill({ color: hot, alpha: lock });
+    }
   });
   // 2. Une copie de la carte charge au-dessus de tout.
   const g = ghost(s, node.code, node.faceDown);
@@ -910,32 +951,33 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
 function directHit(s: BoardScene, at: Pt, victim: number, ux: number, uy: number) {
   const l = s.layout!;
   const size = l.ch * 1.1;
-  // Entailles en travers de la charge (comme des griffes), tracées puis effacées.
-  const slash = new Graphics();
-  slash.blendMode = "add";
-  s.topLayer.addChild(slash);
-  const nx = -uy, ny = ux; // perpendiculaire à la charge
-  const cuts = [-1, 0, 1].map((i) => ({
-    off: i * size * 0.22, len: size * (0.95 - Math.abs(i) * 0.18), lean: 0.55 + i * 0.08,
-  }));
-  void animate(s, 520, (k) => {
-    slash.clear();
-    for (const [j, c] of cuts.entries()) {
-      const p = Math.min(1, Math.max(0, (k - j * 0.07) / 0.3));
+  // Éclat : rayons de lumière fins et effilés qui jaillissent du point d'impact, plus longs dans le sens de la charge.
+  const rays = new Graphics();
+  rays.blendMode = "add";
+  s.topLayer.addChild(rays);
+  const list = Array.from({ length: 22 }, (_, i) => {
+    const ang = (i / 22) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+    const along = Math.max(0, Math.cos(ang - Math.atan2(uy, ux)));
+    return { ang, len: size * (0.45 + Math.random() * 0.35 + along * 0.7), w: 1.5 + Math.random() * 2.5, delay: Math.random() * 0.12 };
+  });
+  void animate(s, 560, (k) => {
+    rays.clear();
+    for (const r of list) {
+      const p = Math.min(1, Math.max(0, (k - r.delay) / (1 - r.delay)));
       if (p <= 0) continue;
-      const fade = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
-      // Direction de l'entaille : en diagonale par rapport à la charge.
-      const dx = nx * c.lean + ux * (1 - c.lean), dy = ny * c.lean + uy * (1 - c.lean);
-      const dl = Math.hypot(dx, dy);
-      const ex = dx / dl, ey = dy / dl;
-      const cx = at.x + ux * c.off, cy = at.y + uy * c.off;
-      const x0 = cx - ex * c.len / 2, y0 = cy - ey * c.len / 2;
-      const x1 = x0 + ex * c.len * EASE.out(p), y1 = y0 + ey * c.len * EASE.out(p);
-      const w = size * 0.07 * (1 - k * 0.6);
-      slash.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: w * 2.6, color: 0xff3020, alpha: 0.45 * fade, cap: "round" });
-      slash.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: w, color: 0xfff1d0, alpha: fade, cap: "round" });
+      const out = EASE.out(p);
+      const r0 = size * 0.12 + r.len * 0.5 * out, r1 = size * 0.12 + r.len * out;
+      const c = Math.cos(r.ang), sn = Math.sin(r.ang);
+      const w = r.w * (1 - p);
+      const alpha = 1 - p;
+      // Losange très allongé : pointu aux deux bouts.
+      const mx = at.x + c * (r0 + r1) / 2, my = at.y + sn * (r0 + r1) / 2;
+      rays.poly([at.x + c * r0, at.y + sn * r0, mx - sn * w, my + c * w, at.x + c * r1, at.y + sn * r1, mx + sn * w, my - c * w])
+        .fill({ color: 0xffe6c4, alpha });
     }
-  }).then(() => slash.destroy());
+    // Cœur blanc net qui se contracte.
+    rays.circle(at.x, at.y, size * 0.16 * (1 - k)).fill({ color: 0xffffff, alpha: 1 - k });
+  }).then(() => rays.destroy());
   // Onde de choc et éclats.
   ring(s, at, 0xffffff, 380, 520, 7);
   ring(s, at, 0xff3a2a, 620, 800, 4);
