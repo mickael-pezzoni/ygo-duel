@@ -847,7 +847,7 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
   if (!node || !ra || !rb) return;
   const a = { x: node.x, y: node.y }, b = mid(rb);
   const direct = !to;
-  // 1. Visée : faisceau d'énergie qui se déploie, chevrons qui filent vers la cible, pointe qui pulse,
+  // 1. Visée : une flèche (faisceau effilé) qui file vers la cible, pointe qui pulse,
   //    réticule qui tourne et se resserre sur la cible.
   const aim = new Graphics();
   aim.blendMode = "add";
@@ -872,15 +872,6 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
     beam(9, red, 0.18);
     beam(4, red, 0.45);
     beam(1.4, hot, 0.95);
-    // Chevrons qui défilent le long du faisceau.
-    const gap = 26, size = 7;
-    for (let o = (ms * 0.22) % gap; o < d - 14; o += gap) {
-      const f = Math.min(1, o / 40) * Math.min(1, (d - o) / 40);
-      const cx = a.x + ux * o, cy = a.y + uy * o;
-      aim.moveTo(cx - ux * size + nx * size, cy - uy * size + ny * size).lineTo(cx, cy)
-        .lineTo(cx - ux * size - nx * size, cy - uy * size - ny * size)
-        .stroke({ width: 2.2, color: hot, alpha: 0.85 * f, cap: "round", join: "round" });
-    }
     // Pointe qui pulse.
     const pulse = 1 + 0.18 * Math.sin(ms / 55);
     const hl = 16 * pulse, hw = 9 * pulse;
