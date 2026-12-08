@@ -4,10 +4,10 @@
  * l'appui long (fiche en grand) et les menus d'actions.
  */
 import { OcgLocation } from "@n1xx1/ocgcore-wasm";
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode } from "react";
 import { ActionLabel } from "../ui/icons.tsx";
 import type { BoardProps } from "../ui/Board.tsx";
-import type { Action, CardRef } from "../ui/interaction.ts";
+import { dropActions, type Action, type CardRef } from "../ui/interaction.ts";
 import type { SeenCard } from "../protocol.ts";
 import { BoardScene, setCurrentScene, slotKey, type Layout, type Rect } from "./scene.ts";
 
@@ -65,7 +65,108 @@ export function PixiBoard(props: BoardProps) {
   });
 
   const me = board.me;
+
+  // --- Glisser-déposer d'une carte de la main sur une zone ---
+  const drag = useRef<{
+    key: string; id: number; sx: number; sy: number; active: boolean;
+    zones: string[]; over: string | null; list: Action[]; type: number;
+  } | null>(null);
+  /** Fin d'un glisser : le clic qui suit ne doit pas ouvrir le menu de la carte. */
+  const dropped = useRef(0);
+  /** Plusieurs actions possibles sur la zone visée (Invoquer, Poser…) : petit menu sur la zone. */
+  const [dropMenu, setDropMenu] = useState<{ zone: string; actions: Action[] } | null>(null);
+  /** Carte lâchée sur une zone : elle y reste jusqu'à la réponse du moteur (ou l'abandon du menu). */
+  const held = useRef(false);
+  const release = () => { if (held.current) sceneRef.current?.setDrag(null); held.current = false; };
+  useEffect(() => { setDropMenu(null); release(); }, [props.actions]);
+  useEffect(() => {
+    if (!dropMenu) return;
+    const close = (e: Event) => { if (!(e.target as HTMLElement).closest?.(".menu")) { setDropMenu(null); release(); } };
+    window.addEventListener("pointerdown", close, true);
+    return () => window.removeEventListener("pointerdown", close, true);
+  }, [dropMenu]);
+
+  /** Zones libres de notre terrain où cette carte de la main peut aller. */
+  const dropInfo = (key: string, card: SeenCard) => {
+    const list = props.actions.get(key);
+    const meta = card.code ? cards.get(card.code) : undefined;
+    if (!list?.length || !meta || !props.onDrop || !layout) return null;
+    const side = board.players[me];
+    const zones: string[] = [];
+    for (const zk of layout.zones.keys()) {
+      const z = parseKey(zk);
+      if (z.controller !== me || !dropActions(list, meta.type, z.location, z.sequence).length) continue;
+      const taken = (z.location === OcgLocation.MZONE ? side.mzone : side.szone)[z.sequence];
+      // Invocation Sacrifice : la zone d'un monstre sacrifié se libère.
+      if (taken && !(z.location === OcgLocation.MZONE && meta.level >= 5)) continue;
+      zones.push(zk);
+    }
+    return zones.length ? { list, type: meta.type, zones } : null;
+  };
+  const local = (e: ReactPointerEvent) => {
+    const r = host.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const zoneAt = (x: number, y: number, zones: readonly string[]) => zones.find((k) => {
+    const r = layout?.zones.get(k);
+    return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  }) ?? null;
+  const dragHandlers = (key: string, card: SeenCard) => ({
+    onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      const info = dropInfo(key, card);
+      drag.current = info ? { key, id: e.pointerId, sx: e.clientX, sy: e.clientY, active: false, over: null, ...info } : null;
+    },
+    onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d || e.pointerId !== d.id) return;
+      if (!d.active) {
+        if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 8) return;
+        d.active = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDropMenu(null);
+        sceneRef.current?.setHover(null);
+        props.onHover(null);
+      }
+      const p = local(e);
+      d.over = zoneAt(p.x, p.y, d.zones);
+      sceneRef.current?.setDrag({ key: d.key, x: p.x, y: p.y, zones: d.zones, over: d.over });
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d || e.pointerId !== d.id) return;
+      drag.current = null;
+      if (!d.active) return;
+      dropped.current = Date.now();
+      const zone = d.over;
+      const at = zone ? parseKey(zone) : null;
+      const acts = at ? dropActions(d.list, d.type, at.location, at.sequence) : [];
+      const r = zone ? layout?.zones.get(zone) : null;
+      if (!zone || !at || !acts.length || !r) return sceneRef.current?.setDrag(null);
+      // Posée sur la zone, en attendant.
+      held.current = true;
+      sceneRef.current?.setDrag({ key: d.key, x: r.x + r.w / 2, y: r.y + r.h / 2, zones: [zone], over: zone });
+      if (acts.length === 1) props.onDrop!(acts[0]!, at);
+      else setDropMenu({ zone, actions: acts });
+    },
+    onPointerCancel: () => {
+      if (drag.current?.active) sceneRef.current?.setDrag(null);
+      drag.current = null;
+    },
+  });
+
   const menu = (key: string, at: CardRef): ReactNode => {
+    if (dropMenu?.zone === key) {
+      return (
+        <div className="menu menu--up">
+          {dropMenu.actions.map((a: Action, i) => (
+            <button key={i} className={`btn btn--${a.tone ?? "neutral"}`} onClick={(e) => { e.stopPropagation(); props.onDrop!(a, at); }}>
+              <ActionLabel label={a.label} />
+            </button>
+          ))}
+        </div>
+      );
+    }
     const actions = props.actions.get(key);
     if (props.openMenu !== key || !actions?.length) return null;
     return (
@@ -84,7 +185,7 @@ export function PixiBoard(props: BoardProps) {
     return (
       <div className="card pxcard" data-code={known || undefined}
         data-state={props.selectable.get(key) ?? (props.actions.get(key)?.length ? "actionable" : undefined)}
-        onClick={() => props.onCard(at)}
+        onClick={() => { if (Date.now() - dropped.current > 400) props.onCard(at); }}
         onMouseEnter={() => { sceneRef.current?.setHover(key); if (known) props.onHover(known); }}
         onMouseMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
@@ -104,7 +205,7 @@ export function PixiBoard(props: BoardProps) {
       const place = props.places.get(key);
       hits.push(
         <div key={key} data-ref={`${at.controller}-${at.location}-${at.sequence}`} style={rectStyle(r)}
-          className={`pxhit ${place ? "pxhit--place" : ""} ${props.openMenu === key ? "is-open" : ""}`}
+          className={`pxhit ${place ? "pxhit--place" : ""} ${props.openMenu === key || dropMenu?.zone === key ? "is-open" : ""}`}
           onClick={place ? () => props.onPlace(at) : undefined}>
           {card && cardHit(card, at, key)}
           {menu(key, at)}
@@ -121,7 +222,8 @@ export function PixiBoard(props: BoardProps) {
         hits.push(
           <div key={key} data-ref={`${p}-${OcgLocation.HAND}-${i}`}
             style={{ ...rectStyle(r), zIndex: props.openMenu === key ? 30 : 2 + i, transform: `rotate(${layout.handRot.get(key) ?? 0}rad)` }}
-            className={`pxhit pxhit--hand ${props.openMenu === key ? "is-open" : ""}`}>
+            className={`pxhit pxhit--hand ${props.openMenu === key ? "is-open" : ""}`}
+            {...(p === me ? dragHandlers(key, card) : {})}>
             {cardHit(card, at, key)}
             {/* Menu droit, même sur une carte inclinée. */}
             <div className="pxhit__upright" style={{ transform: `rotate(${-(layout.handRot.get(key) ?? 0)}rad)` }}>{menu(key, at)}</div>

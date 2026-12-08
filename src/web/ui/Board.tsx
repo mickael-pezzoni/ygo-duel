@@ -26,6 +26,8 @@ export interface BoardProps {
   onCard(ref: CardRef): void;
   onPlace(ref: CardRef): void;
   onAction(action: Action): void;
+  /** Carte de la main glissée sur l'une de nos zones : l'action choisie, et la zone où la poser. */
+  onDrop?(action: Action, place: CardRef): void;
   onPile(player: 0 | 1, pile: PileKind): void;
   onHover(code: number | null): void;
   /** Barre affichée entre le terrain et notre main (phases). */

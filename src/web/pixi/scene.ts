@@ -719,6 +719,9 @@ export class BoardScene {
   private pileLabels = new Map<string, PileLabel>();
   private freeGfx = new Graphics();
   private chosenGfx = new Graphics();
+  /** Glisser-déposer : zones où la carte peut aller, et celle sous le pointeur. */
+  private dropGfx = new Graphics();
+  private drag: { key: string; x: number; y: number; zones: readonly string[]; over: string | null } | null = null;
   private backdropCode = 0;
   private hover: string | null = null;
   private size = { w: 0, h: 0, phaseH: 0 };
@@ -736,7 +739,7 @@ export class BoardScene {
   constructor() {
     this.world.addChild(this.matLayer, this.backdrop, this.ambient, this.zoneLayer, this.highlight, this.cardLayer, this.standLayer, this.fxLayer);
     this.root.addChild(this.world, this.topLayer);
-    this.highlight.addChild(this.freeGfx, this.chosenGfx);
+    this.highlight.addChild(this.freeGfx, this.chosenGfx, this.dropGfx);
     this.cardLayer.sortableChildren = true;
     this.offTheme = onMatTheme((t) => { this.theme = t; this.makeEmbers(); });
     this.offQuality = onQuality(() => this.applyQuality());
@@ -825,6 +828,35 @@ export class BoardScene {
   /** Position du pointeur sur la carte survolée (-1 à 1). */
   private pointer: { x: number; y: number } | null = null;
   setPointer(x: number, y: number) { this.pointer = { x, y }; }
+
+  /**
+   * Carte de la main tenue au pointeur (coordonnées du plateau) ; zones où la lâcher. null : relâchée.
+   * Au-dessus d'une zone, elle se couche déjà comme elle sera posée.
+   */
+  setDrag(d: { key: string; x: number; y: number; zones: readonly string[]; over: string | null } | null) {
+    const prev = this.drag;
+    this.drag = d;
+    const l = this.layout;
+    if (!l) return;
+    if (!d) {
+      this.dropGfx.clear();
+      if (prev && this.props) this.sync();
+      return;
+    }
+    if (!prev || prev.over !== d.over || prev.zones !== d.zones) {
+      this.dropGfx.clear();
+      for (const key of d.zones) {
+        const r = l.flatZones.get(key);
+        if (!r) continue;
+        const on = key === d.over;
+        this.dropGfx.poly(projRoundRect(l, r, 8, 1))
+          .fill({ color: on ? COLORS.gold : COLORS.accent, alpha: on ? 0.22 : 0.16 })
+          .stroke({ width: on ? 3 : 2, color: on ? COLORS.gold : COLORS.accent, alpha: 1 });
+      }
+      const n = this.nodes.get(d.key), r = d.over ? l.flatZones.get(d.over) : null;
+      if (n) applyTilt(n.tilt, r ? l.project(r.x + r.w / 2, r.y + r.h / 2) : undefined);
+    }
+  }
 
   update(props: SceneProps) {
     const prev = this.props;
@@ -1092,12 +1124,21 @@ export class BoardScene {
     for (const [key, n] of this.nodes) {
       n.visible = n.hiddenBy === 0;
       let { x, y, scale, rotation } = n.target;
-      if (l && (key === this.hover || key === this.props?.openMenu) && key.includes(`:${OcgLocation.HAND}:`) && n.target.scale > 0.9) {
+      const held = this.drag?.key === key ? this.drag : null;
+      if (held && l) {
+        // Tenue au pointeur ; au-dessus d'une zone, à la taille qu'elle aura posée.
+        const r = held.over ? l.flatZones.get(held.over) : null;
+        x = held.x;
+        y = held.y;
+        scale = r ? l.project(r.x + r.w / 2, r.y + r.h / 2).k * 1.08 : 1.12;
+        rotation = 0;
+        n.zIndex = 600;
+      } else if (l && (key === this.hover || key === this.props?.openMenu) && key.includes(`:${OcgLocation.HAND}:`) && n.target.scale > 0.9) {
         y -= l.ch * 0.22;
         scale *= 1.15;
         rotation = 0;
         n.zIndex = 500;
-      } else if (n.zIndex === 500) n.zIndex = 100 + Number(key.split(":")[2]);
+      } else if (n.zIndex >= 500) n.zIndex = 100 + Number(key.split(":")[2]);
       n.x += (x - n.x) * f;
       n.y += (y - n.y) * f;
       n.rotation += (rotation - n.rotation) * f;
@@ -1110,6 +1151,7 @@ export class BoardScene {
       if (look || Math.abs(lx) + Math.abs(ly) > 0.002 || n.hasHolo) n.setLook(lx, ly, this.time);
     }
     this.freeGfx.alpha = still ? 0.9 : 0.55 + 0.45 * Math.sin(this.time * 5.2);
+    this.dropGfx.alpha = still ? 1 : 0.75 + 0.25 * Math.sin(this.time * 6);
     if (this.mat) {
       const u = this.mat.uniforms;
       u.uTime = this.time;

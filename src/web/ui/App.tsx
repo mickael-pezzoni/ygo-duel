@@ -588,9 +588,17 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
     send({ type, places: sorted.slice(0, request.count) } as DuelResponse);
   };
 
+  /** Zone où une carte de la main a été lâchée : réponse toute trouvée quand le moteur demande où la poser. */
+  const dropPlace = useRef<SelectFieldPlace | null>(null);
   // Placement automatique de nos propres cartes (les choix de zone adverse restent manuels).
   useEffect(() => {
-    if (manualZones || request?.type !== OcgMessageType.SELECT_PLACE || !freePlaces?.length) return;
+    if (request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD) dropPlace.current = null;
+    if (request?.type !== OcgMessageType.SELECT_PLACE || !freePlaces?.length) return;
+    const drop = dropPlace.current;
+    dropPlace.current = null;
+    const hit = drop && freePlaces.find((p) => p.player === drop.player && p.location === drop.location && p.sequence === drop.sequence);
+    if (hit && request.count === 1) return send({ type: OcgResponseType.SELECT_PLACE, places: [hit] } as DuelResponse);
+    if (manualZones) return;
     if (freePlaces.every((p) => p.player === request.player)) autoPlace();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.requestId, manualZones]);
@@ -687,7 +695,12 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
           board={board} cards={cards} actions={commands?.byCard ?? new Map()} selectable={selectable} places={placeMap}
           openMenu={openMenu} onCard={onCard}
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
-          onAction={(a: Action) => send(a.response)} onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
+          onAction={(a: Action) => send(a.response)}
+          onDrop={(a: Action, r: CardRef) => {
+            dropPlace.current = { player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence };
+            send(a.response);
+          }}
+          onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
           phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act}
             extra={request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD ? otherActions : []} />}
         />

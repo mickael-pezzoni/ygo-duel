@@ -2398,3 +2398,6 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .topbar--board .topbar__tools .speed button.is-on, .topbar--compact .topbar__tools .speed button.is-on {
   color: #fff3c9; background: rgba(224,176,79,.2); box-shadow: inset 0 0 0 1px rgba(224,176,79,.5);
 }
+
+/* Glisser-déposer des cartes de la main : le doigt ne fait pas défiler la page. */
+.pxhit--hand { touch-action: none; }
