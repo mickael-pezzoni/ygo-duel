@@ -2135,3 +2135,20 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 @keyframes vs-in-next { from { opacity: 0; transform: translateX(60px) rotate(3deg); } to { opacity: 1; transform: none; } }
 @keyframes vs-in-prev { from { opacity: 0; transform: translateX(-60px) rotate(-3deg); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .vs__enter--next, .vs__enter--prev { animation: none; } }
+
+/* Fiche en grand (appui long) : plus compacte. En paysage, image à gauche et texte à droite. */
+.cardzoom__box { width: min(460px, 100%); }
+.cardzoom .sheet { gap: 10px; padding: 16px 16px 12px; }
+.cardzoom .sheet__stage { width: min(46%, 200px); }
+.cardzoom .sheet__stage::after { display: none; }
+.cardzoom__actions { padding: 10px 14px 14px; }
+.cardzoom__actions .btn { padding: 9px 12px; font-size: 13.5px; }
+@media (orientation: landscape) and (min-width: 600px) {
+  .cardzoom__box { width: min(720px, 100%); max-height: min(560px, 100%); }
+  .cardzoom .sheet { flex-direction: row; align-items: flex-start; gap: 18px; padding: 18px 56px 14px 18px; }
+  .cardzoom .sheet__stage { width: min(34%, 220px); position: sticky; top: 0; }
+  .cardzoom .sheet__pic { transform: none; }
+  .cardzoom .sheet__plate { flex: 1 1 auto; min-width: 0; }
+  .cardzoom__actions { flex-direction: row; }
+  .cardzoom__actions .btn { flex: 1; justify-content: center; }
+}
