@@ -2152,3 +2152,72 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   .cardzoom__actions { flex-direction: row; }
   .cardzoom__actions .btn { flex: 1; justify-content: center; }
 }
+
+/* =====================================================================
+   Effets allégés (fluidité, surtout sur tablette) : même rendu, mais les animations en boucle ne touchent plus
+   qu'à la transparence ou à la position de calques déjà dessinés (la carte graphique les anime sans rien
+   redessiner). Avant : ombres, fonds et positions animés, redessinés à chaque image.
+   ===================================================================== */
+@keyframes glow-in { 50% { opacity: 1; } }
+
+/* Cartes jouables / à choisir : lueur extérieure fixe, et pulsation par un halo intérieur dont seule la transparence varie. */
+.card.is-actionable { animation: none; box-shadow: 0 0 0 2px var(--good), 0 0 12px rgba(68,209,122,.7); }
+.card.is-selectable { animation: none; box-shadow: 0 0 0 2px var(--warn), 0 0 14px rgba(255,197,77,.75); }
+.card.is-actionable::after, .card.is-selectable:not(.is-selected)::after {
+  content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; border-radius: inherit;
+  box-shadow: inset 0 0 12px 2px rgba(68,209,122,.9), 0 0 0 0 transparent; opacity: 0;
+  animation: glow-in 1.6s ease-in-out infinite; will-change: opacity;
+}
+.card.is-selectable:not(.is-selected)::after { box-shadow: inset 0 0 14px 3px rgba(255,197,77,.95); animation-duration: 1.2s; }
+
+/* Zones libres (choix de la zone) : pulsation par un calque. */
+.zone--free { animation: none; position: relative; }
+.zone--free::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: rgba(255,197,77,.16); opacity: 0; animation: glow-in 1.2s ease-in-out infinite; will-change: opacity;
+}
+
+/* Phase où l'on peut aller : la lueur extérieure était coupée par la forme en flèche (invisible) ; halo intérieur. */
+.phase--go { animation: none; }
+.phase--go::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(255,197,77,.35), rgba(255,197,77,.08)); opacity: 0;
+  animation: glow-in 1.8s ease-in-out infinite; will-change: opacity;
+}
+
+/* Phase en cours : reflet joué une fois à l'arrivée de la phase (au lieu d'en boucle), par déplacement ;
+   l'ombre lumineuse était elle aussi coupée par la forme en flèche. */
+.phasebar .phase.is-current { filter: none; }
+.phasebar .phase.is-current::after {
+  left: 0; transform: translateX(-150%); opacity: 1; background: linear-gradient(100deg, transparent, rgba(255,255,255,.45), transparent);
+  animation: phase-shine-once 1.3s ease-in-out .25s 1 both;
+}
+@keyframes phase-shine-once { to { transform: translateX(330%); } }
+
+/* « À vous » : l'onde qui s'élargit est un anneau qui grandit et s'efface (au lieu d'une ombre animée). */
+.phasebar__who--me, .phases--opp .phasebar__who--me { position: relative; animation: who-in .4s cubic-bezier(.3,1.6,.5,1); box-shadow: none; }
+.phasebar__who--me::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  border: 3px solid rgba(79,179,255,.7); animation: who-ring 1.6s ease-out infinite; will-change: transform, opacity;
+}
+.phases--opp .phasebar__who--me::after { border-color: rgba(255,169,77,.75); }
+@keyframes who-ring { from { transform: scale(1); opacity: 1; } to { transform: scale(1.12, 1.6); opacity: 0; } }
+
+/* Bouton « Duel ! » : reflet déplacé (au lieu de sa position recalculée). */
+.duelbtn::before { left: 0; transform: translateX(-150%); animation: duelbtn-shine-move 3s ease-in-out infinite; will-change: transform; }
+@keyframes duelbtn-shine-move { 60%, 100% { transform: translateX(330%); } }
+
+/* Reflet au survol des cartes du terrain : déplacé plutôt que redessiné. */
+.duel__board .zone .card::before { inset: 0 auto 0 0; width: 260%; background-size: 100% 100%; transform: translateX(-80%); }
+.duel__board .zone .card:hover::before { animation: card-sheen-move .75s ease-out forwards; }
+@keyframes card-sheen-move { from { transform: translateX(-80%); } to { transform: translateX(18.5%); } }
+
+/* Flous d'arrière-plan (recalculés dès que quelque chose bouge dessous) : remplacés par des fonds plus opaques. */
+.jl__bar { backdrop-filter: none; background: rgba(14,19,24,.96); }
+.pickmodal { backdrop-filter: none; background: radial-gradient(ellipse at 50% 50%, rgba(8,12,20,.8), rgba(4,6,12,.93)); }
+.online { backdrop-filter: none; background: rgba(4,8,16,.82); }
+.cardzoom { backdrop-filter: none; background: rgba(3,6,12,.8); }
+
+/* Fond de la Magie de Terrain : flou fixe, isolé sur son propre calque (dessiné une fois) ; arrivée sans flou animé. */
+.field__art { will-change: transform; animation-name: backdrop-zoom-light; }
+@keyframes backdrop-zoom-light { from { transform: scale(1.12); opacity: .4; } }
