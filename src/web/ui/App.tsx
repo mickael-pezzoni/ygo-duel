@@ -27,6 +27,7 @@ import { Pic } from "./Pic.tsx";
 import { CardZoom } from "./CardZoom.tsx";
 import { hoverFilter, installTouch, setZoomActions, type ZoomAction } from "./touch.ts";
 import { useRoute } from "./router.ts";
+import { install, useInstall } from "../pwa.ts";
 import { FORMATS, formatInfo, RULES_LABEL } from "../formats.ts";
 import { EMOTES, type EndReason } from "../online/net.ts";
 
@@ -321,11 +322,29 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
         <span className="setup__dot">·</span>
         <button className="linkbtn" onClick={onManageDecks}>Créer ou importer un deck</button>
         <span className="setup__dot">·</span>
+        <InstallLink />
         <span title="Projet de fan gratuit et non officiel, sans lien avec Konami. Yu-Gi-Oh!, les textes et les illustrations des cartes appartiennent à leurs ayants droit.">
           Projet de fan non officiel, sans lien avec Konami
         </span>
       </p>
     </div>
+  );
+}
+
+/** « Installer l'application » (bas de l'écran d'accueil), quand le navigateur le permet. */
+function InstallLink() {
+  const state = useInstall();
+  const [help, setHelp] = useState(false);
+  if (!state) return null;
+  return (
+    <>
+      {state === "prompt"
+        ? <button className="linkbtn" onClick={() => void install()}>Installer l'application</button>
+        : help
+          ? <span>Pour installer : Partager, puis « Sur l'écran d'accueil »</span>
+          : <button className="linkbtn" onClick={() => setHelp(true)}>Installer l'application</button>}
+      <span className="setup__dot">·</span>
+    </>
   );
 }
 

@@ -43,8 +43,9 @@ const TYPES: Record<string, string> = {
   ".cdb": "application/octet-stream",
   ".mp3": "audio/mpeg",
   ".woff2": "font/woff2",
+  ".webmanifest": "application/manifest+json",
 };
-const COMPRESSIBLE = new Set([".html", ".js", ".mjs", ".css", ".json", ".svg", ".wasm", ".cdb"]);
+const COMPRESSIBLE = new Set([".html", ".js", ".mjs", ".css", ".json", ".svg", ".wasm", ".cdb", ".webmanifest"]);
 
 /** Fichiers lus (et compressés) une seule fois : le contenu de dist/ ne change pas pendant que le serveur tourne. */
 const files = new Map<string, Promise<{ raw: Buffer; gz: Buffer | null; etag: string } | null>>();

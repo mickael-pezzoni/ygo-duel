@@ -138,6 +138,11 @@ des decks (`scripts.json`) et les decks de `decks/` (`decks.json`).
 - Tablette (écran tactile) : appui long sur une carte (plateau, main, journal, éditeur de deck) pour ouvrir sa fiche
   en grand, avec « Épingler » et « Monstres liés » en duel (`ui/touch.ts`, `ui/CardZoom.tsx`) ; main plus grande ;
   quand la barre du haut manque de place, les réglages du duel passent dans un menu « Réglages ».
+- Application installable (PWA) : `public/manifest.webmanifest`, icônes `public/icon-*.png`, service worker
+  `public/sw.js` (enregistré par `src/web/pwa.ts`, seulement dans le jeu compilé). Il garde le jeu au fil de son
+  utilisation : page réseau d'abord, code compilé gardé, données des cartes servies depuis la copie et mises à jour
+  en arrière-plan, images gardées (1 500 au plus), jamais `/api/*`. Hors ligne, on peut jouer contre l'IA avec ce qui
+  a déjà été chargé. Lien « Installer l'application » en bas de l'accueil quand le navigateur le propose.
 - Animations (case « Animations ») : le worker joint à chaque mise à jour des
   événements visuels (`worker/fxEvents.ts`) que `ui/fx.ts` joue dans l'ordre
   (pioche, déplacements, invocations, activations avec numéros de chaîne, attaques,
