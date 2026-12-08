@@ -9,7 +9,7 @@ import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
 import { DRAW_STEP, sfx } from "../ui/sounds.ts";
 import { banner, showcase, clearFx as clearDomFx, type FxContext } from "../ui/fx.ts";
 import type { FxEvent, FxRef, MoveCause, SummonStyle } from "../protocol.ts";
-import { BoardScene, CardNode, COLORS, EASE, GLOW, PILLAR, center, currentScene, pileKey, slotKey, type Rect } from "./scene.ts";
+import { BoardScene, CardNode, COLORS, EASE, GLOW, PILLAR, center as boxCenter, currentScene, pileKey, slotKey, type Rect } from "./scene.ts";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const PILES = OcgLocation.DECK | OcgLocation.GRAVE | OcgLocation.REMOVED | OcgLocation.EXTRA;
@@ -17,6 +17,8 @@ const strip = (loc: number) => loc & ~OcgLocation.OVERLAY;
 const refId = (r: FxRef) => slotKey(r.controller, strip(r.location), r.sequence);
 type Pt = { x: number; y: number };
 type T = (ms: number) => number;
+/** Centre d'un emplacement à l'écran (perspective comprise). */
+const mid = (r: Rect): Pt => currentScene()?.layout?.depth.get(r) ?? boxCenter(r);
 
 // ---------------------------------------------------------------------------------------------
 // Outils
@@ -53,7 +55,7 @@ function rectOf(s: BoardScene, ref: FxRef): Rect | null {
 
 /** Échelle d'une carte à cet emplacement (main : plus grande chez nous, réduite chez l'adversaire). */
 function scaleAt(s: BoardScene, ref: FxRef, r: Rect): number {
-  return strip(ref.location) === OcgLocation.HAND ? r.w / s.layout!.cw : 1;
+  return strip(ref.location) === OcgLocation.HAND ? r.w / s.layout!.cw : s.layout!.depth.get(r)?.k ?? 1;
 }
 
 const hidden = new Set<CardNode>();
@@ -160,7 +162,8 @@ function ring(s: BoardScene, at: Pt, color: number, size: number, ms = 600, widt
   g.position.set(at.x, at.y);
   s.fxLayer.addChild(g);
   const r = (s.layout!.cw * size) / 100;
-  void animate(s, ms, (k) => { g.scale.set(r * (0.2 + 0.8 * k)); g.alpha = 0.95 * (1 - k); }, EASE.out).then(() => g.destroy());
+  const flat = s.layout!.cos;
+  void animate(s, ms, (k) => { const q = r * (0.2 + 0.8 * k); g.scale.set(q, q * flat); g.alpha = 0.95 * (1 - k); }, EASE.out).then(() => g.destroy());
 }
 
 /** Éclair (halo blanc ou coloré qui grandit et s'efface). */
@@ -232,8 +235,10 @@ function placeStandIns(s: BoardScene, events: readonly FxEvent[]) {
     if (!r || (shown && shown.hiddenBy === 0)) return;
     const g = ghost(s, e.code, e.faceDown, s.standLayer);
     if (e.fromDefense) g.body.rotation = -Math.PI / 2;
-    const c = center(r);
+    const d = s.layout!.depth.get(r);
+    const c = d ?? boxCenter(r);
     g.position.set(c.x, c.y);
+    if (d) { g.scale.set(d.k); g.tilt.scale.y = d.fy / d.k; }
     standIns.set(i, g);
     standInAt.set(id, g);
     // La carte n'arrive dans cette zone que pendant ces effets : copie cachée jusque-là.
@@ -599,7 +604,7 @@ async function targetFx(s: BoardScene, refs: FxRef[], t: T) {
   await Promise.all(refs.map((ref) => {
     const r = rectOf(s, ref);
     if (!r) return Promise.resolve();
-    const at = center(r);
+    const at = mid(r);
     const g = new Graphics();
     const R = w * 0.55;
     g.circle(0, 0, R).stroke({ width: 3, color: 0xff4d3d }).circle(0, 0, 4).fill(0xff4d3d);
@@ -619,7 +624,7 @@ async function targetFx(s: BoardScene, refs: FxRef[], t: T) {
 async function equipFx(s: BoardScene, from: FxRef, to: FxRef, t: T) {
   const ra = rectOf(s, from), rb = rectOf(s, to);
   if (!ra || !rb) return;
-  const a = center(ra), b = center(rb);
+  const a = mid(ra), b = mid(rb);
   sfx("equip");
   const g = new Graphics();
   g.blendMode = "add";
@@ -638,7 +643,7 @@ async function equipFx(s: BoardScene, from: FxRef, to: FxRef, t: T) {
 async function shuffleFx(s: BoardScene, player: number, t: T) {
   const r = rectOf(s, { controller: player, location: OcgLocation.DECK, sequence: 0 });
   if (!r) return;
-  const c = center(r);
+  const c = mid(r);
   sfx("shuffle");
   await Promise.all([0, 1, 2].map(async (i) => {
     const g = ghost(s, 0, true);
@@ -658,7 +663,7 @@ async function shuffleFx(s: BoardScene, player: number, t: T) {
 function counterFx(s: BoardScene, ref: FxRef, delta: number, t: T) {
   const r = rectOf(s, ref);
   if (!r) return;
-  const at = center(r);
+  const at = mid(r);
   sfx(delta > 0 ? "counter" : "slide");
   const txt = new Text({ text: `${delta > 0 ? "+" : "−"}${Math.abs(delta)}`, style: { fontFamily: "system-ui, sans-serif", fontSize: Math.round(s.layout!.cw * 0.32), fontWeight: "900", fill: delta > 0 ? 0x7fd0ff : 0xff8a7a, stroke: { color: 0x000000, width: 4 } } });
   txt.anchor.set(0.5);
@@ -689,7 +694,7 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
   const ra = rectOf(s, from);
   const rb = to ? rectOf(s, to) : s.layout!.hands[(1 - from.controller) as 0 | 1];
   if (!node || !ra || !rb) return;
-  const a = { x: node.x, y: node.y }, b = center(rb);
+  const a = { x: node.x, y: node.y }, b = mid(rb);
   const direct = !to;
   // 1. Visée
   const aim = new Graphics();
@@ -752,7 +757,7 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
 /** Gros chiffre de perte (ou gain) de LP au centre du camp du joueur concerné. */
 function lpFloat(s: BoardScene, player: number, delta: number, ms: number) {
   const half = s.layout!.halves[player as 0 | 1];
-  const at = center(half);
+  const at = mid(half);
   const big = Math.abs(delta) >= 2000;
   const txt = new Text({
     text: `${delta < 0 ? "−" : "+"}${Math.abs(delta)}`,
@@ -816,7 +821,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
             if (!r) return;
             await wait(i * t(DRAW_STEP));
             sfx("draw");
-            await fly(s, e.codes[i] ?? 0, e.player !== ctx.me, center(deck), center(r), t(440), { toScale: r.w / s.layout!.cw, land: s.nodes.get(key) });
+            await fly(s, e.codes[i] ?? 0, e.player !== ctx.me, mid(deck), mid(r), t(440), { toScale: r.w / s.layout!.cw, land: s.nodes.get(key) });
           }));
           break;
         }
@@ -824,7 +829,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           if (materializing.has(index)) break; // le monstre apparaîtra dans l'effet de son invocation
           const stand = standIns.get(index);
           const ra = rectOf(s, e.from), rb = rectOf(s, e.to);
-          const a = stand && !stand.destroyed ? { x: stand.x, y: stand.y } : ra ? center(ra) : null;
+          const a = stand && !stand.destroyed ? { x: stand.x, y: stand.y } : ra ? mid(ra) : null;
           if (stand) { if (!stand.destroyed) stand.destroy(); standIns.delete(index); standInAt.delete(refId(e.from)); }
           if (!a || !ra || !rb || ra === rb) break;
           const onField = e.to.location === OcgLocation.MZONE || e.to.location === OcgLocation.SZONE;
@@ -834,11 +839,11 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           const destroyed = e.cause === "destroy";
           if (destroyed) sfx("destroy");
           else if (!onField) sfx("slide");
-          await fly(s, e.code, e.faceDown, a, center(rb), t(destroyed ? 440 : 380), {
+          await fly(s, e.code, e.faceDown, a, mid(rb), t(destroyed ? 440 : 380), {
             destroyed, spent: e.cause === "spent", fromDefense: e.fromDefense, toDefense: e.toDefense,
             fromScale: scaleAt(s, e.from, ra), toScale: scaleAt(s, e.to, rb), land: s.nodes.get(refId(e.to)),
           });
-          if (destroyed && toPile) emit(s, center(rb), { color: 0xff6a3d, n: 10, speed: 2, life: 400 });
+          if (destroyed && toPile) emit(s, mid(rb), { color: 0xff6a3d, n: 10, speed: 2, life: 400 });
           for (const g of standInsAfter.get(index) ?? []) g.visible = true;
           standInsAfter.delete(index);
           if (onField && !destroyed) sfx(e.faceDown ? "set" : "place");
@@ -849,8 +854,8 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           if (!r) break;
           const node = s.nodes.get(refId(e.at));
           const big = SUMMON_FX[e.style];
-          if (big) await big(s, center(r), node, t);
-          else await summonFx(s, center(r), node, e.style === "special", t);
+          if (big) await big(s, mid(r), node, t);
+          else await summonFx(s, mid(r), node, e.style === "special", t);
           break;
         }
         case "flip":
@@ -879,7 +884,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           const r = rectOf(s, e.at);
           const node = nodeAt(s, e.at);
           if (r) {
-            const at = center(r);
+            const at = mid(r);
             ring(s, at, COLORS.gold, 190);
             emit(s, at, { color: COLORS.gold, n: 16, speed: 3.5, life: 600 });
             if (node) {
@@ -888,7 +893,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
             }
           }
           await showcase(e.code, ctx, e.player, t(e.player === ctx.me ? 750 : 1150));
-          if (r) chainBadge(s, e.chain, center(r));
+          if (r) chainBadge(s, e.chain, mid(r));
           break;
         }
         case "solving": {

@@ -4,7 +4,7 @@
  * L'interaction (clics, survol, appui long, menus) reste en HTML : des cases transparentes posées
  * par PixiBoard aux mêmes endroits (voir layout).
  */
-import { Application, Assets, Container, Graphics, Sprite, Text, Texture, type TextStyleOptions } from "pixi.js";
+import { Application, Assets, Container, Graphics, Mesh, MeshGeometry, Sprite, Text, Texture, type TextStyleOptions } from "pixi.js";
 import { OcgLocation, OcgPosition } from "@n1xx1/ocgcore-wasm";
 import type { BoardState, CardMeta, SeenCard, SideState } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "../ui/pictures.ts";
@@ -25,16 +25,27 @@ export interface Layout {
   ch: number;
   /** Côté d'une case (une carte en défense y tient). */
   cell: number;
-  /** Tapis. */
+  gap: number;
+  pad: number;
+  /** Tapis : boîte englobante à l'écran, et à plat (avant la perspective). */
   mat: Rect;
+  flatMat: Rect;
+  /** Perspective : point du tapis à plat → écran. */
+  project(u: number, v: number): Proj;
+  /** Échelle et écrasement au centre de chaque zone / pile (rectangles à l'écran). */
+  depth: Map<Rect, Proj>;
+  /** Écrasement vertical des formes couchées sur la table. */
+  cos: number;
   /** Moitiés du tapis (indice = joueur moteur). */
   halves: [Rect, Rect];
   /** Zones Monstre / Magie-Piège (clé slotKey) ; les Zones Monstre Extra apparaissent pour les deux joueurs. */
   zones: Map<string, Rect>;
+  flatZones: Map<string, Rect>;
   /** Case affichée pour chaque Zone Monstre Extra (gauche, droite) : la clé qu'elle montre. */
   emz: [string, string];
   /** Piles (clé pileKey) : deck, Extra, cimetière, bannies. */
   piles: Map<string, Rect>;
+  flatPiles: Map<string, Rect>;
   /** Cartes en main (clé slotKey, location HAND), et zone de chaque main. */
   hand: Map<string, Rect>;
   /** Inclinaison des cartes en main (éventail), en radians. */
@@ -189,6 +200,8 @@ const statStyle = (size: number, fill: number): TextStyleOptions => ({
 
 /** Une carte affichée (sur le terrain, en main, sur une pile, ou en vol pendant une animation). */
 export class CardNode extends Container {
+  /** Écrasement vertical : carte couchée sur la table (perspective). */
+  readonly tilt = new Container();
   /** Contenu tourné (défense) et retourné (animations). */
   readonly body = new Container();
   readonly glow = new Sprite(GLOW);
@@ -220,7 +233,8 @@ export class CardNode extends Container {
     this.shadow.roundRect(-cw / 2 + 2, -ch / 2 + 4, cw, ch, cw * 0.05).fill({ color: 0x000000, alpha: 0.45 });
     this.face.anchor.set(0.5);
     this.body.addChild(this.glow, this.shadow, this.face, this.outline, this.stats, this.badges);
-    this.addChild(this.body);
+    this.tilt.addChild(this.body);
+    this.addChild(this.tilt);
   }
 
   /** Montre une carte (code 0 : dos). own : posée par nous (on la voit, mais de dos). */
@@ -341,18 +355,33 @@ class PileLabel extends Container {
 const MAT_PAD = 0.1;
 const GAP = 0.06;
 const OPP_HAND = 0.62;
+/** Inclinaison du plateau (radians) : la table est vue de trois quarts. */
+const TILT = 0.5;
+/** Distance de la caméra, en hauteurs de tapis (plus petit : perspective plus marquée). */
+const CAMERA = 2.4;
+
+/** Point projeté : position à l'écran, échelle (plus petit au loin), écrasement vertical (carte couchée). */
+export interface Proj { x: number; y: number; k: number; fy: number }
 
 export function computeLayout(width: number, height: number, board: BoardState, coarse: boolean, phaseH: number): Layout {
   const me = board.me;
   const opp = (1 - me) as 0 | 1;
   const k = coarse ? 1.3 : 1.08;
   const margin = 8;
-  // Hauteur : main adverse réduite, 5 rangées de cases, barre des phases, votre main (soulevée au survol).
-  const rowsH = 5 * 1.03 + 4 * GAP + 2 * MAT_PAD;
-  const chByH = (height - 2 * margin - phaseH - 3 * 6) / (OPP_HAND * 0.8 + rowsH + k * 1.06);
-  // Largeur : 8 colonnes, de quoi laisser les points de vie (à gauche) hors du tapis.
+  const sin = Math.sin(TILT), cos = Math.cos(TILT);
+  // Tout est proportionnel à la hauteur d'une carte : on mesure le plateau projeté pour une carte de 1 px.
+  const matW1 = 8 * 1.03 + 7 * GAP + 2 * MAT_PAD;
+  const matH1 = 5 * 1.03 + 4 * GAP + 2 * MAT_PAD;
+  const D1 = matH1 * CAMERA, cy1 = matH1 / 2;
+  const s1 = (v: number) => D1 / (D1 + (cy1 - v) * sin);
+  const y1 = (v: number) => (v - cy1) * cos * s1(v);
+  const projH1 = y1(matH1) - y1(0);
+  const near1 = s1(matH1);
+  // Hauteur : main adverse réduite, tapis projeté, barre des phases, votre main (soulevée au survol).
+  const chByH = (height - 2 * margin - phaseH - 3 * 6) / (OPP_HAND * 0.75 + projH1 + k * 1.06);
+  // Largeur : le bord proche du tapis (le plus large), en laissant les points de vie (à gauche) hors du tapis.
   const side = width > 900 ? Math.min(170, width * 0.11) : 0;
-  const chByW = (width - 2 * side - 2 * margin) / (8 * 1.03 + 7 * GAP + 2 * MAT_PAD);
+  const chByW = (width - 2 * side - 2 * margin) / (matW1 * near1);
   const ch = Math.max(48, Math.min(chByH, chByW, 230));
   const cw = ch / 1.46;
   const cell = ch * 1.03;
@@ -360,51 +389,71 @@ export function computeLayout(width: number, height: number, board: BoardState, 
   const pad = ch * MAT_PAD;
   const matW = 8 * cell + 7 * gap + 2 * pad;
   const matH = 5 * cell + 4 * gap + 2 * pad;
-  const oppHandH = ch * OPP_HAND * 0.8;
+  const oppHandH = ch * OPP_HAND * 0.75;
   const handH = ch * k * 1.06;
-  const total = oppHandH + 6 + matH + 6 + phaseH + 6 + handH;
+  const total = oppHandH + 6 + projH1 * ch + 6 + phaseH + 6 + handH;
   let y = Math.max(margin, (height - total) / 2);
   const cx = width / 2;
 
-  const hands: [Rect, Rect] = [{ x: 0, y: 0, w: 0, h: 0 }, { x: 0, y: 0, w: 0, h: 0 }];
-  hands[opp] = { x: cx - matW / 2, y: y - ch * OPP_HAND * 0.2, w: matW, h: ch * OPP_HAND };
-  y += oppHandH + 6;
-  const mat: Rect = { x: cx - matW / 2, y, w: matW, h: matH };
-  y += matH + 6;
-  const phase: Rect = { x: mat.x, y, w: matW, h: phaseH };
-  y += phaseH + 6;
-  hands[me] = { x: cx - matW / 2, y, w: matW, h: ch * k };
+  // Projection d'un point du tapis à plat (u, v en px depuis son coin haut gauche) vers l'écran.
+  const D = matH * CAMERA, cy = matH / 2;
+  const top = y + oppHandH + 6;
+  const oy = top - y1(0) * ch; // ordonnée à l'écran de la ligne du milieu
+  const project = (u: number, v: number): Proj => {
+    const sc = D / (D + (cy - v) * sin);
+    return { x: cx + (u - matW / 2) * sc, y: oy + (v - cy) * cos * sc, k: sc, fy: cos * sc };
+  };
+  const depth = new Map<Rect, Proj>();
+  /** Rectangle à plat → boîte englobante à l'écran (avec l'échelle de son centre). */
+  const proj = (r: Rect): Rect => {
+    const a = project(r.x, r.y), b = project(r.x + r.w, r.y), c = project(r.x + r.w, r.y + r.h), d = project(r.x, r.y + r.h);
+    const x0 = Math.min(a.x, d.x), x1 = Math.max(b.x, c.x);
+    const out = { x: x0, y: a.y, w: x1 - x0, h: c.y - a.y };
+    depth.set(out, project(r.x + r.w / 2, r.y + r.h / 2));
+    return out;
+  };
 
-  const colX = (i: number) => mat.x + pad + i * (cell + gap);
-  const rowY = (i: number) => mat.y + pad + i * (cell + gap);
-  const cellAt = (col: number, row: number): Rect => ({ x: colX(col), y: rowY(row), w: cell, h: cell });
-  const zones = new Map<string, Rect>();
-  const piles = new Map<string, Rect>();
+  const hands: [Rect, Rect] = [{ x: 0, y: 0, w: 0, h: 0 }, { x: 0, y: 0, w: 0, h: 0 }];
+  hands[opp] = { x: cx - matW / 2, y: y - ch * OPP_HAND * 0.25, w: matW * s1(0) / near1, h: ch * OPP_HAND };
+  const flatMat: Rect = { x: 0, y: 0, w: matW, h: matH };
+  const mat = proj(flatMat);
+  y = mat.y + mat.h + 6;
+  const phase: Rect = { x: mat.x, y, w: mat.w, h: phaseH };
+  y += phaseH + 6;
+  hands[me] = { x: mat.x, y, w: mat.w, h: ch * k };
+
+  const cellAt = (col: number, row: number): Rect => ({ x: pad + col * (cell + gap), y: pad + row * (cell + gap), w: cell, h: cell });
+  const flatZones = new Map<string, Rect>();
+  const flatPiles = new Map<string, Rect>();
   const M = OcgLocation.MZONE, S = OcgLocation.SZONE;
   // Vous : rangée 3 = [Terrain, M0..M4, Cimetière, Bannies] ; rangée 4 = [Extra, S0..S4, Deck, —].
-  zones.set(slotKey(me, S, 5), cellAt(0, 3));
-  for (let s = 0; s < 5; s++) { zones.set(slotKey(me, M, s), cellAt(1 + s, 3)); zones.set(slotKey(me, S, s), cellAt(1 + s, 4)); }
-  piles.set(pileKey(me, OcgLocation.GRAVE), cellAt(6, 3));
-  piles.set(pileKey(me, OcgLocation.REMOVED), cellAt(7, 3));
-  piles.set(pileKey(me, OcgLocation.EXTRA), cellAt(0, 4));
-  piles.set(pileKey(me, OcgLocation.DECK), cellAt(6, 4));
+  flatZones.set(slotKey(me, S, 5), cellAt(0, 3));
+  for (let i = 0; i < 5; i++) { flatZones.set(slotKey(me, M, i), cellAt(1 + i, 3)); flatZones.set(slotKey(me, S, i), cellAt(1 + i, 4)); }
+  flatPiles.set(pileKey(me, OcgLocation.GRAVE), cellAt(6, 3));
+  flatPiles.set(pileKey(me, OcgLocation.REMOVED), cellAt(7, 3));
+  flatPiles.set(pileKey(me, OcgLocation.EXTRA), cellAt(0, 4));
+  flatPiles.set(pileKey(me, OcgLocation.DECK), cellAt(6, 4));
   // Adversaire, en miroir : rangée 0 = [—, Deck, S4..S0, Extra] ; rangée 1 = [Bannies, Cimetière, M4..M0, Terrain].
-  zones.set(slotKey(opp, S, 5), cellAt(7, 1));
-  for (let s = 0; s < 5; s++) { zones.set(slotKey(opp, M, s), cellAt(5 - s, 1)); zones.set(slotKey(opp, S, s), cellAt(5 - s, 0)); }
-  piles.set(pileKey(opp, OcgLocation.GRAVE), cellAt(1, 1));
-  piles.set(pileKey(opp, OcgLocation.REMOVED), cellAt(0, 1));
-  piles.set(pileKey(opp, OcgLocation.EXTRA), cellAt(7, 0));
-  piles.set(pileKey(opp, OcgLocation.DECK), cellAt(1, 0));
+  flatZones.set(slotKey(opp, S, 5), cellAt(7, 1));
+  for (let i = 0; i < 5; i++) { flatZones.set(slotKey(opp, M, i), cellAt(5 - i, 1)); flatZones.set(slotKey(opp, S, i), cellAt(5 - i, 0)); }
+  flatPiles.set(pileKey(opp, OcgLocation.GRAVE), cellAt(1, 1));
+  flatPiles.set(pileKey(opp, OcgLocation.REMOVED), cellAt(0, 1));
+  flatPiles.set(pileKey(opp, OcgLocation.EXTRA), cellAt(7, 0));
+  flatPiles.set(pileKey(opp, OcgLocation.DECK), cellAt(1, 0));
   // Zones Monstre Extra (rangée 2, au-dessus de M1 et M3) : la gauche de l'un est la droite de l'autre.
   const left = cellAt(2, 2), right = cellAt(4, 2);
-  zones.set(slotKey(me, M, 5), left);
-  zones.set(slotKey(opp, M, 6), left);
-  zones.set(slotKey(me, M, 6), right);
-  zones.set(slotKey(opp, M, 5), right);
+  flatZones.set(slotKey(me, M, 5), left);
+  flatZones.set(slotKey(opp, M, 6), left);
+  flatZones.set(slotKey(me, M, 6), right);
+  flatZones.set(slotKey(opp, M, 5), right);
   const emz: [string, string] = [
     board.players[opp].mzone[6] ? slotKey(opp, M, 6) : slotKey(me, M, 5),
     board.players[opp].mzone[5] ? slotKey(opp, M, 5) : slotKey(me, M, 6),
   ];
+  const projected = new Map<Rect, Rect>();
+  const projOnce = (r: Rect) => { let o = projected.get(r); if (!o) { o = proj(r); projected.set(r, o); } return o; };
+  const zones = new Map([...flatZones].map(([key, r]) => [key, projOnce(r)] as const));
+  const piles = new Map([...flatPiles].map(([key, r]) => [key, projOnce(r)] as const));
 
   // Mains en éventail : cartes superposées, inclinées et posées sur un arc ; resserrées si elles ne tiennent pas.
   const hand = new Map<string, Rect>();
@@ -426,9 +475,52 @@ export function computeLayout(width: number, height: number, board: BoardState, 
     }
   }
   const halves: [Rect, Rect] = [{ ...mat }, { ...mat }];
-  halves[opp] = { x: mat.x, y: mat.y, w: matW, h: matH / 2 };
-  halves[me] = { x: mat.x, y: mat.y + matH / 2, w: matW, h: matH / 2 };
-  return { width, height, cw, ch, cell, mat, halves, zones, emz, piles, hand, handRot, hands, phase };
+  halves[opp] = proj({ x: 0, y: 0, w: matW, h: matH / 2 });
+  halves[me] = proj({ x: 0, y: matH / 2, w: matW, h: matH / 2 });
+  return {
+    width, height, cw, ch, cell, gap, pad, mat, flatMat, project, depth, cos, halves, zones, flatZones, emz, piles, flatPiles,
+    hand, handRot, hands, phase,
+  };
+}
+
+/** Contour d'un rectangle arrondi du tapis (à plat), projeté à l'écran : points d'un polygone. */
+function projRoundRect(l: Layout, r: Rect, rad: number, inset = 0): number[] {
+  const x0 = r.x + inset, y0 = r.y + inset, x1 = r.x + r.w - inset, y1 = r.y + r.h - inset;
+  const pts: number[] = [];
+  for (const [cx, cy, a0] of [[x1 - rad, y0 + rad, -90], [x1 - rad, y1 - rad, 0], [x0 + rad, y1 - rad, 90], [x0 + rad, y0 + rad, 180]] as const) {
+    for (let i = 0; i <= 4; i++) {
+      const a = ((a0 + i * 22.5) * Math.PI) / 180;
+      const p = l.project(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+      pts.push(p.x, p.y);
+    }
+  }
+  return pts;
+}
+
+/** Grille de points couvrant le tapis, projetée (la texture suit la perspective). */
+function gridGeometry(l: Layout, nx: number, ny: number, uv: (u: number, v: number) => [number, number] = (u, v) => [u, v]) {
+  const { w, h } = l.flatMat;
+  const positions = new Float32Array((nx + 1) * (ny + 1) * 2);
+  const uvs = new Float32Array(positions.length);
+  const indices = new Uint32Array(nx * ny * 6);
+  let i = 0, j = 0;
+  for (let y = 0; y <= ny; y++) {
+    for (let x = 0; x <= nx; x++) {
+      const p = l.project((x / nx) * w, (y / ny) * h);
+      const [u, v] = uv(x / nx, y / ny);
+      positions[i] = p.x; positions[i + 1] = p.y;
+      uvs[i] = u; uvs[i + 1] = v;
+      i += 2;
+    }
+  }
+  for (let y = 0; y < ny; y++) {
+    for (let x = 0; x < nx; x++) {
+      const a = y * (nx + 1) + x, b = a + 1, c = a + nx + 1, d = c + 1;
+      indices.set([a, b, d, a, d, c], j);
+      j += 6;
+    }
+  }
+  return { positions, uvs, indices };
 }
 
 function layoutSignature(l: Layout): string {
@@ -569,13 +661,17 @@ export class BoardScene {
   private drawMat() {
     const l = this.layout!;
     for (const c of this.matLayer.removeChildren()) c.destroy({ children: true });
-    const { x, y, w, h } = l.mat;
-    const gap = l.ch * GAP, pad = l.ch * MAT_PAD, period = l.cell + gap;
-    const shadow = new Graphics().roundRect(x, y + 10, w, h, 14).fill({ color: 0x000000, alpha: 0.4 });
-    this.mat = livingMat(x, y, w, h, [pad, l.cell, gap], { x: pad + 3 * period + l.cell / 2, y: pad + 2 * period + l.cell / 2, r: l.cell * 1.55 });
+    const { w, h } = l.flatMat;
+    const period = l.cell + l.gap;
+    const outline = projRoundRect(l, l.flatMat, 14);
+    const shadow = new Graphics().poly(outline.map((v, i) => (i % 2 ? v + 12 : v))).fill({ color: 0x000000, alpha: 0.45 });
+    this.mat = livingMat(gridGeometry(l, 24, 18), w, h, [l.pad, l.cell, l.gap], { x: l.pad + 3 * period + l.cell / 2, y: l.pad + 2 * period + l.cell / 2, r: l.cell * 1.55 });
     this.mat.uniforms.uTurn = this.turnSide();
-    const border = new Graphics().roundRect(x, y, w, h, 14).stroke({ width: 1, color: 0x2c4a3d });
-    this.matLayer.addChild(shadow, this.mat.mesh, border);
+    // Tranche de la table (bord proche, en relief) et liseré.
+    const a = l.project(0, h), b = l.project(w, h);
+    const edge = new Graphics().poly([a.x, a.y, b.x, b.y, b.x, b.y + 7, a.x, a.y + 7]).fill(0x0d1a14);
+    const border = new Graphics().poly(outline).stroke({ width: 1.5, color: 0x3a5f4f });
+    this.matLayer.addChild(shadow, edge, this.mat.mesh, border);
   }
 
   /** +1 : votre tour, -1 : celui de l'adversaire. */
@@ -591,22 +687,21 @@ export class BoardScene {
     for (const t of this.pileLabels.values()) t.destroy({ children: true });
     this.pileLabels.clear();
     const g = new Graphics();
-    const seen = new Set<string>();
-    const cell = (r: Rect, color: number, dashed: boolean) => {
-      const id = `${r.x},${r.y}`;
-      if (seen.has(id)) return;
-      seen.add(id);
-      g.roundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 8).fill({ color: 0x000000, alpha: 0.16 })
-        .stroke({ width: 1, color, alpha: dashed ? 0.3 : 0.22 });
+    const seen = new Set<Rect>();
+    const cell = (r: Rect, color: number, field: boolean) => {
+      if (seen.has(r)) return;
+      seen.add(r);
+      g.poly(projRoundRect(l, r, 8, 1)).fill({ color: 0x000000, alpha: 0.18 }).stroke({ width: 1, color, alpha: field ? 0.32 : 0.24 });
     };
-    for (const [key, r] of l.zones) {
+    for (const [key, r] of l.flatZones) {
       const [c, loc, seq] = key.split(":").map(Number) as [number, number, number];
       cell(r, c === me ? 0x6eaae6 : 0xe6826e, loc === OcgLocation.SZONE && seq === 5);
     }
-    for (const [key, r] of l.piles) {
+    for (const [key, r] of l.flatPiles) {
       cell(r, Number(key.split("-")[0]) === me ? 0x6eaae6 : 0xe6826e, false);
-      const t = new PileLabel(Math.max(10, Math.round(l.ch * 0.11)));
-      t.position.set(r.x + r.w / 2, r.y + r.h - 3);
+      const p = l.project(r.x + r.w / 2, r.y + r.h - 3);
+      const t = new PileLabel(Math.max(10, Math.round(l.ch * 0.11 * p.k)));
+      t.position.set(p.x, p.y);
       this.pileLabels.set(key, t);
     }
     this.zoneLayer.addChild(g);
@@ -619,20 +714,22 @@ export class BoardScene {
     const props = this.props!, l = this.layout!;
     const { board, cards } = props;
     const me = board.me;
-    const want = new Map<string, { card: SeenCard; rect: Rect; defense: boolean; scale: number; z: number; hand?: boolean; rotation?: number }>();
+    const want = new Map<string, { card: SeenCard; rect: Rect; defense: boolean; scale: number; z: number; hand?: boolean; rotation?: number; at?: Proj }>();
+    /** Carte couchée sur la table : position, échelle et écrasement selon la perspective. */
+    const onTable = (r: Rect, dy = 0) => l.project(r.x + r.w / 2, r.y + r.h / 2 + dy);
     for (const p of [0, 1] as const) {
       const side = board.players[p];
       for (const [loc, max] of [[OcgLocation.MZONE, 7], [OcgLocation.SZONE, 6]] as const) {
         for (let s = 0; s < max; s++) {
           const card = zoneCard(side, loc, s);
           const key = slotKey(p, loc, s);
-          const rect = l.zones.get(key);
+          const rect = l.flatZones.get(key);
           if (!card || !rect) continue;
           // Zones Monstre Extra : seule la carte de la case affichée.
           if (loc === OcgLocation.MZONE && s >= 5 && !l.emz.includes(key)) continue;
           // Les Magies/Pièges posées restent verticales.
           const defense = loc === OcgLocation.MZONE && (card.position & OcgPosition.DEFENSE) !== 0;
-          want.set(key, { card, rect, defense, scale: 1, z: 10 });
+          want.set(key, { card, rect, defense, scale: 1, z: 10, at: onTable(rect) });
         }
       }
       side.hand.forEach((card, i) => {
@@ -643,14 +740,14 @@ export class BoardScene {
       // Piles : la carte du dessus (deck et Extra : de dos).
       for (const loc of PILES) {
         const key = pileKey(p, loc);
-        const rect = l.piles.get(key)!;
+        const rect = l.flatPiles.get(key)!;
         const list = loc === OcgLocation.GRAVE ? side.grave : loc === OcgLocation.REMOVED ? side.banished : loc === OcgLocation.EXTRA ? side.extra : null;
         const count = list ? list.length : side.deck;
         const label = this.pileLabels.get(key);
         label?.set(`${PILE_LABEL[loc]} ${count}`);
         if (!count) continue;
         const top = loc === OcgLocation.GRAVE || loc === OcgLocation.REMOVED ? list!.at(-1)! : { code: 0, position: OcgPosition.FACEDOWN_ATTACK, attack: 0, defense: 0, level: 0 };
-        want.set(`pile:${key}`, { card: { ...top, position: top.code ? OcgPosition.FACEUP_ATTACK : OcgPosition.FACEDOWN_ATTACK }, rect: { ...rect, y: rect.y - l.ch * 0.07 }, defense: false, scale: 0.8, z: 5 });
+        want.set(`pile:${key}`, { card: { ...top, position: top.code ? OcgPosition.FACEUP_ATTACK : OcgPosition.FACEDOWN_ATTACK }, rect, defense: false, scale: 0.8, z: 5, at: onTable(rect, -l.ch * 0.07) });
       }
     }
     for (const [key, n] of this.nodes) {
@@ -666,10 +763,12 @@ export class BoardScene {
       }
       const faceDown = (w.card.position & OcgPosition.FACEDOWN) !== 0;
       n.show(w.card.code, faceDown, w.defense, cards, key.startsWith("pile:") ? undefined : w.card);
-      const c = center(w.rect);
-      n.target = { x: c.x, y: c.y, scale: w.scale, rotation: w.rotation ?? 0 };
-      n.zIndex = w.z;
-      if (fresh) { n.position.set(c.x, c.y); n.scale.set(w.scale); n.rotation = w.rotation ?? 0; }
+      const c = w.at ?? center(w.rect);
+      const scale = w.scale * (w.at?.k ?? 1);
+      n.target = { x: c.x, y: c.y, scale, rotation: w.rotation ?? 0 };
+      n.tilt.scale.y = w.at ? w.at.fy / w.at.k : 1;
+      n.zIndex = w.z + (w.at ? Math.round(c.y / 10) : 0);
+      if (fresh) { n.position.set(c.x, c.y); n.scale.set(scale); n.rotation = w.rotation ?? 0; }
       const owner = Number(key.replace("pile:", "").split(/[:-]/)[0]);
       const state = props.selectable.get(key) ?? (props.actionable.has(key) ? "actionable" : "");
       n.setState(state, owner === me);
@@ -678,9 +777,9 @@ export class BoardScene {
     this.freeGfx.clear();
     this.chosenGfx.clear();
     for (const [key, s] of props.places) {
-      const r = l.zones.get(key);
+      const r = l.flatZones.get(key);
       if (!r) continue;
-      (s === "free" ? this.freeGfx : this.chosenGfx).roundRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 8)
+      (s === "free" ? this.freeGfx : this.chosenGfx).poly(projRoundRect(l, r, 8, 1))
         .fill({ color: s === "free" ? COLORS.warn : COLORS.accent, alpha: s === "free" ? 0.1 : 0.2 })
         .stroke({ width: 2, color: s === "free" ? COLORS.warn : COLORS.accent });
     }
@@ -708,20 +807,17 @@ export class BoardScene {
     const l = this.layout!;
     Assets.load<Texture>({ src: pictureUrl(code, "cropped"), parser: "texture" }).then((tex) => {
       if (this.backdropCode !== code || !this.layout) return;
-      const s = new Sprite(tex);
-      const m = this.layout.mat;
-      const scale = Math.max(m.w / tex.width, m.h / tex.height);
-      s.anchor.set(0.5, 0.35);
-      s.position.set(m.x + m.w / 2, m.y + m.h * 0.35);
-      s.scale.set(scale * 1.12);
-      s.alpha = 0;
-      s.tint = 0x8c8c8c;
-      const mask = new Graphics().roundRect(m.x, m.y, m.w, m.h, 14).fill(0xffffff);
-      const c = new Container();
-      c.addChild(s, mask);
-      s.mask = mask;
-      this.backdrop.addChild(c);
-      void this.tween(s, { alpha: 0.5, scale: scale * 1.0 }, 1400);
+      const lay = this.layout;
+      const { w, h } = lay.flatMat;
+      // Illustration recadrée pour couvrir le tapis (comme background-size: cover), couchée sur la table.
+      const sc = Math.max(w / tex.width, h / tex.height);
+      const uw = w / sc / tex.width, uh = h / sc / tex.height;
+      const geo = gridGeometry(lay, 12, 9, (u, v) => [(1 - uw) / 2 + u * uw, (1 - uh) * 0.35 + v * uh]);
+      const mesh = new Mesh({ geometry: new MeshGeometry(geo), texture: tex });
+      mesh.tint = 0x8c8c8c;
+      mesh.alpha = 0;
+      this.backdrop.addChild(mesh);
+      void this.tween(mesh, { alpha: 0.5 }, 1400);
     }).catch(() => { void l; });
   }
 

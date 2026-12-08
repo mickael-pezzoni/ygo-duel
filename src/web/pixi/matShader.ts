@@ -123,14 +123,11 @@ export interface LivingMat {
   uniforms: { uTime: number; uTurn: number; uFlash: number };
 }
 
-/** Tapis vivant à la place (x, y) et à la taille (w, h) ; grid = marge, côté d'une case, écart. */
-export function livingMat(x: number, y: number, w: number, h: number, grid: [number, number, number], circle: { x: number; y: number; r: number }): LivingMat {
+/** Tapis vivant sur une grille de points (déjà projetée) ; grid = marge, côté d'une case, écart (à plat). */
+export function livingMat(grid: { positions: Float32Array; uvs: Float32Array; indices: Uint32Array }, w: number, h: number, cells: [number, number, number], circle: { x: number; y: number; r: number }): LivingMat {
   const geometry = new Geometry({
-    attributes: {
-      aPosition: [x, y, x + w, y, x + w, y + h, x, y + h],
-      aUV: [0, 0, 1, 0, 1, 1, 0, 1],
-    },
-    indexBuffer: [0, 1, 2, 0, 2, 3],
+    attributes: { aPosition: grid.positions, aUV: grid.uvs },
+    indexBuffer: grid.indices,
   });
   const shader = Shader.from({
     gl: { vertex, fragment },
@@ -138,7 +135,7 @@ export function livingMat(x: number, y: number, w: number, h: number, grid: [num
       matUniforms: {
         uTime: { value: 0, type: "f32" },
         uSize: { value: new Float32Array([w, h]), type: "vec2<f32>" },
-        uGrid: { value: new Float32Array(grid), type: "vec3<f32>" },
+        uGrid: { value: new Float32Array(cells), type: "vec3<f32>" },
         uTurn: { value: 1, type: "f32" },
         uCenter: { value: new Float32Array([circle.x, circle.y]), type: "vec2<f32>" },
         uRadius: { value: circle.r, type: "f32" },
