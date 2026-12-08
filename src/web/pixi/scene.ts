@@ -9,7 +9,8 @@ import { OcgLocation, OcgPosition } from "@n1xx1/ocgcore-wasm";
 import type { BoardState, CardMeta, SeenCard, SideState } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "../ui/pictures.ts";
 import { cardKind, isMonster, type CardIndex, type CardKind } from "../ui/text.ts";
-import { livingMat, type LivingMat } from "./matShader.ts";
+import { livingMat, THEME_VEC3, type LivingMat } from "./matShader.ts";
+import { averageColor, matTheme, onMatTheme, themeFromColor, type MatTheme } from "./themes.ts";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export const center = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
@@ -545,7 +546,7 @@ export class BoardScene {
   readonly backdrop = new Container();
   /** Braises qui montent doucement (ambiance). */
   readonly ambient = new Container();
-  private embers: { s: Sprite; v: number; p: number }[] = [];
+  private embers: { s: Sprite; v: number; p: number; a: number; twinkle: boolean }[] = [];
   readonly zoneLayer = new Container();
   readonly highlight = new Container();
   readonly cardLayer = new Container();
@@ -564,6 +565,10 @@ export class BoardScene {
   private size = { w: 0, h: 0, phaseH: 0 };
   private time = 0;
   private mat: LivingMat | null = null;
+  /** Thème choisi, et ambiance de la Magie de Terrain active (prioritaire). */
+  private theme: MatTheme = matTheme();
+  private fieldTheme: MatTheme | null = null;
+  private offTheme: (() => void) | null = null;
   private lastTurn = 0;
   private shakeAmp = 0;
   private listeners = new Set<(dt: number) => void>();
@@ -574,6 +579,25 @@ export class BoardScene {
     this.root.addChild(this.world, this.topLayer);
     this.highlight.addChild(this.freeGfx, this.chosenGfx);
     this.cardLayer.sortableChildren = true;
+    this.offTheme = onMatTheme((t) => { this.theme = t; this.makeEmbers(); });
+  }
+
+  /** Ambiance affichée : celle de la Magie de Terrain active, sinon le thème choisi. */
+  private ambience(): MatTheme { return this.fieldTheme ?? this.theme; }
+
+  /** Couleurs du tapis : glissent vers celles de l'ambiance (instant : tout de suite). */
+  private applyTheme(dt: number, instant = false) {
+    const u = this.mat?.uniforms;
+    if (!u) return;
+    const t = this.ambience();
+    const f = instant ? 1 : 1 - Math.exp(-dt / 500);
+    for (const key of THEME_VEC3) {
+      const want = t[({ uTop: "top", uMid: "mid", uBot: "bot", uMistOpp: "mistOpp", uMistMe: "mistMe", uVeinOpp: "veinOpp", uVeinMe: "veinMe", uCircle: "circle" } as const)[key]];
+      const v = u[key];
+      for (let i = 0; i < 3; i++) v[i]! += (want[i]! - v[i]!) * f;
+    }
+    u.uMist += (t.mist - u.uMist) * f;
+    u.uStyle = t.style;
   }
 
   async init(host: HTMLElement) {
@@ -589,6 +613,7 @@ export class BoardScene {
   }
 
   destroy() {
+    this.offTheme?.();
     this.listeners.clear();
     if (this.ready) this.app.destroy(true, { children: true });
     else this.root.destroy({ children: true });
@@ -644,17 +669,18 @@ export class BoardScene {
     const { w, h } = this.size;
     for (const c of this.ambient.removeChildren()) c.destroy();
     this.embers = [];
-    const n = Math.round(Math.min(45, (w * h) / 26000));
+    const e = this.ambience().embers;
+    const n = Math.round(Math.min(70, ((w * h) / 26000) * e.amount));
     for (let i = 0; i < n; i++) {
       const s = new Sprite(GLOW);
       s.anchor.set(0.5);
       s.blendMode = "add";
-      s.tint = i % 3 ? 0xff9a45 : 0x4fb3ff;
+      s.tint = i % 3 ? e.colors[0] : e.colors[1];
       s.position.set(Math.random() * w, Math.random() * h);
-      s.scale.set(0.04 + Math.random() * 0.07);
+      s.scale.set((e.twinkle ? 0.025 : 0.04) + Math.random() * (e.twinkle ? 0.05 : 0.07));
       s.alpha = 0.12 + Math.random() * 0.3;
       this.ambient.addChild(s);
-      this.embers.push({ s, v: 0.15 + Math.random() * 0.4, p: Math.random() * 6 });
+      this.embers.push({ s, v: (0.15 + Math.random() * 0.4) * e.speed, p: Math.random() * 6, a: s.alpha, twinkle: e.twinkle });
     }
   }
 
@@ -667,6 +693,7 @@ export class BoardScene {
     const shadow = new Graphics().poly(outline.map((v, i) => (i % 2 ? v + 12 : v))).fill({ color: 0x000000, alpha: 0.45 });
     this.mat = livingMat(gridGeometry(l, 24, 18), w, h, [l.pad, l.cell, l.gap], { x: l.pad + 3 * period + l.cell / 2, y: l.pad + 2 * period + l.cell / 2, r: l.cell * 1.55 });
     this.mat.uniforms.uTurn = this.turnSide();
+    this.applyTheme(0, true);
     // Tranche de la table (bord proche, en relief) et liseré.
     const a = l.project(0, h), b = l.project(w, h);
     const edge = new Graphics().poly([a.x, a.y, b.x, b.y, b.x, b.y + 7, a.x, a.y + 7]).fill(0x0d1a14);
@@ -801,6 +828,7 @@ export class BoardScene {
     this.fieldCodes = codes;
     if (code === this.backdropCode) return;
     this.backdropCode = code;
+    if (!code) { this.fieldTheme = null; this.makeEmbers(); }
     const old = [...this.backdrop.children];
     for (const o of old) this.tween(o, { alpha: 0 }, 500).then(() => o.destroy());
     if (!code || !loadPicturesSetting()) return;
@@ -815,6 +843,9 @@ export class BoardScene {
       const geo = gridGeometry(lay, 12, 9, (u, v) => [(1 - uw) / 2 + u * uw, (1 - uh) * 0.35 + v * uh]);
       const mesh = new Mesh({ geometry: new MeshGeometry(geo), texture: tex });
       mesh.tint = 0x8c8c8c;
+      // Toute l'ambiance du plateau prend les couleurs de l'illustration.
+      const avg = averageColor(tex.source.resource as CanvasImageSource);
+      if (avg) { this.fieldTheme = themeFromColor(avg, this.theme); this.makeEmbers(); }
       mesh.alpha = 0;
       this.backdrop.addChild(mesh);
       void this.tween(mesh, { alpha: 0.5 }, 1400);
@@ -876,11 +907,13 @@ export class BoardScene {
       if (this.props && this.props.board.turn !== this.lastTurn) { this.lastTurn = this.props.board.turn; u.uFlash = 1; }
       u.uTurn += (side - u.uTurn) * (1 - Math.exp(-dt / 450));
       u.uFlash *= Math.exp(-dt / 600);
+      this.applyTheme(dt);
     }
     const step = dt / 16.7;
     for (const e of this.embers) {
       e.s.y -= e.v * step;
       e.s.x += Math.sin(this.time + e.p) * 0.25 * step;
+      if (e.twinkle) e.s.alpha = e.a * (0.35 + 0.65 * Math.abs(Math.sin(this.time * 1.3 + e.p * 3)));
       if (e.s.y < -10) { e.s.y = this.size.h + 10; e.s.x = Math.random() * this.size.w; }
     }
     if (this.shakeAmp > 0.2) {

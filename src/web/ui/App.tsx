@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, ChevronRight, Film, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Film, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff, Palette } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -9,6 +9,7 @@ import type { BoardState, DeckInfo, LogEntry, StartOptions } from "../protocol.t
 import { LogPanel } from "./LogPanel.tsx";
 import type { PileKind } from "./Board.tsx";
 import { PixiBoard } from "../pixi/PixiBoard.tsx";
+import { matTheme, setMatTheme, THEMES } from "../pixi/themes.ts";
 import { CardView } from "./CardView.tsx";
 import { commandActions, onBoard, refKey, selectableCards, selectablePlaces, selectionState, type Action, type CardRef } from "./interaction.ts";
 import { PromptPanel } from "./PromptPanel.tsx";
@@ -52,6 +53,7 @@ export function App() {
   const invites = useInviteCount();
   const [animated, setAnimated] = useState(animationsOn);
   const [sounds, setSoundsState] = useState(soundsOn);
+  const [terrain, setTerrain] = useState(() => matTheme().id);
   const [route, navigate] = useRoute();
   const view = route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" ? "online" : "play";
   const inDuel = state.status === "playing" || state.status === "ended";
@@ -118,6 +120,12 @@ export function App() {
                 onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>{pictures ? <Image {...ICON} /> : <ImageOff {...ICON} />}Images</button>
               <button className={`toggle ${animated ? "is-on" : ""}`} title="Déplacements, invocations, activations, attaques…"
                 onClick={() => { setAnimated(!animated); setAnimations(!animated); }}><Film {...ICON} />Animations</button>
+              <button className="toggle is-on" title="Ambiance du terrain (cliquer pour changer)"
+                onClick={() => {
+                  const next = THEMES[(THEMES.findIndex((t) => t.id === terrain) + 1) % THEMES.length]!;
+                  setMatTheme(next.id);
+                  setTerrain(next.id);
+                }}><Palette {...ICON} />{THEMES.find((t) => t.id === terrain)?.name ?? "Terrain"}</button>
               <button className={`toggle ${sounds ? "is-on" : ""}`} title="Bruitages : pioche, invocations, attaques, dégâts…"
                 onClick={() => { setSounds(!sounds); setSoundsState(!sounds); }}>{sounds ? <Volume2 {...ICON} /> : <VolumeX {...ICON} />}Sons</button>
               <button className={`toggle ${manualZones ? "is-on" : ""}`}

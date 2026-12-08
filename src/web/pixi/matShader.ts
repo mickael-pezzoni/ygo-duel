@@ -32,6 +32,17 @@ uniform float uTurn;    // +1 : votre tour, -1 : celui de l'adversaire (glisse e
 uniform vec2 uCenter;   // centre du cercle magique (px, dans le tapis)
 uniform float uRadius;
 uniform float uFlash;   // éclat passager (changement de tour…)
+// Thème : fond (haut, milieu, bas), brume (adversaire, vous, intensité), veines, cercle.
+uniform vec3 uTop;
+uniform vec3 uMid;
+uniform vec3 uBot;
+uniform vec3 uMistOpp;
+uniform vec3 uMistMe;
+uniform float uMist;
+uniform vec3 uVeinOpp;
+uniform vec3 uVeinMe;
+uniform vec3 uCircle;
+uniform float uStyle;   // motif : 0 losanges, 1 feuillage, 2 lave, 3 eau, 4 étoiles
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -44,6 +55,33 @@ float fbm(vec2 p) {
   for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
   return v;
 }
+vec2 hash2(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return fract(sin(p) * 43758.5453);
+}
+/** Distance aux bords des cellules de Voronoï (fissures). */
+float voronoiEdge(vec2 x) {
+  vec2 n = floor(x), f = fract(x);
+  float md = 8.0, md2 = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 o = hash2(n + g);
+      o = 0.5 + 0.45 * sin(uTime * 0.25 + 6.2831 * o);
+      vec2 r = g + o - f;
+      float d = dot(r, r);
+      if (d < md) { md2 = md; md = d; } else if (d < md2) { md2 = d; }
+    }
+  }
+  return sqrt(md2) - sqrt(md);
+}
+/** Reflets de lumière au fond de l'eau : réseau de lignes déformé par la houle. */
+float caustics(vec2 p, float t) {
+  vec2 q = p;
+  for (int n = 0; n < 3; n++) q += vec2(sin(q.y * 1.3 + t), cos(q.x * 1.1 - t * 0.8)) * 0.6;
+  float a = sin(q.x * 2.0) * sin(q.y * 2.0);
+  return pow(1.0 - abs(a), 7.0);
+}
 float sdRound(vec2 p, vec2 b, float r) {
   vec2 q = abs(p) - b + r;
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -54,19 +92,50 @@ void main() {
   float y = vUV.y;
 
   // Fond : les deux camps.
-  vec3 top = vec3(0.150, 0.088, 0.100), mid = vec3(0.075, 0.160, 0.128), bot = vec3(0.070, 0.125, 0.205);
-  vec3 col = y < 0.5 ? mix(top, mid, smoothstep(0.0, 0.48, y)) : mix(mid, bot, smoothstep(0.52, 1.0, y));
+  vec3 col = y < 0.5 ? mix(uTop, uMid, smoothstep(0.0, 0.48, y)) : mix(uMid, uBot, smoothstep(0.52, 1.0, y));
 
   // Brume d'énergie (bruit déformé par lui-même : volutes).
   vec2 q = px / uSize.y * 2.6;
   float warp = fbm(q * 0.8 + vec2(uTime * 0.03, -uTime * 0.02));
   float n = fbm(q + vec2(uTime * 0.045, -uTime * 0.028) + warp * 1.6);
-  col += (n - 0.45) * 0.16 * mix(vec3(1.0, 0.55, 0.45), vec3(0.45, 0.8, 1.0), y);
+  col += (n - 0.45) * uMist * mix(uMistOpp, uMistMe, y);
 
-  // Motif en losanges très discret.
+  // Motif propre au thème.
   vec2 dq = px / 22.0;
-  float diamond = min(abs(fract(dq.x + dq.y) - 0.5), abs(fract(dq.x - dq.y) - 0.5));
-  col += vec3(0.018) * smoothstep(0.06, 0.0, diamond);
+  if (uStyle < 0.5) {
+    // Losanges très discrets.
+    float diamond = min(abs(fract(dq.x + dq.y) - 0.5), abs(fract(dq.x - dq.y) - 0.5));
+    col += vec3(0.018) * smoothstep(0.06, 0.0, diamond);
+  } else if (uStyle < 1.5) {
+    // Lumière qui passe à travers les feuilles, qui bouge avec le vent.
+    float leaves = fbm(px / uSize.y * 5.0 + vec2(uTime * 0.05, uTime * 0.03) + warp);
+    col += uMistMe * smoothstep(0.55, 0.78, leaves) * 0.12;
+    col *= 0.85 + 0.3 * smoothstep(0.3, 0.6, leaves);
+  } else if (uStyle < 2.5) {
+    // Fissures de lave qui rougeoient et respirent.
+    float e = voronoiEdge(px / (uSize.y * 0.16));
+    float crack = smoothstep(0.09, 0.0, e);
+    float heat = 0.35 + 0.25 * sin(uTime * 1.4 + n * 9.0);
+    col += vec3(1.0, 0.32, 0.04) * crack * heat + vec3(1.0, 0.75, 0.3) * smoothstep(0.025, 0.0, e) * heat * 0.6;
+  } else if (uStyle < 3.5) {
+    // Reflets d'eau qui ondulent.
+    float c = caustics(px / uSize.y * 5.0 + 23.0, uTime * 0.45);
+    col += vec3(0.55, 0.9, 1.0) * c * 0.14;
+  } else {
+    // Champ d'étoiles qui scintillent, nébuleuse plus marquée.
+    for (int layer = 0; layer < 2; layer++) {
+      float size = layer == 0 ? 9.0 : 17.0;
+      vec2 sp = px / size + float(layer) * 13.7;
+      vec2 id = floor(sp);
+      float h = hash(id);
+      vec2 at = hash2(id) * 0.6 + 0.2;
+      float d = length(fract(sp) - at);
+      float tw = 0.45 + 0.55 * sin(uTime * (1.0 + h * 3.0) + h * 100.0);
+      float star = step(layer == 0 ? 0.9 : 0.8, h) * smoothstep(layer == 0 ? 0.12 : 0.09, 0.0, d) * tw;
+      col += mix(vec3(0.8, 0.85, 1.0), vec3(1.0, 0.85, 0.95), h) * star * (layer == 0 ? 0.7 : 1.0);
+    }
+    col += mix(uMistOpp, uMistMe, y) * smoothstep(0.5, 0.8, n) * 0.18;
+  }
 
   // Camp du joueur qui a la main : s'éclaire doucement, avec la brume.
   float side = y > 0.5 ? 1.0 : -1.0;
@@ -88,7 +157,7 @@ void main() {
     float line = exp(-d * 0.45);
     float wave = pow(0.5 + 0.5 * sin((px.x * 0.7 + px.y) * 0.011 - uTime * 1.3), 10.0);
     float flicker = 0.75 + 0.25 * noise(cell * 3.1 + uTime * 0.6);
-    vec3 vein = y > 0.5 ? vec3(0.42, 0.78, 1.0) : vec3(1.0, 0.55, 0.45);
+    vec3 vein = y > 0.5 ? uVeinMe : uVeinOpp;
     col += vein * line * (0.035 + 0.55 * wave) * flicker;
   }
 
@@ -108,7 +177,7 @@ void main() {
   }
   star *= step(r, 0.86);
   float circle = (ring + ticks * 0.6 + star * 0.7) * (0.55 + 0.45 * sin(uTime * 0.9));
-  col += vec3(1.0, 0.82, 0.37) * circle * 0.13 * step(r, 1.05);
+  col += uCircle * circle * 0.13 * step(r, 1.05);
 
   // Vignettage et coins arrondis.
   vec2 uvc = vUV - 0.5;
@@ -118,9 +187,12 @@ void main() {
   finalColor = vec4(col * alpha, alpha);
 }`;
 
+/** Couleurs du thème passées au shader (voir themes.ts). */
+export const THEME_VEC3 = ["uTop", "uMid", "uBot", "uMistOpp", "uMistMe", "uVeinOpp", "uVeinMe", "uCircle"] as const;
+
 export interface LivingMat {
   mesh: Mesh<Geometry, Shader>;
-  uniforms: { uTime: number; uTurn: number; uFlash: number };
+  uniforms: { uTime: number; uTurn: number; uFlash: number; uMist: number; uStyle: number } & Record<(typeof THEME_VEC3)[number], Float32Array>;
 }
 
 /** Tapis vivant sur une grille de points (déjà projetée) ; grid = marge, côté d'une case, écart (à plat). */
@@ -140,6 +212,9 @@ export function livingMat(grid: { positions: Float32Array; uvs: Float32Array; in
         uCenter: { value: new Float32Array([circle.x, circle.y]), type: "vec2<f32>" },
         uRadius: { value: circle.r, type: "f32" },
         uFlash: { value: 0, type: "f32" },
+        ...Object.fromEntries(THEME_VEC3.map((k) => [k, { value: new Float32Array(3), type: "vec3<f32>" }])),
+        uMist: { value: 0.16, type: "f32" },
+        uStyle: { value: 0, type: "f32" },
       },
     },
   });
