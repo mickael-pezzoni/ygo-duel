@@ -598,12 +598,15 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.requestId, manualZones]);
 
-  // Position horizontale de la souris (côté de la fiche de survol).
-  const pointerX = useRef(0);
+  // Élément survolé (carte du plateau, pile, ligne du journal…) : la fiche de survol s'affiche juste à côté.
+  const hoverAnchor = useRef<DOMRect | null>(null);
   useEffect(() => {
-    const move = (e: PointerEvent) => { pointerX.current = e.clientX; };
-    window.addEventListener("pointermove", move, { passive: true });
-    return () => window.removeEventListener("pointermove", move);
+    const over = (e: PointerEvent) => {
+      const el = (e.target as HTMLElement | null)?.closest?.("[data-code], .jl__card");
+      hoverAnchor.current = el ? el.getBoundingClientRect() : new DOMRect(e.clientX - 10, e.clientY - 10, 20, 20);
+    };
+    window.addEventListener("pointerover", over, { passive: true });
+    return () => window.removeEventListener("pointerover", over);
   }, []);
 
   const onCard = (ref: CardRef) => {
@@ -618,11 +621,8 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
 
   if (!board) return <div className="center"><span className="spinner" /> Mélange des decks…</div>;
 
-  // Côté de la fiche de survol : à l'opposé de la souris (elle ne cache pas la carte regardée), sauf si une fiche
-  // y est épinglée ou si le journal (à droite) est ouvert ; alors de l'autre côté s'il est libre.
-  const wanted: 0 | 1 = pointerX.current > window.innerWidth / 2 ? 0 : 1;
-  const taken = (side: 0 | 1) => pins[side] !== null || (side === 1 && logOpen);
-  const hoverSide: 0 | 1 = taken(wanted) && !taken((1 - wanted) as 0 | 1) ? ((1 - wanted) as 0 | 1) : wanted;
+  // Fiches épinglées : la première à droite, la seconde à gauche (journal ouvert, à droite : à gauche d'abord).
+  const hoverSide: 0 | 1 = (pins[1] !== null || logOpen) && pins[0] === null ? 0 : 1;
   const hoverShown = hover !== null && cards.has(hover) && !pins.includes(hover);
   const togglePin = (code: number) => setPins((p) => {
     const at = p.indexOf(code);
@@ -757,12 +757,10 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
         </div>
       ))}
       {hoverShown && (
-        <div className={`hovercard hovercard--${hoverSide ? "right" : "left"}`}>
-          <div className="hovercard__box">
-            <CardSheet code={hover} cards={cards} compact />
-            <div className="hovercard__hint">Clic droit : épingler, monstres liés…</div>
-          </div>
-        </div>
+        <FloatingCard anchor={hoverAnchor.current}>
+          <CardSheet code={hover} cards={cards} compact />
+          <div className="hovercard__hint">Clic droit : épingler, monstres liés…</div>
+        </FloatingCard>
       )}
       <LogPanel entries={state.log} onHover={setHover} onOpenChange={setLogOpen} oppName={online?.oppName} />
       {ctxMenu && (() => {
@@ -1074,6 +1072,29 @@ function useCompactBar(onBoard: boolean, online: boolean, close: () => void) {
     return () => { ro.disconnect(); window.removeEventListener("pointerdown", outside, true); };
   }, [onBoard, online]);
   return ref;
+}
+
+/**
+ * Fiche de survol posée juste à côté de la carte survolée (à droite si la place le permet, sinon à gauche),
+ * centrée sur elle en hauteur sans sortir de l'écran.
+ */
+function FloatingCard({ anchor, children }: { anchor: DOMRect | null; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const a = anchor ?? new DOMRect(window.innerWidth / 2, window.innerHeight / 2, 0, 0);
+    const w = el.offsetWidth, h = el.offsetHeight, gap = 14, m = 8;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let left = a.right + gap;
+    if (left + w > vw - m) left = a.left - gap - w >= m ? a.left - gap - w : Math.max(m, vw - m - w);
+    const top = Math.min(Math.max(m, a.top + a.height / 2 - h / 2), Math.max(m, vh - m - h));
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    el.classList.toggle("is-left", left < a.left);
+    el.style.visibility = "visible";
+  });
+  return <div ref={ref} className="hovercard hovercard--float" style={{ visibility: "hidden" }}><div className="hovercard__box">{children}</div></div>;
 }
 
 /** Valeur affichée qui « défile » jusqu'à la nouvelle valeur (compteur de LP). */

@@ -2371,3 +2371,11 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .hovercard__hint { color: #6f7d8f; border-top-color: rgba(255,255,255,.06); background: rgba(0,0,0,.2); }
 .hovercard__pin { background: rgba(224,176,79,.1); border-bottom-color: rgba(224,176,79,.3); }
 .sheet--compact .sheet__stage { width: 168px; }
+
+/* Fiche de survol posée à côté de la carte survolée (les fiches épinglées restent sur les côtés). */
+.hovercard--float { top: 0; bottom: auto; left: 0; right: auto; width: 270px; display: block; }
+.hovercard--float .hovercard__box { max-height: calc(100vh - 16px); animation: hovercard-pop .14s ease-out; }
+.hovercard--float.is-left .hovercard__box { animation-name: hovercard-pop-left; }
+.hovercard--float .sheet--compact .sheet__stage { width: 150px; }
+@keyframes hovercard-pop { from { opacity: 0; transform: translateX(-10px) scale(.97); } }
+@keyframes hovercard-pop-left { from { opacity: 0; transform: translateX(10px) scale(.97); } }
