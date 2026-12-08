@@ -178,9 +178,11 @@ const faces = new Map<number, Texture | null>();
 const loading = new Map<number, Set<() => void>>();
 /** Image d'une carte : tout de suite si elle est chargée, sinon null et onReady une fois arrivée. */
 export function cardFace(code: number, onReady?: () => void): Texture | null {
+  // Réglage « Images » coupé : cartes dessinées, même si l'image a déjà été chargée.
+  if (!loadPicturesSetting()) return null;
   const hit = faces.get(code);
   if (hit !== undefined) return hit;
-  if (!loadPicturesSetting() || missingPictures.has(code)) return null;
+  if (missingPictures.has(code)) return null;
   let waiters = loading.get(code);
   if (!waiters) {
     waiters = new Set();
@@ -810,7 +812,7 @@ export class BoardScene {
     return () => this.listeners.delete(fn);
   }
 
-  shake(amount: number) { this.shakeAmp = Math.max(this.shakeAmp, amount); }
+  shake(amount: number) { if (!quality().still) this.shakeAmp = Math.max(this.shakeAmp, amount); }
 
   resize(w: number, h: number, phaseH: number) {
     if (w === this.size.w && h === this.size.h && phaseH === this.size.phaseH) return;
@@ -1082,8 +1084,10 @@ export class BoardScene {
     }
     for (const fn of this.listeners) fn(dt);
     // Cartes : glissent vers leur place ; la carte survolée de la main se soulève.
-    const f = 1 - Math.exp(-dt / 70);
-    const pulse = 0.55 + 0.35 * Math.sin(this.time * 4.2);
+    const still = quality().still;
+    // Essentiel : les cartes vont directement à leur place, les halos ne pulsent pas.
+    const f = still ? 1 : 1 - Math.exp(-dt / 70);
+    const pulse = still ? 0.75 : 0.55 + 0.35 * Math.sin(this.time * 4.2);
     const l = this.layout;
     for (const [key, n] of this.nodes) {
       n.visible = n.hiddenBy === 0;
@@ -1101,11 +1105,11 @@ export class BoardScene {
       n.scale.set(s);
       if (n.state) n.glow.alpha = n.state === "selected" ? 0.75 : pulse;
       // Survolée : elle s'incline vers le pointeur ; sinon elle revient à plat.
-      const look = key === this.hover && this.pointer ? this.pointer : null;
+      const look = key === this.hover && this.pointer && !still ? this.pointer : null;
       const lx = n.look.x + ((look?.x ?? 0) - n.look.x) * f * 1.5, ly = n.look.y + ((look?.y ?? 0) - n.look.y) * f * 1.5;
       if (look || Math.abs(lx) + Math.abs(ly) > 0.002 || n.hasHolo) n.setLook(lx, ly, this.time);
     }
-    this.freeGfx.alpha = 0.55 + 0.45 * Math.sin(this.time * 5.2);
+    this.freeGfx.alpha = still ? 0.9 : 0.55 + 0.45 * Math.sin(this.time * 5.2);
     if (this.mat) {
       const u = this.mat.uniforms;
       u.uTime = this.time;

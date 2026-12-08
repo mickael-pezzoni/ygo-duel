@@ -2,7 +2,7 @@
  * Qualité graphique du plateau (réglages du duel, gardée dans le navigateur). Par défaut : « Moyenne » sur un écran
  * tactile (tablette), « Haute » ailleurs.
  */
-export type QualityId = "haute" | "moyenne" | "basse";
+export type QualityId = "haute" | "moyenne" | "basse" | "essentiel";
 
 export interface Quality {
   id: QualityId;
@@ -25,12 +25,18 @@ export interface Quality {
   detail: number;
   /** Reflets sur les cartes (lumière au survol, holographique). */
   shine: boolean;
+  /**
+   * Essentiel : rien ne bouge. Pas d'animations des actions (déplacements, invocations, attaques…), pas de halos
+   * qui pulsent, pas de secousses ni d'inclinaison ; les cartes vont directement à leur place.
+   */
+  still: boolean;
 }
 
 export const QUALITIES: Quality[] = [
-  { id: "haute", name: "Haute", resolution: 2, mat: null, fps: 0, particles: 1, embers: 1, detail: 4, shine: true },
-  { id: "moyenne", name: "Moyenne", resolution: 2, mat: { resolution: 0.75, every: 1 }, fps: 45, particles: 0.55, embers: 0.5, detail: 2, shine: true },
-  { id: "basse", name: "Basse", resolution: 2, mat: { resolution: 0.6, every: 0 }, fps: 30, particles: 0.3, embers: 0, detail: 1, shine: false },
+  { id: "haute", name: "Haute", resolution: 2, mat: null, fps: 0, particles: 1, embers: 1, detail: 4, shine: true, still: false },
+  { id: "moyenne", name: "Moyenne", resolution: 2, mat: { resolution: 0.75, every: 1 }, fps: 45, particles: 0.55, embers: 0.5, detail: 2, shine: true, still: false },
+  { id: "basse", name: "Basse", resolution: 2, mat: { resolution: 0.6, every: 0 }, fps: 30, particles: 0.3, embers: 0, detail: 1, shine: false, still: false },
+  { id: "essentiel", name: "Essentiel", resolution: 2, mat: { resolution: 0.6, every: 0 }, fps: 30, particles: 0, embers: 0, detail: 1, shine: false, still: true },
 ];
 
 const KEY = "ygo.quality";

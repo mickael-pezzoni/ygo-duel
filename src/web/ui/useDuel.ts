@@ -5,6 +5,7 @@ import type { DuelResult } from "../../game/DuelSession.ts";
 import type { SelectRequest } from "../../players/Player.ts";
 import { flushSync } from "react-dom";
 import { clearFx, playFx } from "../pixi/fx.ts";
+import { quality } from "../pixi/quality.ts";
 import { sfxForEvents } from "./sounds.ts";
 import type { BoardState, CardMeta, CatalogCard, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
 
@@ -110,7 +111,7 @@ export function useDuel() {
     busy.current = true;
     const gen = generation.current;
     for (const c of msg.cards) cardsRef.current.set(c.code, c);
-    const playing = animations.current && msg.fx.length > 0;
+    const playing = animations.current && !quality().still && msg.fx.length > 0;
     const apply = (s: DuelState): DuelState => {
       const cards = msg.cards.length ? new Map(s.cards) : s.cards;
       for (const c of msg.cards) (cards as Map<number, CardMeta>).set(c.code, c);

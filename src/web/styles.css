@@ -2379,3 +2379,4 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .hovercard--float .sheet--compact .sheet__stage { width: 150px; }
 @keyframes hovercard-pop { from { opacity: 0; transform: translateX(-10px) scale(.97); } }
 @keyframes hovercard-pop-left { from { opacity: 0; transform: translateX(10px) scale(.97); } }
+.topbar__tools .toggle:disabled { opacity: .45; cursor: default; }

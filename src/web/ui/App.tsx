@@ -118,7 +118,7 @@ export function App() {
                     onClick={() => { setSpeed(i); setDelay(s.delay); }}>{s.label}</button>
                 ))}
               </div>}
-              <div className="speed" title="Qualité graphique : baissez-la si le jeu rame (tablette, petit ordinateur)">
+              <div className="speed" title="Qualité graphique : baissez-la si le jeu rame (tablette, petit ordinateur). Essentiel : rien ne bouge, aucune animation.">
                 <span><MonitorCog {...ICON} />Qualité</span>
                 {QUALITIES.map((q) => (
                   <button key={q.id} className={q.id === gfx ? "is-on" : ""} onClick={() => { setQuality(q.id); setGfx(q.id); }}>{q.name}</button>
@@ -126,7 +126,8 @@ export function App() {
               </div>
               <button className={`toggle ${pictures ? "is-on" : ""}`} title="Images des cartes"
                 onClick={() => { setPictures(!pictures); savePicturesSetting(!pictures); }}>{pictures ? <Image {...ICON} /> : <ImageOff {...ICON} />}Images</button>
-              <button className={`toggle ${animated ? "is-on" : ""}`} title="Déplacements, invocations, activations, attaques…"
+              <button className={`toggle ${animated && gfx !== "essentiel" ? "is-on" : ""}`} disabled={gfx === "essentiel"}
+                title={gfx === "essentiel" ? "Coupées en qualité Essentiel" : "Déplacements, invocations, activations, attaques…"}
                 onClick={() => { setAnimated(!animated); setAnimations(!animated); }}><Film {...ICON} />Animations</button>
               <button className="toggle is-on" title="Ambiance du terrain (cliquer pour changer)"
                 onClick={() => {
