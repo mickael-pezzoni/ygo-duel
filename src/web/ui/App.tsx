@@ -111,7 +111,7 @@ export function App() {
               onClick={() => setToolsOpen(!toolsOpen)}><SlidersHorizontal {...ICON} />Réglages</button>
             <div className={`topbar__tools ${toolsOpen ? "is-open" : ""}`}>
               {!state.online && <div className="speed" title="Vitesse de jeu de l'IA">
-                <span><Gauge {...ICON} />IA</span>
+                <span><Gauge {...ICON} />Vitesse de l'IA</span>
                 {SPEEDS.map((s, i) => (
                   <button key={i} className={i === speed ? "is-on" : ""} title={s.label}
                     onClick={() => { setSpeed(i); setDelay(s.delay); }}>{s.label}</button>
@@ -130,7 +130,7 @@ export function App() {
                   const next = THEMES[(THEMES.findIndex((t) => t.id === terrain) + 1) % THEMES.length]!;
                   setMatTheme(next.id);
                   setTerrain(next.id);
-                }}><Palette {...ICON} />{THEMES.find((t) => t.id === terrain)?.name ?? "Terrain"}</button>
+                }}><Palette {...ICON} />Terrain : {THEMES.find((t) => t.id === terrain)?.name ?? "?"}</button>
               <button className={`toggle ${sounds ? "is-on" : ""}`} title="Bruitages : pioche, invocations, attaques, dégâts…"
                 onClick={() => { setSounds(!sounds); setSoundsState(!sounds); }}>{sounds ? <Volume2 {...ICON} /> : <VolumeX {...ICON} />}Sons</button>
               <button className={`toggle ${manualZones ? "is-on" : ""}`}
