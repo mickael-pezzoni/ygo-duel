@@ -116,6 +116,27 @@ export const PILLAR = canvasTexture(64, 256, (g, w, h) => {
   g.fillRect(0, 0, w, h);
 });
 
+/** Reflet holographique : bandes arc-en-ciel en diagonale, translucides (glissé sur les cartes de l'Extra Deck). */
+const HOLO = canvasTexture(256, 256, (g, w, h) => {
+  const l = g.createLinearGradient(0, 0, w, h);
+  const hues = [0, 50, 120, 190, 260, 320, 360];
+  for (let rep = 0; rep < 2; rep++) {
+    hues.forEach((hue, i) => {
+      const o = (rep + i / (hues.length - 1)) / 2;
+      l.addColorStop(Math.min(1, o), `hsla(${hue}, 100%, 65%, ${i % 2 ? 0.85 : 0.35})`);
+    });
+  }
+  g.fillStyle = l;
+  g.fillRect(0, 0, w, h);
+  // Fines stries brillantes.
+  g.globalCompositeOperation = "lighter";
+  for (let i = -h; i < w; i += 14) {
+    g.strokeStyle = "rgba(255,255,255,.18)";
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke();
+  }
+});
+
 /** Dos de carte dessiné, en attendant (ou à défaut de) l'image. */
 const BACK_DRAWN = canvasTexture(140, 204, (g, w, h) => {
   g.fillStyle = "#2a1408";
@@ -216,6 +237,15 @@ export class CardNode extends Container {
   /** Tranche d'une pile de cartes (épaisseur), sous la carte du dessus. */
   readonly stack = new Graphics();
   private stackKey = "";
+  /** Inclinaison « 3D » quand on la survole (suit le pointeur), entre la mise à plat et le contenu. */
+  readonly spin = new Container();
+  /** Reflets (lumière qui suit le pointeur, holographique pour l'Extra Deck), découpés à la forme de la carte. */
+  private shine = new Container();
+  private glare = new Sprite(GLOW);
+  private holo: Sprite | null = null;
+  get hasHolo() { return !!this.holo; }
+  look = { x: 0, y: 0 };
+  private seed = Math.random() * 10;
   code = 0;
   faceDown = false;
   defense = false;
@@ -238,8 +268,16 @@ export class CardNode extends Container {
     this.glow.height = ch * 1.75;
     this.shadow.roundRect(-cw / 2 + 2, -ch / 2 + 4, cw, ch, cw * 0.05).fill({ color: 0x000000, alpha: 0.45 });
     this.face.anchor.set(0.5);
-    this.body.addChild(this.glow, this.shadow, this.face, this.outline, this.stats, this.badges);
-    this.tilt.addChild(this.stack, this.body);
+    const mask = new Graphics().roundRect(-cw / 2, -ch / 2, cw, ch, cw * 0.05).fill(0xffffff);
+    this.shine.mask = mask;
+    this.glare.anchor.set(0.5);
+    this.glare.blendMode = "add";
+    this.glare.alpha = 0;
+    this.glare.scale.set((cw * 1.6) / 128);
+    this.shine.addChild(this.glare);
+    this.body.addChild(this.glow, this.shadow, this.face, mask, this.shine, this.outline, this.stats, this.badges);
+    this.spin.addChild(this.body);
+    this.tilt.addChild(this.stack, this.spin);
     this.addChild(this.tilt);
   }
 
@@ -293,6 +331,43 @@ export class CardNode extends Container {
     this.face.texture = tex;
     this.face.width = this.cw;
     this.face.height = this.ch;
+    const kind = this.meta && !this.faceDown ? cardKind(this.meta.type) : null;
+    const foil = kind === "fusion" || kind === "synchro" || kind === "xyz" || kind === "link" || kind === "ritual";
+    if (foil && !this.holo) {
+      this.holo = new Sprite(HOLO);
+      this.holo.anchor.set(0.5);
+      this.holo.blendMode = "add";
+      this.holo.alpha = 0.22;
+      this.holo.width = this.cw * 2.4;
+      this.holo.height = this.ch * 2.4;
+      this.shine.addChildAt(this.holo, 0);
+    } else if (!foil && this.holo) {
+      this.holo.destroy();
+      this.holo = null;
+    }
+  }
+
+  /**
+   * Inclinaison vers le pointeur (x, y entre -1 et 1) : la carte pivote légèrement, la lumière glisse à sa surface
+   * et le reflet holographique se déplace. time : pour faire onduler le reflet même sans pointeur.
+   */
+  setLook(x: number, y: number, time: number) {
+    this.look.x = x;
+    this.look.y = y;
+    const sp = this.spin;
+    sp.skew.y = x * 0.09;
+    sp.skew.x = -y * 0.07;
+    sp.scale.set(1 - 0.08 * Math.abs(x), 1 - 0.05 * Math.abs(y));
+    const strength = Math.min(1, Math.hypot(x, y) * 1.4);
+    this.glare.alpha = 0.45 * strength;
+    this.glare.position.set(x * this.cw * 0.45, y * this.ch * 0.45);
+    if (this.holo) {
+      this.holo.position.set(
+        (-x * 0.35 + Math.sin(time * 0.35 + this.seed) * 0.18) * this.cw,
+        (-y * 0.35 + Math.cos(time * 0.27 + this.seed) * 0.18) * this.ch,
+      );
+      this.holo.alpha = 0.2 + 0.3 * strength;
+    }
   }
 
   private refreshStats(seen?: SeenCard) {
@@ -697,7 +772,10 @@ export class BoardScene {
     if (this.props) this.rebuild();
   }
 
-  setHover(key: string | null) { this.hover = key; }
+  setHover(key: string | null) { this.hover = key; if (!key) this.pointer = null; }
+  /** Position du pointeur sur la carte survolée (-1 à 1). */
+  private pointer: { x: number; y: number } | null = null;
+  setPointer(x: number, y: number) { this.pointer = { x, y }; }
 
   update(props: SceneProps) {
     const prev = this.props;
@@ -962,6 +1040,10 @@ export class BoardScene {
       const s = n.scale.x + (scale - n.scale.x) * f;
       n.scale.set(s);
       if (n.state) n.glow.alpha = n.state === "selected" ? 0.75 : pulse;
+      // Survolée : elle s'incline vers le pointeur ; sinon elle revient à plat.
+      const look = key === this.hover && this.pointer ? this.pointer : null;
+      const lx = n.look.x + ((look?.x ?? 0) - n.look.x) * f * 1.5, ly = n.look.y + ((look?.y ?? 0) - n.look.y) * f * 1.5;
+      if (look || Math.abs(lx) + Math.abs(ly) > 0.002 || n.hasHolo) n.setLook(lx, ly, this.time);
     }
     this.freeGfx.alpha = 0.55 + 0.45 * Math.sin(this.time * 5.2);
     if (this.mat) {

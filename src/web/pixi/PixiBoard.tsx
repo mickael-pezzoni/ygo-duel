@@ -86,6 +86,10 @@ export function PixiBoard(props: BoardProps) {
         data-state={props.selectable.get(key) ?? (props.actions.get(key)?.length ? "actionable" : undefined)}
         onClick={() => props.onCard(at)}
         onMouseEnter={() => { sceneRef.current?.setHover(key); if (known) props.onHover(known); }}
+        onMouseMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          sceneRef.current?.setPointer(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1);
+        }}
         onMouseLeave={() => { sceneRef.current?.setHover(null); if (known) props.onHover(null); }} />
     );
   };
