@@ -4,12 +4,13 @@
  * leur copie volante se pose, et celles qui sont déjà parties restent affichées (copies) jusqu'à leur départ.
  * Bandeaux (tour, Battle Phase…) et grande carte centrale restent en HTML (ui/fx.ts).
  */
-import { Container, Graphics, Rectangle, Sprite, Text, Texture } from "pixi.js";
+import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, Texture } from "pixi.js";
 import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
 import { DRAW_STEP, sfx } from "../ui/sounds.ts";
-import { banner, showcase, clearFx as clearDomFx, type FxContext } from "../ui/fx.ts";
+import { clearFx as clearDomFx, type FxContext } from "../ui/fx.ts";
+import { cardKind } from "../ui/text.ts";
 import type { FxEvent, FxRef, MoveCause, SummonStyle } from "../protocol.ts";
-import { applyTilt, BoardScene, CardNode, COLORS, EASE, GLOW, PILLAR, center as boxCenter, currentScene, pileKey, slotKey, type Proj, type Rect } from "./scene.ts";
+import { applyTilt, BoardScene, CardNode, cardFace, COLORS, EASE, GLOW, PILLAR, center as boxCenter, currentScene, pileKey, slotKey, type Proj, type Rect } from "./scene.ts";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const PILES = OcgLocation.DECK | OcgLocation.GRAVE | OcgLocation.REMOVED | OcgLocation.EXTRA;
@@ -823,6 +824,264 @@ function counterFx(s: BoardScene, ref: FxRef, delta: number, t: T) {
   void animate(s, t(900), (k) => { txt.y = at.y + 6 - k * s.layout!.ch * 0.35; txt.scale.set(k < 0.3 ? 0.4 + 0.75 * (k / 0.3) : 1.15 - 0.15 * k); txt.alpha = k < 0.3 ? k / 0.3 : 1 - (k - 0.3) / 0.7; }).then(() => txt.destroy());
 }
 
+// --- Bandeaux, carte mise en avant, chaîne ---------------------------------------------------
+
+/** Texte en relief : dégradé vertical, contour sombre, ombre nette dessous. */
+function embossed(text: string, size: number, top: number, bottom: number, extra: Partial<ConstructorParameters<typeof Text>[0] & object> = {}): Text {
+  const fill = new FillGradient({
+    type: "linear", start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: "local",
+    colorStops: [{ offset: 0, color: top }, { offset: 1, color: bottom }],
+  });
+  const t = new Text({
+    text,
+    style: {
+      fontFamily: "system-ui, sans-serif", fontSize: Math.round(size), fontWeight: "900", fill,
+      stroke: { color: 0x05070c, width: Math.max(3, size / 9) },
+      dropShadow: { color: 0x000000, alpha: 0.85, blur: 0, distance: Math.max(2, size / 12), angle: Math.PI / 2 },
+    },
+    ...extra,
+  });
+  t.anchor.set(0.5);
+  return t;
+}
+
+type BannerTone = "me" | "opp" | "battle" | "luck";
+const BANNER: Record<BannerTone, { line: number; band: number; top: number; bottom: number }> = {
+  me: { line: 0x4fb3ff, band: 0x0a2240, top: 0xffffff, bottom: 0x9fd4ff },
+  opp: { line: 0xff6a50, band: 0x3a0c0c, top: 0xffffff, bottom: 0xffb0a0 },
+  battle: { line: 0xffa040, band: 0x3a1a04, top: 0xfff3c9, bottom: 0xffa040 },
+  luck: { line: 0xffd36a, band: 0x2e2306, top: 0xfffbe6, bottom: 0xffd36a },
+};
+
+/** Bandeau en travers du plateau : il s'ouvre, un reflet le traverse, puis il se referme. */
+async function pxBanner(s: BoardScene, text: string, tone: BannerTone, ms: number) {
+  const l = s.layout!;
+  const c = BANNER[tone];
+  const at = boxCenter(l.mat);
+  const W = l.width, H = Math.max(46, l.ch * 0.62);
+  const root = new Container();
+  root.position.set(l.width / 2, at.y);
+  s.topLayer.addChild(root);
+  const bandFill = new FillGradient({
+    type: "linear", start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, textureSpace: "local",
+    colorStops: [{ offset: 0, color: `rgba(0,0,0,0)` }, { offset: 0.25, color: c.band }, { offset: 0.75, color: c.band }, { offset: 1, color: `rgba(0,0,0,0)` }],
+  });
+  const band = new Graphics().rect(-W / 2, -H / 2, W, H).fill({ fill: bandFill, alpha: 0.9 });
+  const lineFill = new FillGradient({
+    type: "linear", start: { x: 0, y: 0 }, end: { x: 1, y: 0 }, textureSpace: "local",
+    colorStops: [{ offset: 0, color: `rgba(0,0,0,0)` }, { offset: 0.5, color: c.line }, { offset: 1, color: `rgba(0,0,0,0)` }],
+  });
+  const lines = new Graphics().rect(-W / 2, -H / 2 - 1.5, W, 3).fill(lineFill).rect(-W / 2, H / 2 - 1.5, W, 3).fill(lineFill);
+  const glowLine = new Sprite(GLOW);
+  glowLine.anchor.set(0.5);
+  glowLine.tint = c.line;
+  glowLine.blendMode = "add";
+  glowLine.scale.set(W / 128, (H * 1.6) / 128);
+  const label = embossed(text.toUpperCase(), H * 0.52, c.top, c.bottom);
+  label.style.letterSpacing = H * 0.08;
+  const sweep = new Sprite(GLOW);
+  sweep.anchor.set(0.5);
+  sweep.blendMode = "add";
+  sweep.scale.set((H * 2.4) / 128, (H * 1.1) / 128);
+  root.addChild(glowLine, band, lines, sweep, label);
+  await animate(s, ms, (k) => {
+    const open = EASE.out(Math.min(1, k / 0.16));
+    const close = k > 0.82 ? EASE.in((k - 0.82) / 0.18) : 0;
+    band.scale.y = open * (1 - close);
+    lines.scale.set(open, 1 - close);
+    glowLine.alpha = 0.35 * open * (1 - close);
+    label.alpha = Math.min(1, k / 0.12) * (1 - close);
+    label.x = (1 - open) * -W * 0.08 + close * W * 0.08;
+    label.scale.set(1.25 - 0.25 * open);
+    const sk = (k - 0.15) / 0.6;
+    sweep.visible = sk > 0 && sk < 1;
+    sweep.x = -W / 2 + W * sk;
+    sweep.alpha = Math.sin(Math.PI * Math.max(0, Math.min(1, sk))) * 0.5;
+  });
+  root.destroy({ children: true });
+}
+
+const KIND_COLOR: Partial<Record<string, number>> = { spell: 0x3fd29a, trap: 0xe0559f };
+
+/**
+ * Carte mise en avant (activation, révélation) : elle se lève de sa place sur la table (ou apparaît au centre),
+ * grandit au centre du plateau devant des rayons de lumière, avec son nom, puis retourne à sa place.
+ */
+async function pxShowcase(s: BoardScene, code: number, label: string, ms: number, from?: FxRef) {
+  const l = s.layout!;
+  const meta = s.props!.cards.get(code);
+  const color = (meta && KIND_COLOR[cardKind(meta.type)]) ?? COLORS.gold;
+  const center = boxCenter(l.mat);
+  const big = Math.min((l.height * 0.46) / l.ch, 2.6);
+  const r = from ? rectOf(s, from) : null;
+  const node = from ? nodeAt(s, from) : undefined;
+  const d = r ? l.depth.get(r) : undefined;
+  const start = r ? mid(r) : center;
+  const k0 = from ? scaleAt(s, from, r!) : big * 0.6;
+  const back = node ? hide(node) : () => {};
+  // Rayons derrière la carte.
+  const rays = new Graphics();
+  rays.blendMode = "add";
+  for (let i = 0; i < 16; i++) {
+    const a0 = (i / 16) * Math.PI * 2, w = 0.07;
+    const R = l.ch * big * 1.1;
+    rays.poly([0, 0, Math.cos(a0 - w) * R, Math.sin(a0 - w) * R, Math.cos(a0 + w) * R, Math.sin(a0 + w) * R]).fill({ color, alpha: 0.15 });
+  }
+  rays.position.set(center.x, center.y);
+  const halo = new Sprite(GLOW);
+  halo.anchor.set(0.5);
+  halo.tint = color;
+  halo.blendMode = "add";
+  halo.position.set(center.x, center.y);
+  s.topLayer.addChild(halo, rays);
+  const g = ghost(s, code, false, s.topLayer);
+  g.position.set(start.x, start.y);
+  g.scale.set(k0);
+  if (d) applyTilt(g.tilt, d);
+  const sk0 = g.tilt.skew.x, sy0 = g.tilt.scale.y;
+  // Nom sous la carte.
+  const plate = new Container();
+  const who = embossed(label, Math.max(12, l.ch * 0.16), 0xe8eef5, 0xaab6c4);
+  const name = embossed(meta?.name ?? "?", Math.max(16, l.ch * 0.26), 0xffffff, color);
+  name.y = who.height * 0.9;
+  plate.addChild(who, name);
+  plate.position.set(center.x, center.y + (l.ch * big) / 2 + who.height * 0.9);
+  s.topLayer.addChild(plate);
+  const rise = 0.22, stay = 0.8;
+  await animate(s, ms, (k) => {
+    if (k < rise) {
+      // Se lève de la table et vient au centre.
+      const p = EASE.out(k / rise);
+      g.position.set(start.x + (center.x - start.x) * p, start.y + (center.y - start.y) * p - Math.sin(p * Math.PI) * l.ch * 0.3);
+      g.scale.set(k0 + (big - k0) * p);
+      g.tilt.skew.x = sk0 * (1 - p);
+      g.tilt.scale.y = sy0 + (1 - sy0) * p;
+      g.rotation = (1 - p) * 0.15;
+    } else if (k < stay) {
+      const p = (k - rise) / (stay - rise);
+      g.position.set(center.x, center.y);
+      g.scale.set(big * (1 + 0.03 * Math.sin(p * Math.PI)));
+      g.rotation = 0;
+    } else {
+      // Retourne à sa place (ou s'efface).
+      const p = EASE.inOut((k - stay) / (1 - stay));
+      g.position.set(center.x + (start.x - center.x) * p, center.y + (start.y - center.y) * p);
+      g.scale.set(big + (k0 - big) * p);
+      g.tilt.skew.x = sk0 * p;
+      g.tilt.scale.y = 1 + (sy0 - 1) * p;
+      if (!from) g.alpha = 1 - p;
+    }
+    const vis = k < rise ? k / rise : k < stay ? 1 : 1 - (k - stay) / (1 - stay);
+    rays.alpha = vis;
+    rays.rotation = k * 0.8;
+    rays.scale.set(0.7 + 0.3 * Math.min(1, k / rise));
+    halo.alpha = vis * 0.8;
+    halo.scale.set((l.ch * big * 2.2 * (0.8 + 0.2 * vis)) / 128);
+    plate.alpha = k < rise ? 0 : vis;
+    plate.y = center.y + (l.ch * big) / 2 + who.height * 0.9 + (1 - Math.min(1, (k - rise) / 0.1)) * 10;
+  });
+  for (const c of [g, rays, halo, plate]) c.destroy({ children: true });
+  back();
+}
+
+/** Pile des maillons de la chaîne, à côté du plateau (à partir de deux maillons) : numéro, image, nom. */
+interface Link { chain: number; code: number; mine: boolean; c: Container; plate: Graphics; negated: boolean }
+const links: Link[] = [];
+let linksRoot: Container | null = null;
+function linkGeometry(s: BoardScene) {
+  const l = s.layout!;
+  const w = Math.max(150, l.cw * 2.3), h = Math.max(34, l.ch * 0.42);
+  const right = l.mat.x + l.mat.w + 14;
+  const x = right + w <= l.width - 6 ? right + w / 2 : l.mat.x + l.mat.w - w / 2 - 6;
+  return { w, h, x, y: boxCenter(l.mat).y };
+}
+function drawLinkPlate(g: Graphics, w: number, h: number, mine: boolean, negated: boolean) {
+  const edge = negated ? 0xff4d3d : mine ? 0x4fb3ff : 0xff7a5a;
+  g.clear()
+    .roundRect(-w / 2, -h / 2 + 3, w, h, h * 0.3).fill({ color: 0x000000, alpha: 0.6 })
+    .roundRect(-w / 2, -h / 2, w, h, h * 0.3).fill({ color: negated ? 0x2a0b0b : 0x121a26, alpha: 0.95 }).stroke({ width: 2, color: edge, alpha: 0.9 });
+}
+function layoutLinks(s: BoardScene, animateIn?: Link) {
+  const { h, x, y } = linkGeometry(s);
+  const n = links.length;
+  links.forEach((lk, i) => {
+    // Le maillon 1 en bas, le dernier (résolu en premier) en haut.
+    const ty = y + ((n - 1) / 2 - i) * (h + 6);
+    if (lk === animateIn) {
+      lk.c.position.set(x + 40, ty);
+      lk.c.alpha = 0;
+      void animate(s, 260, (k) => { lk.c.x = x + 40 * (1 - k); lk.c.alpha = k; }, EASE.out);
+    } else {
+      const y0 = lk.c.y;
+      void animate(s, 200, (k) => { lk.c.x = x; lk.c.y = y0 + (ty - y0) * k; }, EASE.out);
+    }
+  });
+}
+function makeLink(s: BoardScene, chain: number, code: number, mine: boolean): Link {
+  const { w, h } = linkGeometry(s);
+  const c = new Container();
+  const plate = new Graphics();
+  drawLinkPlate(plate, w, h, mine, false);
+  const gem = new Graphics().circle(-w / 2 + h * 0.5, 0, h * 0.34).fill(0x1a1206).stroke({ width: 2, color: COLORS.gold });
+  const num = embossed(String(chain), h * 0.42, 0xfff3c9, 0xe0b04f);
+  num.position.set(-w / 2 + h * 0.5, 0);
+  const tex = cardFace(code) ?? Texture.WHITE;
+  const art = new Sprite(tex);
+  art.anchor.set(0.5);
+  art.height = h * 0.8;
+  art.width = art.height / 1.46;
+  if (tex === Texture.WHITE) art.tint = 0x3a4a5e;
+  art.position.set(-w / 2 + h * 1.25, 0);
+  const meta = s.props!.cards.get(code);
+  const name = new Text({ text: meta?.name ?? "?", style: { fontFamily: "system-ui, sans-serif", fontSize: Math.round(h * 0.3), fontWeight: "700", fill: 0xe6edf4, wordWrap: true, wordWrapWidth: w - h * 1.8, breakWords: true, lineHeight: h * 0.34 } });
+  name.anchor.set(0, 0.5);
+  name.position.set(-w / 2 + h * 1.65, 0);
+  if (name.height > h * 0.9) name.scale.set((h * 0.9) / name.height);
+  c.addChild(plate, gem, num, art, name);
+  return { chain, code, mine, c, plate, negated: false };
+}
+function chainAdd(s: BoardScene, chain: number, code: number, mine: boolean) {
+  if (!linksRoot || linksRoot.destroyed) { linksRoot = new Container(); s.topLayer.addChild(linksRoot); }
+  const lk = makeLink(s, chain, code, mine);
+  links.push(lk);
+  linksRoot.addChild(lk.c);
+  lk.c.visible = links.length >= 2;
+  if (links.length === 2) links[0]!.c.visible = true;
+  layoutLinks(s, links.length >= 2 ? lk : undefined);
+}
+async function chainSolve(s: BoardScene, chain: number, t: T) {
+  const lk = links.find((x) => x.chain === chain);
+  if (!lk || lk.c.destroyed) return;
+  if (!lk.c.visible) { links.splice(links.indexOf(lk), 1); lk.c.destroy({ children: true }); return; }
+  emit(s, { x: lk.c.x, y: lk.c.y }, { color: lk.negated ? 0xff4d3d : COLORS.gold, n: 12, speed: 3, life: 450 });
+  const x0 = lk.c.x;
+  await animate(s, t(380), (k) => {
+    lk.c.scale.set(1 + 0.12 * Math.sin(Math.PI * Math.min(1, k / 0.4)));
+    if (k > 0.4) { const p = (k - 0.4) / 0.6; lk.c.x = x0 + 60 * EASE.in(p); lk.c.alpha = 1 - p; }
+  });
+  links.splice(links.indexOf(lk), 1);
+  lk.c.destroy({ children: true });
+  layoutLinks(s);
+}
+function chainNegate(s: BoardScene, chain: number) {
+  const lk = links.find((x) => x.chain === chain);
+  if (!lk || lk.c.destroyed) return;
+  lk.negated = true;
+  const { w, h } = linkGeometry(s);
+  drawLinkPlate(lk.plate, w, h, lk.mine, true);
+  const cross = new Graphics().moveTo(-w / 2 + 10, 0).lineTo(w / 2 - 10, 0).stroke({ width: 3, color: 0xff4d3d, alpha: 0.9 });
+  lk.c.addChild(cross);
+}
+function chainClear(s?: BoardScene) {
+  const all = links.splice(0);
+  const root = linksRoot;
+  linksRoot = null;
+  if (!root || root.destroyed) return;
+  if (!s) { root.destroy({ children: true }); return; }
+  void animate(s, 250, (k) => { root.alpha = 1 - k; }).then(() => root.destroy({ children: true }));
+  void all;
+}
+
 /** Numéros de chaîne posés sur les cartes activées, jusqu'à la fin de la chaîne. */
 const chainBadges = new Map<number, Container>();
 function chainBadge(s: BoardScene, chain: number, at: Pt) {
@@ -1060,6 +1319,7 @@ export function clearFx() {
   clearStandIns();
   for (const b of chainBadges.values()) if (!b.destroyed) b.destroy({ children: true });
   chainBadges.clear();
+  chainClear();
   const s = currentScene();
   if (s) for (const c of s.fxLayer.removeChildren()) c.destroy({ children: true });
 }
@@ -1081,12 +1341,12 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
       switch (e.kind) {
         case "turn":
           sfx(e.player === ctx.me ? "myTurn" : "oppTurn");
-          await banner(e.player === ctx.me ? "Votre tour" : (ctx.oppName ? `Tour de ${ctx.oppName}` : "Tour de l'IA"), e.player === ctx.me ? "fxbanner--me" : "fxbanner--opp", t(1000));
+          await pxBanner(s, e.player === ctx.me ? "Votre tour" : (ctx.oppName ? `Tour de ${ctx.oppName}` : "Tour de l'IA"), e.player === ctx.me ? "me" : "opp", t(1100));
           break;
         case "phase":
           if (e.phase === OcgPhase.BATTLE_START) {
             sfx("battle");
-            await banner("Battle Phase", "fxbanner--battle", t(700));
+            await pxBanner(s, "Battle Phase", "battle", t(850));
           }
           break;
         case "draw": {
@@ -1159,7 +1419,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           break;
         case "reveal":
           for (const code of e.codes.slice(0, 5)) {
-            await showcase(code, ctx, e.player, t(e.player === ctx.me ? 900 : 1300), e.player === ctx.me ? "Vous révélez" : (ctx.oppName ? `${ctx.oppName} révèle` : "L'IA révèle"));
+            await pxShowcase(s, code, e.player === ctx.me ? "Vous révélez" : (ctx.oppName ? `${ctx.oppName} révèle` : "L'IA révèle"), t(e.player === ctx.me ? 1000 : 1400));
           }
           break;
         case "activate": {
@@ -1175,11 +1435,13 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
               void animate(s, t(900), (k) => { node.glow.alpha = Math.sin(Math.PI * k); }).then(() => { node.glow.alpha = 0; node.setState(node.state, false); });
             }
           }
-          await showcase(e.code, ctx, e.player, t(e.player === ctx.me ? 750 : 1150));
+          chainAdd(s, e.chain, e.code, e.player === ctx.me);
+          await pxShowcase(s, e.code, e.player === ctx.me ? "Vous activez" : (ctx.oppName ? `${ctx.oppName} active` : "L'IA active"), t(e.player === ctx.me ? 950 : 1350), r ? e.at : undefined);
           if (r) chainBadge(s, e.chain, mid(r));
           break;
         }
         case "solving": {
+          void chainSolve(s, e.chain, t);
           const b = chainBadges.get(e.chain);
           if (b && !b.destroyed) {
             emit(s, { x: b.x, y: b.y }, { color: COLORS.gold, n: 10, speed: 2.5, life: 450 });
@@ -1188,6 +1450,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           break;
         }
         case "negated": {
+          chainNegate(s, e.chain);
           const b = chainBadges.get(e.chain);
           sfx("negated");
           if (b && !b.destroyed) {
@@ -1205,6 +1468,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
             if (!b.destroyed) void animate(s, 250, (k) => { b.alpha = 1 - k; }).then(() => { if (!b.destroyed) b.destroy({ children: true }); });
           }
           chainBadges.clear();
+          chainClear(s);
           break;
         case "attack":
           await attackFx(s, e.from, e.to, t);
@@ -1220,11 +1484,11 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
         }
         case "coin":
           sfx("chance");
-          await banner(`Pièce : ${e.results.map((r) => (r ? "Face" : "Pile")).join(", ")}`, "fxbanner--luck", t(1100));
+          await pxBanner(s, `Pièce : ${e.results.map((r) => (r ? "Face" : "Pile")).join(", ")}`, "luck", t(1200));
           break;
         case "dice":
           sfx("chance");
-          await banner(`Dé : ${e.results.join(", ")}`, "fxbanner--luck", t(1100));
+          await pxBanner(s, `Dé : ${e.results.join(", ")}`, "luck", t(1200));
           break;
       }
     }
