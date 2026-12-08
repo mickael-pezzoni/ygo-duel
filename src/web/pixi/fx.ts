@@ -888,6 +888,7 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
   emit(s, hit, { color: 0xffb347, n: 40, speed: 8, life: 600, gravity: 0.18 });
   emit(s, hit, { color: 0xffffff, n: 10, speed: 5, life: 350, size: 0.6 });
   s.shake(direct ? 14 : 11);
+  if (direct) directHit(s, hit, 1 - from.controller, ux, uy);
   const tn = to ? nodeAt(s, to) : undefined;
   if (tn) {
     const ox = tn.x, oy = tn.y;
@@ -905,25 +906,117 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
   back();
 }
 
-/** Gros chiffre de perte (ou gain) de LP au centre du camp du joueur concerné. */
-function lpFloat(s: BoardScene, player: number, delta: number, ms: number) {
+/** Attaque directe : trois entailles lumineuses, onde de choc, voile rouge sur le camp touché, éclats. */
+function directHit(s: BoardScene, at: Pt, victim: number, ux: number, uy: number) {
+  const l = s.layout!;
+  const size = l.ch * 1.1;
+  // Entailles en travers de la charge (comme des griffes), tracées puis effacées.
+  const slash = new Graphics();
+  slash.blendMode = "add";
+  s.topLayer.addChild(slash);
+  const nx = -uy, ny = ux; // perpendiculaire à la charge
+  const cuts = [-1, 0, 1].map((i) => ({
+    off: i * size * 0.22, len: size * (0.95 - Math.abs(i) * 0.18), lean: 0.55 + i * 0.08,
+  }));
+  void animate(s, 520, (k) => {
+    slash.clear();
+    for (const [j, c] of cuts.entries()) {
+      const p = Math.min(1, Math.max(0, (k - j * 0.07) / 0.3));
+      if (p <= 0) continue;
+      const fade = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
+      // Direction de l'entaille : en diagonale par rapport à la charge.
+      const dx = nx * c.lean + ux * (1 - c.lean), dy = ny * c.lean + uy * (1 - c.lean);
+      const dl = Math.hypot(dx, dy);
+      const ex = dx / dl, ey = dy / dl;
+      const cx = at.x + ux * c.off, cy = at.y + uy * c.off;
+      const x0 = cx - ex * c.len / 2, y0 = cy - ey * c.len / 2;
+      const x1 = x0 + ex * c.len * EASE.out(p), y1 = y0 + ey * c.len * EASE.out(p);
+      const w = size * 0.07 * (1 - k * 0.6);
+      slash.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: w * 2.6, color: 0xff3020, alpha: 0.45 * fade, cap: "round" });
+      slash.moveTo(x0, y0).lineTo(x1, y1).stroke({ width: w, color: 0xfff1d0, alpha: fade, cap: "round" });
+    }
+  }).then(() => slash.destroy());
+  // Onde de choc et éclats.
+  ring(s, at, 0xffffff, 380, 520, 7);
+  ring(s, at, 0xff3a2a, 620, 800, 4);
+  flash(s, at, 0xff4030, 12, 600);
+  emit(s, at, { color: 0xff6a3d, n: 50, speed: 11, life: 800, gravity: 0.12, size: 1.2 });
+  // Voile rouge sur le camp touché, qui pulse puis s'éteint.
+  const half = l.halves[victim as 0 | 1];
+  const veil = new Sprite(GLOW);
+  veil.anchor.set(0.5);
+  veil.tint = 0xff1a0a;
+  veil.blendMode = "add";
+  const c = mid(half);
+  veil.position.set(c.x, c.y);
+  veil.scale.set((half.w * 1.5) / 128, (half.h * 1.9) / 128);
+  s.fxLayer.addChild(veil);
+  void animate(s, 900, (k) => { veil.alpha = (k < 0.12 ? k / 0.12 : 1 - (k - 0.12) / 0.88) * 0.85; }).then(() => veil.destroy());
+}
+
+/** Où se trouve la case LP d'un joueur, en coordonnées du dessin (null si absente). */
+function lpBoxAt(s: BoardScene, player: number): Pt | null {
+  const box = document.querySelector(`[data-lp="${player}"]`)?.getBoundingClientRect();
+  const canvas = s.app?.canvas.getBoundingClientRect();
+  if (!box || !canvas || !box.width) return null;
+  return { x: box.left - canvas.left + box.width * 0.55, y: box.top - canvas.top + box.height * 0.6 };
+}
+
+/**
+ * Gros chiffre de perte (ou gain) de LP : il éclate au centre du camp touché, tremble, puis file vers la case LP
+ * du joueur. Rend la main quand il l'atteint (le compteur de LP descend à ce moment-là).
+ */
+function lpFloat(s: BoardScene, player: number, delta: number, ms: number): Promise<void> {
   const half = s.layout!.halves[player as 0 | 1];
   const at = mid(half);
   const big = Math.abs(delta) >= 2000;
+  const hurt = delta < 0;
   const txt = new Text({
-    text: `${delta < 0 ? "−" : "+"}${Math.abs(delta)}`,
-    style: { fontFamily: "system-ui, sans-serif", fontSize: Math.round(s.layout!.ch * (big ? 0.62 : 0.48)), fontWeight: "900", fill: delta < 0 ? 0xff5a4a : 0x6ee7a0, stroke: { color: 0x000000, width: 8 } },
+    text: `${hurt ? "−" : "+"}${Math.abs(delta)}`,
+    style: {
+      fontFamily: "system-ui, sans-serif", fontSize: Math.round(s.layout!.ch * (big ? 0.66 : 0.5)), fontWeight: "900",
+      fill: hurt ? 0xff4a3a : 0x6ee7a0, stroke: { color: hurt ? 0x3a0000 : 0x002a12, width: 9 },
+      dropShadow: { color: hurt ? 0xff2a10 : 0x30ff90, blur: 14, distance: 0, alpha: 0.9, angle: 0 },
+    },
   });
   txt.anchor.set(0.5);
   txt.position.set(at.x, at.y);
   s.topLayer.addChild(txt);
-  const mine = player === s.props?.board.me;
-  void animate(s, ms, (k) => {
-    txt.scale.set(k < 0.12 ? 2.2 - 1.2 * EASE.out(k / 0.12) : k < 0.7 ? 1 + 0.04 * ((k - 0.12) / 0.58) : 1.04 - 0.08 * ((k - 0.7) / 0.3));
-    txt.alpha = k < 0.12 ? k / 0.12 : k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
-    if (k > 0.7) txt.y = at.y + (mine ? 1 : -1) * s.layout!.ch * 0.3 * ((k - 0.7) / 0.3);
-  }).then(() => txt.destroy());
-  if (delta < 0) emit(s, at, { color: 0xff5a3d, n: big ? 30 : 16, speed: big ? 7 : 4, life: 650 });
+  const target = lpBoxAt(s, player);
+  const pop = 0.18, hold = 0.62;
+  if (hurt) emit(s, at, { color: 0xff5a3d, n: big ? 34 : 18, speed: big ? 8 : 5, life: 700 });
+  else emit(s, at, { color: 0x6ee7a0, n: 18, speed: 3, life: 900, up: 2, gravity: -0.02 });
+  return animate(s, ms, (k) => {
+    if (k < pop) {
+      const p = EASE.out(k / pop);
+      txt.scale.set(2.4 - 1.4 * p);
+      txt.alpha = p;
+      txt.rotation = hurt ? (1 - p) * -0.25 : 0;
+    } else if (k < hold) {
+      // Tremblement qui s'amortit (dégâts), léger battement (soin).
+      const p = (k - pop) / (hold - pop);
+      const amp = hurt ? (big ? 7 : 4) * (1 - p) : 0;
+      txt.position.set(at.x + Math.sin(p * 70) * amp, at.y + Math.cos(p * 53) * amp * 0.6);
+      txt.scale.set(1 + 0.05 * Math.sin(p * Math.PI));
+      txt.rotation = 0;
+    } else {
+      const p = EASE.in((k - hold) / (1 - hold));
+      if (target) {
+        txt.position.set(at.x + (target.x - at.x) * p, at.y + (target.y - at.y) * p - Math.sin(p * Math.PI) * s.layout!.ch * 0.4);
+        txt.scale.set(1 - 0.7 * p);
+        txt.alpha = 1 - Math.max(0, p - 0.8) / 0.2;
+      } else {
+        txt.y = at.y - s.layout!.ch * 0.3 * p;
+        txt.alpha = 1 - p;
+      }
+    }
+  }).then(() => {
+    txt.destroy();
+    if (target) {
+      flash(s, target, hurt ? 0xff3a2a : 0x4fe08a, big ? 5 : 3.5, 450);
+      emit(s, target, { color: hurt ? 0xff6a3d : 0x6ee7a0, n: big ? 22 : 12, speed: 4, life: 500 });
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1084,11 +1177,12 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           await attackFx(s, e.from, e.to, t);
           break;
         case "lp": {
-          ctx.onLp(e.player, e.delta);
           sfx(e.delta < 0 ? (e.delta <= -2000 ? "bigDamage" : "damage") : "heal");
-          lpFloat(s, e.player, e.delta, Math.max(900, t(1700)));
           if (e.delta <= -2000) s.shake(16);
-          await wait(t(500));
+          // Le compteur descend quand le chiffre atteint la case LP (et de toute façon, même si l'effet est coupé).
+          let applied = false;
+          const apply = () => { if (!applied) { applied = true; ctx.onLp(e.player, e.delta); } };
+          await Promise.race([lpFloat(s, e.player, e.delta, Math.max(800, t(1300))), wait(Math.max(800, t(1300)) + 400)]).finally(apply);
           break;
         }
         case "coin":
