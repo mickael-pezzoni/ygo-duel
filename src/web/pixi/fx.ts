@@ -9,7 +9,7 @@ import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
 import { DRAW_STEP, sfx } from "../ui/sounds.ts";
 import { banner, showcase, clearFx as clearDomFx, type FxContext } from "../ui/fx.ts";
 import type { FxEvent, FxRef, MoveCause, SummonStyle } from "../protocol.ts";
-import { BoardScene, CardNode, COLORS, EASE, GLOW, PILLAR, center as boxCenter, currentScene, pileKey, slotKey, type Rect } from "./scene.ts";
+import { applyTilt, BoardScene, CardNode, COLORS, EASE, GLOW, PILLAR, center as boxCenter, currentScene, pileKey, slotKey, type Proj, type Rect } from "./scene.ts";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const PILES = OcgLocation.DECK | OcgLocation.GRAVE | OcgLocation.REMOVED | OcgLocation.EXTRA;
@@ -238,7 +238,7 @@ function placeStandIns(s: BoardScene, events: readonly FxEvent[]) {
     const d = s.layout!.depth.get(r);
     const c = d ?? boxCenter(r);
     g.position.set(c.x, c.y);
-    if (d) { g.scale.set(d.k); g.tilt.scale.y = d.fy / d.k; }
+    if (d) { g.scale.set(d.k); applyTilt(g.tilt, d); }
     standIns.set(i, g);
     standInAt.set(id, g);
     // La carte n'arrive dans cette zone que pendant ces effets : copie cachée jusque-là.
@@ -349,15 +349,14 @@ async function fly(s: BoardScene, code: number, faceDown: boolean, a: Pt, b: Pt,
  * Destruction : la carte encaisse (éclair, tremblement, fissures qui s'étendent), vole en éclats qui retombent
  * en tournoyant, dans un souffle de flammes et de fumée ; quelques braises filent ensuite vers la pile d'arrivée.
  */
-async function shatter(s: BoardScene, code: number, faceDown: boolean, a: Pt, defense: boolean, depth: { k: number; fy: number } | undefined, to: Pt, t: T, land?: CardNode) {
+async function shatter(s: BoardScene, code: number, faceDown: boolean, a: Pt, defense: boolean, depth: Proj | undefined, to: Pt, t: T, land?: CardNode) {
   const l = s.layout!;
   const k = depth?.k ?? 1;
-  const squash = depth ? depth.fy / depth.k : 1;
   const rot = defense ? -Math.PI / 2 : 0;
   const g = ghost(s, code, faceDown);
   g.position.set(a.x, a.y);
   g.scale.set(k);
-  g.tilt.scale.y = squash;
+  applyTilt(g.tilt, depth);
   g.body.rotation = rot;
   const { cw, ch } = l;
 
@@ -397,11 +396,17 @@ async function shatter(s: BoardScene, code: number, faceDown: boolean, a: Pt, de
   // 2. Les éclats : la carte se brise en morceaux qui partent du point d'impact.
   const tex = g.face.texture;
   const cols = 4, rows = 5;
+  // Même mise en perspective que la carte : échelle, puis couchée sur la table, puis tournée si en défense.
+  const holder = new Container();
+  holder.position.set(a.x, a.y);
+  holder.scale.set(k);
+  const lay = new Container();
+  applyTilt(lay, depth);
   const shards = new Container();
-  shards.position.set(a.x, a.y);
-  shards.scale.set(k, k * squash);
   shards.rotation = rot;
-  s.fxLayer.addChild(shards);
+  lay.addChild(shards);
+  holder.addChild(lay);
+  s.fxLayer.addChild(holder);
   const fw = tex.frame.width / cols, fh = tex.frame.height / rows;
   const pieces: { sp: Sprite; vx: number; vy: number; vr: number }[] = [];
   for (let i = 0; i < cols; i++) {
@@ -442,7 +447,7 @@ async function shatter(s: BoardScene, code: number, faceDown: boolean, a: Pt, de
       p.sp.scale.y *= 0.996;
     }
   });
-  shards.destroy({ children: true, texture: true });
+  holder.destroy({ children: true, texture: true });
 
   // 3. Les restes (braises) filent vers la pile, qui s'illumine quand ils arrivent.
   const sparks = Array.from({ length: 6 }, (_, i) => {

@@ -2228,14 +2228,17 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
    ===================================================================== */
 .duel__board:has(.pxboard) { padding: 0; overflow: hidden; }
 .pxboard { position: absolute; inset: 0; }
-.pxboard__canvas { position: absolute; inset: 0; display: block; touch-action: manipulation; }
-.pxboard__hits { position: absolute; inset: 0; }
+/* Ordre : barre des phases (HTML), puis le dessin (une carte de la main survolée passe donc devant la barre),
+   puis les cases de clic. Le dessin ne prend aucun clic ; la barre reste cliquable à travers lui. */
+.pxboard__canvas { position: absolute; inset: 0; display: block; touch-action: manipulation; z-index: 2; pointer-events: none; }
+.pxboard__hits { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.pxboard__hits > * { pointer-events: auto; }
 .pxhit { position: absolute; border-radius: 8px; }
 .pxhit--place, .pxhit--open { cursor: pointer; }
 .pxhit.is-open { z-index: 30; }
 .pxboard .pxcard { all: unset; position: absolute; inset: 0; display: block; cursor: pointer; -webkit-touch-callout: none; user-select: none; }
 .pxhand, .pxhalf { position: absolute; pointer-events: none; }
-.pxboard__phase { position: absolute; z-index: 3; }
+.pxboard__phase { position: absolute; z-index: 1; }
 .pxboard__phase .phasebar { margin: 0; }
 .pxhit__upright { position: absolute; inset: 0; pointer-events: none; }
 .pxhit__upright > * { pointer-events: auto; }
@@ -2278,3 +2281,6 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   .topbar--board .account__menu { right: auto; left: calc(100% + 14px); top: auto; bottom: 0; }
   .app:has(.topbar--board) > .duel { min-width: 0; }
 }
+
+/* Le plateau PixiJS n'a pas de hauteur propre : sur écran étroit (grille en lignes), il prend toute la place libre. */
+.duel:has(.pxboard) { grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto; overflow: hidden; }

@@ -362,7 +362,15 @@ const TILT = 0.5;
 const CAMERA = 2.4;
 
 /** Point projeté : position à l'écran, échelle (plus petit au loin), écrasement vertical (carte couchée). */
-export interface Proj { x: number; y: number; k: number; fy: number }
+/** Point projeté : position, échelle (k), écrasement vertical (fy) et inclinaison des verticales (lean = dx/dy). */
+export interface Proj { x: number; y: number; k: number; fy: number; lean: number }
+
+/** Couche une carte sur la table : écrasée et penchée comme les bords de sa zone (fuyantes vers le fond). */
+export function applyTilt(tilt: Container, p?: { k: number; fy: number; lean?: number }) {
+  const sk = p ? Math.atan(p.lean ?? 0) : 0;
+  tilt.skew.x = sk;
+  tilt.scale.y = p ? p.fy / p.k / Math.cos(sk) : 1;
+}
 
 export function computeLayout(width: number, height: number, board: BoardState, coarse: boolean, phaseH: number): Layout {
   const me = board.me;
@@ -401,8 +409,10 @@ export function computeLayout(width: number, height: number, board: BoardState, 
   const top = y + oppHandH + 6;
   const oy = top - y1(0) * ch; // ordonnée à l'écran de la ligne du milieu
   const project = (u: number, v: number): Proj => {
-    const sc = D / (D + (cy - v) * sin);
-    return { x: cx + (u - matW / 2) * sc, y: oy + (v - cy) * cos * sc, k: sc, fy: cos * sc };
+    const at = (vv: number) => D / (D + (cy - vv) * sin);
+    const sc = at(v), s0 = at(v - 1), s1 = at(v + 1);
+    const lean = ((u - matW / 2) * (s1 - s0)) / (((v + 1 - cy) * s1 - (v - 1 - cy) * s0) * cos);
+    return { x: cx + (u - matW / 2) * sc, y: oy + (v - cy) * cos * sc, k: sc, fy: cos * sc, lean };
   };
   const depth = new Map<Rect, Proj>();
   /** Rectangle à plat → boîte englobante à l'écran (avec l'échelle de son centre). */
@@ -793,7 +803,7 @@ export class BoardScene {
       const c = w.at ?? center(w.rect);
       const scale = w.scale * (w.at?.k ?? 1);
       n.target = { x: c.x, y: c.y, scale, rotation: w.rotation ?? 0 };
-      n.tilt.scale.y = w.at ? w.at.fy / w.at.k : 1;
+      applyTilt(n.tilt, w.at);
       n.zIndex = w.z + (w.at ? Math.round(c.y / 10) : 0);
       if (fresh) { n.position.set(c.x, c.y); n.scale.set(scale); n.rotation = w.rotation ?? 0; }
       const owner = Number(key.replace("pile:", "").split(/[:-]/)[0]);
