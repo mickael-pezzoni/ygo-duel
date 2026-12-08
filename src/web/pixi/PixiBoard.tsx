@@ -108,10 +108,12 @@ export function PixiBoard(props: BoardProps) {
         if (!r) return;
         const at = { controller: p, location: OcgLocation.HAND, sequence: i };
         hits.push(
-          <div key={key} data-ref={`${p}-${OcgLocation.HAND}-${i}`} style={{ ...rectStyle(r), zIndex: props.openMenu === key ? 30 : 2 + i }}
+          <div key={key} data-ref={`${p}-${OcgLocation.HAND}-${i}`}
+            style={{ ...rectStyle(r), zIndex: props.openMenu === key ? 30 : 2 + i, transform: `rotate(${layout.handRot.get(key) ?? 0}rad)` }}
             className={`pxhit pxhit--hand ${props.openMenu === key ? "is-open" : ""}`}>
             {cardHit(card, at, key)}
-            {menu(key, at)}
+            {/* Menu droit, même sur une carte inclinée. */}
+            <div className="pxhit__upright" style={{ transform: `rotate(${-(layout.handRot.get(key) ?? 0)}rad)` }}>{menu(key, at)}</div>
           </div>,
         );
       });

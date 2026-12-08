@@ -36,6 +36,8 @@ export interface Layout {
   piles: Map<string, Rect>;
   /** Cartes en main (clé slotKey, location HAND), et zone de chaque main. */
   hand: Map<string, Rect>;
+  /** Inclinaison des cartes en main (éventail), en radians. */
+  handRot: Map<string, number>;
   hands: [Rect, Rect];
   /** Bande de la barre des phases (HTML). */
   phase: Rect;
@@ -403,21 +405,29 @@ export function computeLayout(width: number, height: number, board: BoardState, 
     board.players[opp].mzone[5] ? slotKey(opp, M, 5) : slotKey(me, M, 6),
   ];
 
-  // Mains : cartes côte à côte (légèrement superposées), resserrées si elles ne tiennent pas.
+  // Mains en éventail : cartes superposées, inclinées et posées sur un arc ; resserrées si elles ne tiennent pas.
   const hand = new Map<string, Rect>();
+  const handRot = new Map<string, number>();
   for (const p of [me, opp] as const) {
     const n = board.players[p].hand.length;
     const scale = p === me ? k : OPP_HAND;
     const w = cw * scale, h = ch * scale;
     const area = hands[p];
-    const step = n > 1 ? Math.min(w * (p === me ? 0.94 : 1.06), (Math.min(width - 2 * side, area.w * 1.15) - w) / (n - 1)) : 0;
+    const step = n > 1 ? Math.min(w * (p === me ? 0.78 : 0.7), (Math.min(width - 2 * side, area.w * 1.1) - w) / (n - 1)) : 0;
     const x0 = cx - (step * (n - 1) + w) / 2;
-    for (let i = 0; i < n; i++) hand.set(slotKey(p, OcgLocation.HAND, i), { x: x0 + i * step, y: area.y + (area.h - h) / 2, w, h });
+    const tilt = Math.min(0.07, 0.36 / Math.max(n, 1));
+    for (let i = 0; i < n; i++) {
+      const off = i - (n - 1) / 2;
+      const key = slotKey(p, OcgLocation.HAND, i);
+      const drop = off * off * h * (p === me ? 0.016 : -0.02);
+      hand.set(key, { x: x0 + i * step, y: area.y + (area.h - h) / 2 + drop, w, h });
+      handRot.set(key, (p === me ? 1 : -1) * off * tilt);
+    }
   }
   const halves: [Rect, Rect] = [{ ...mat }, { ...mat }];
   halves[opp] = { x: mat.x, y: mat.y, w: matW, h: matH / 2 };
   halves[me] = { x: mat.x, y: mat.y + matH / 2, w: matW, h: matH / 2 };
-  return { width, height, cw, ch, cell, mat, halves, zones, emz, piles, hand, hands, phase };
+  return { width, height, cw, ch, cell, mat, halves, zones, emz, piles, hand, handRot, hands, phase };
 }
 
 function layoutSignature(l: Layout): string {
@@ -440,6 +450,9 @@ export class BoardScene {
   readonly world = new Container();
   readonly matLayer = new Container();
   readonly backdrop = new Container();
+  /** Braises qui montent doucement (ambiance). */
+  readonly ambient = new Container();
+  private embers: { s: Sprite; v: number; p: number }[] = [];
   readonly zoneLayer = new Container();
   readonly highlight = new Container();
   readonly cardLayer = new Container();
@@ -462,7 +475,7 @@ export class BoardScene {
   onLayout: ((l: Layout) => void) | null = null;
 
   constructor() {
-    this.world.addChild(this.matLayer, this.backdrop, this.zoneLayer, this.highlight, this.cardLayer, this.standLayer, this.fxLayer);
+    this.world.addChild(this.matLayer, this.backdrop, this.ambient, this.zoneLayer, this.highlight, this.cardLayer, this.standLayer, this.fxLayer);
     this.root.addChild(this.world, this.topLayer);
     this.highlight.addChild(this.freeGfx, this.chosenGfx);
     this.cardLayer.sortableChildren = true;
@@ -526,9 +539,28 @@ export class BoardScene {
     this.layout = computeLayout(this.size.w, this.size.h, props.board, props.coarse, this.size.phaseH);
     this.drawMat();
     this.drawZones();
+    this.makeEmbers();
     this.backdropCode = -1;
     this.onLayout?.(this.layout);
     this.sync();
+  }
+
+  private makeEmbers() {
+    const { w, h } = this.size;
+    for (const c of this.ambient.removeChildren()) c.destroy();
+    this.embers = [];
+    const n = Math.round(Math.min(45, (w * h) / 26000));
+    for (let i = 0; i < n; i++) {
+      const s = new Sprite(GLOW);
+      s.anchor.set(0.5);
+      s.blendMode = "add";
+      s.tint = i % 3 ? 0xff9a45 : 0x4fb3ff;
+      s.position.set(Math.random() * w, Math.random() * h);
+      s.scale.set(0.04 + Math.random() * 0.07);
+      s.alpha = 0.12 + Math.random() * 0.3;
+      this.ambient.addChild(s);
+      this.embers.push({ s, v: 0.15 + Math.random() * 0.4, p: Math.random() * 6 });
+    }
   }
 
   private drawMat() {
@@ -581,6 +613,7 @@ export class BoardScene {
     const l = this.layout!;
     const me = this.props!.board.me;
     for (const c of this.zoneLayer.removeChildren()) c.destroy({ children: true });
+    for (const t of this.pileLabels.values()) t.destroy({ children: true });
     this.pileLabels.clear();
     const g = new Graphics();
     const seen = new Set<string>();
@@ -611,7 +644,7 @@ export class BoardScene {
     const props = this.props!, l = this.layout!;
     const { board, cards } = props;
     const me = board.me;
-    const want = new Map<string, { card: SeenCard; rect: Rect; defense: boolean; scale: number; z: number; hand?: boolean }>();
+    const want = new Map<string, { card: SeenCard; rect: Rect; defense: boolean; scale: number; z: number; hand?: boolean; rotation?: number }>();
     for (const p of [0, 1] as const) {
       const side = board.players[p];
       for (const [loc, max] of [[OcgLocation.MZONE, 7], [OcgLocation.SZONE, 6]] as const) {
@@ -630,7 +663,7 @@ export class BoardScene {
       side.hand.forEach((card, i) => {
         const key = slotKey(p, OcgLocation.HAND, i);
         const rect = l.hand.get(key)!;
-        want.set(key, { card: { ...card, position: OcgPosition.FACEUP_ATTACK }, rect, defense: false, scale: p === me ? rect.w / l.cw : OPP_HAND, z: 100 + i, hand: true });
+        want.set(key, { card: { ...card, position: OcgPosition.FACEUP_ATTACK }, rect, defense: false, scale: p === me ? rect.w / l.cw : OPP_HAND, z: 100 + i, hand: true, rotation: l.handRot.get(key) ?? 0 });
       });
       // Piles : la carte du dessus (deck et Extra : de dos).
       for (const loc of PILES) {
@@ -659,9 +692,9 @@ export class BoardScene {
       const faceDown = (w.card.position & OcgPosition.FACEDOWN) !== 0;
       n.show(w.card.code, faceDown, w.defense, cards, key.startsWith("pile:") ? undefined : w.card);
       const c = center(w.rect);
-      n.target = { x: c.x, y: c.y, scale: w.scale, rotation: 0 };
+      n.target = { x: c.x, y: c.y, scale: w.scale, rotation: w.rotation ?? 0 };
       n.zIndex = w.z;
-      if (fresh) { n.position.set(c.x, c.y); n.scale.set(w.scale); }
+      if (fresh) { n.position.set(c.x, c.y); n.scale.set(w.scale); n.rotation = w.rotation ?? 0; }
       const owner = Number(key.replace("pile:", "").split(/[:-]/)[0]);
       const state = props.selectable.get(key) ?? (props.actionable.has(key) ? "actionable" : "");
       n.setState(state, owner === me);
@@ -750,19 +783,27 @@ export class BoardScene {
     const l = this.layout;
     for (const [key, n] of this.nodes) {
       n.visible = n.hiddenBy === 0;
-      let { x, y, scale } = n.target;
+      let { x, y, scale, rotation } = n.target;
       if (l && (key === this.hover || key === this.props?.openMenu) && key.includes(`:${OcgLocation.HAND}:`) && n.target.scale > 0.9) {
-        y -= l.ch * 0.18;
-        scale *= 1.12;
+        y -= l.ch * 0.22;
+        scale *= 1.15;
+        rotation = 0;
         n.zIndex = 500;
       } else if (n.zIndex === 500) n.zIndex = 100 + Number(key.split(":")[2]);
       n.x += (x - n.x) * f;
       n.y += (y - n.y) * f;
+      n.rotation += (rotation - n.rotation) * f;
       const s = n.scale.x + (scale - n.scale.x) * f;
       n.scale.set(s);
       if (n.state) n.glow.alpha = n.state === "selected" ? 0.75 : pulse;
     }
     this.freeGfx.alpha = 0.55 + 0.45 * Math.sin(this.time * 5.2);
+    const step = dt / 16.7;
+    for (const e of this.embers) {
+      e.s.y -= e.v * step;
+      e.s.x += Math.sin(this.time + e.p) * 0.25 * step;
+      if (e.s.y < -10) { e.s.y = this.size.h + 10; e.s.x = Math.random() * this.size.w; }
+    }
     if (this.shakeAmp > 0.2) {
       this.world.position.set((Math.random() - 0.5) * this.shakeAmp, (Math.random() - 0.5) * this.shakeAmp);
       this.shakeAmp *= Math.exp(-dt / 70);

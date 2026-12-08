@@ -2237,3 +2237,6 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .pxhand, .pxhalf { position: absolute; pointer-events: none; }
 .pxboard__phase { position: absolute; z-index: 3; }
 .pxboard__phase .phasebar { margin: 0; }
+.pxhit__upright { position: absolute; inset: 0; pointer-events: none; }
+.pxhit__upright > * { pointer-events: auto; }
+.pxhit--hand.is-open .menu--up { bottom: calc(100% + 28%); }
