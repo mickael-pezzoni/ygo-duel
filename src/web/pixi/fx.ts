@@ -1099,7 +1099,66 @@ function chainBadge(s: BoardScene, chain: number, at: Pt) {
 }
 
 /** Attaque : flèche de visée, élan, charge, impact (étincelles, secousse), retour. */
-async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
+/** Issue d'une attaque, lue dans les événements qui la suivent (destructions). */
+interface Outcome { attackerDies: boolean; targetDies: boolean }
+function battleOutcome(events: readonly FxEvent[], index: number, from: FxRef, to: FxRef | null): Outcome {
+  const out = { attackerDies: false, targetDies: false };
+  for (let i = index + 1; i < events.length; i++) {
+    const e = events[i]!;
+    if (e.kind === "attack" || e.kind === "turn" || e.kind === "phase") break;
+    if (e.kind !== "move" || e.cause !== "destroy") continue;
+    if (refId(e.from) === refId(from)) out.attackerDies = true;
+    if (to && refId(e.from) === refId(to)) out.targetDies = true;
+  }
+  return out;
+}
+
+/** Valeur de combat au-dessus d'une carte (ATK en orange, DEF en bleu, « ? » si inconnue). */
+function powerTag(s: BoardScene, n: CardNode, defense: boolean): Container {
+  const l = s.layout!;
+  const p = n.power;
+  const value = p ? String(defense ? p.def : p.atk) : "?";
+  const c = new Container();
+  const t = embossed(value, Math.max(16, l.ch * 0.3), 0xffffff, defense ? 0x8fd0ff : 0xffb070);
+  const tag = embossed(defense ? "DEF" : "ATK", Math.max(9, l.ch * 0.12), defense ? 0x8fd0ff : 0xffc890, defense ? 0x4f9fdf : 0xe07a30);
+  tag.y = -t.height * 0.62;
+  c.addChild(tag, t);
+  const h = (l.ch * n.scale.y) / 2;
+  c.position.set(n.x, n.y - h - t.height * 0.2);
+  s.topLayer.addChild(c);
+  c.alpha = 0;
+  return c;
+}
+
+/** Bouclier hexagonal devant un monstre en défense ; il tient ou vole en éclats. */
+function shield(s: BoardScene, at: Pt, r: number, breaks: boolean, t: T) {
+  const g = new Graphics();
+  g.blendMode = "add";
+  g.position.set(at.x, at.y);
+  s.topLayer.addChild(g);
+  const hex = (rad: number) => Array.from({ length: 6 }, (_, i) => [Math.cos(Math.PI / 6 + (i * Math.PI) / 3) * rad, Math.sin(Math.PI / 6 + (i * Math.PI) / 3) * rad * 0.8]).flat();
+  const cracks = Array.from({ length: 6 }, () => {
+    const a = Math.random() * Math.PI * 2;
+    return [Math.cos(a) * r * 0.1, Math.sin(a) * r * 0.1, Math.cos(a + 0.3) * r * 0.55, Math.sin(a + 0.3) * r * 0.45, Math.cos(a - 0.1) * r, Math.sin(a - 0.1) * r * 0.8];
+  });
+  return animate(s, t(breaks ? 620 : 520), (k) => {
+    g.clear();
+    const on = Math.min(1, k / 0.15);
+    const fade = breaks ? (k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55) : k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+    g.scale.set(0.7 + 0.3 * EASE.out(on) + (breaks && k > 0.45 ? (k - 0.45) * 0.6 : 0));
+    g.poly(hex(r)).fill({ color: 0x4fb3ff, alpha: 0.18 * fade }).stroke({ width: 3, color: 0x9fd8ff, alpha: 0.9 * fade });
+    g.poly(hex(r * 0.62)).stroke({ width: 1.5, color: 0x9fd8ff, alpha: 0.5 * fade });
+    if (breaks && k > 0.2) {
+      const p = Math.min(1, (k - 0.2) / 0.2);
+      for (const c of cracks) g.moveTo(c[0]!, c[1]!).lineTo(c[0]! + (c[2]! - c[0]!) * p, c[1]! + (c[3]! - c[1]!) * p).lineTo(c[2]! + (c[4]! - c[2]!) * p, c[3]! + (c[5]! - c[3]!) * p).stroke({ width: 2, color: 0xffffff, alpha: fade });
+    }
+  }).then(() => {
+    if (breaks) emit(s, at, { color: 0x9fd8ff, n: 26, speed: 6, life: 600, size: 0.9 });
+    g.destroy();
+  });
+}
+
+async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T, outcome: Outcome = { attackerDies: false, targetDies: false }) {
   const node = nodeAt(s, from);
   const ra = rectOf(s, from);
   const rb = to ? rectOf(s, to) : s.layout!.hands[(1 - from.controller) as 0 | 1];
@@ -1151,6 +1210,16 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
       aim.circle(b.x, b.y, 3 + 2 * pulse).fill({ color: hot, alpha: lock });
     }
   });
+  // Combat entre monstres : les valeurs qui s'affrontent apparaissent au-dessus des deux cartes.
+  const target = to ? nodeAt(s, to) : undefined;
+  const tags: Container[] = [];
+  let atkTag: Container | null = null, defTag: Container | null = null;
+  if (!direct && target) {
+    atkTag = powerTag(s, node, false);
+    defTag = powerTag(s, target, target.defense);
+    tags.push(atkTag, defTag);
+    await animate(s, t(260), (k) => { for (const c of tags) { c.alpha = k; c.scale.set(1.5 - 0.5 * EASE.out(k)); } });
+  }
   // 2. Une copie de la carte charge au-dessus de tout.
   const g = ghost(s, node.code, node.faceDown);
   g.body.rotation = node.body.rotation;
@@ -1180,7 +1249,27 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
   emit(s, hit, { color: 0xffffff, n: 10, speed: 5, life: 350, size: 0.6 });
   s.shake(direct ? 14 : 11);
   if (direct) directHit(s, hit, 1 - from.controller, ux, uy);
-  const tn = to ? nodeAt(s, to) : undefined;
+  const tn = target;
+  if (tn && !direct) {
+    if (tn.defense) void shield(s, { x: hit.x + (b.x - hit.x) * 0.35, y: hit.y + (b.y - hit.y) * 0.35 }, s.layout!.cw * 0.75, outcome.targetDies, t);
+    else {
+      // Choc frontal : éclair blanc entre les deux cartes, étincelles des deux couleurs.
+      flash(s, hit, 0xffffff, 8, 420);
+      emit(s, hit, { color: 0xffe08a, n: 24, speed: 9, life: 500, size: 0.8 });
+    }
+    // La valeur qui l'emporte grossit et brille ; celle qui perd ternit et tombe.
+    const judge = (c: Container | null, lost: boolean) => {
+      if (!c) return;
+      const y0 = c.y;
+      void animate(s, t(520), (k) => {
+        if (lost) { c.y = y0 + k * 14; c.rotation = k * 0.18; c.alpha = 1 - k * 0.55; for (const ch of c.children) (ch as Text).tint = 0x8a8a8a; }
+        else c.scale.set(1 + 0.3 * Math.sin(Math.PI * Math.min(1, k * 1.6)));
+      });
+      if (!lost) emit(s, { x: c.x, y: c.y }, { color: 0xffe08a, n: 10, speed: 2.5, life: 450 });
+    };
+    judge(atkTag, outcome.attackerDies);
+    judge(defTag, outcome.targetDies);
+  }
   if (tn) {
     const ox = tn.x, oy = tn.y;
     tn.glow.tint = 0xffffff;
@@ -1188,12 +1277,19 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T) {
       .then(() => { tn.glow.alpha = 0; tn.setState(tn.state, false); });
   }
   await wait(t(160));
-  // 4. Retour
-  await animate(s, t(300), (k) => {
-    g.position.set(hit.x + (a.x - hit.x) * k, hit.y + (a.y - hit.y) * k);
+  // 4. Retour (repoussé par un bouclier qui tient : il rebondit en arrière)
+  const bounced = !!tn && !direct && tn.defense && !outcome.targetDies;
+  await animate(s, t(bounced ? 380 : 300), (k) => {
+    const back = bounced ? Math.sin(Math.PI * Math.min(1, k * 1.4)) * s.layout!.ch * 0.12 : 0;
+    g.position.set(hit.x + (a.x - hit.x) * k - ux * back, hit.y + (a.y - hit.y) * k - uy * back);
     g.scale.set(s0 * (1.25 - 0.25 * k));
+    g.rotation = bounced ? Math.sin(k * Math.PI * 3) * 0.08 * (1 - k) : 0;
   }, EASE.inOut);
   g.destroy();
+  if (tags.length) {
+    void animate(s, t(300), (k) => { for (const c of tags) if (!c.destroyed) c.alpha = Math.min(c.alpha, 1 - k); })
+      .then(() => { for (const c of tags) c.destroy({ children: true }); });
+  }
   back();
 }
 
@@ -1471,7 +1567,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           chainClear(s);
           break;
         case "attack":
-          await attackFx(s, e.from, e.to, t);
+          await attackFx(s, e.from, e.to, t, battleOutcome(events, index, e.from, e.to));
           break;
         case "lp": {
           sfx(e.delta < 0 ? (e.delta <= -2000 ? "bigDamage" : "damage") : "heal");

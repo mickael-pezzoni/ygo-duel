@@ -245,6 +245,8 @@ export class CardNode extends Container {
   private holo: Sprite | null = null;
   get hasHolo() { return !!this.holo; }
   look = { x: 0, y: 0 };
+  /** ATK / DEF affichées (monstre face recto sur le terrain), sinon null. */
+  power: { atk: number; def: number } | null = null;
   private seed = Math.random() * 10;
   code = 0;
   faceDown = false;
@@ -376,6 +378,7 @@ export class CardNode extends Container {
     const atk = show ? (seen!.attack || seen!.defense || seen!.level ? seen!.attack : meta!.attack) : 0;
     const def = show ? (seen!.attack || seen!.defense || seen!.level ? seen!.defense : meta!.defense) : 0;
     const key = show ? `${atk}/${def}` : "";
+    this.power = show ? { atk, def } : null;
     if (key === this.statKey) return;
     this.statKey = key;
     for (const c of this.stats.removeChildren()) c.destroy();
