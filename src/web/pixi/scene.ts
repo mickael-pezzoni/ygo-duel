@@ -4,7 +4,7 @@
  * L'interaction (clics, survol, appui long, menus) reste en HTML : des cases transparentes posées
  * par PixiBoard aux mêmes endroits (voir layout).
  */
-import { Application, Assets, Container, Graphics, Mesh, MeshGeometry, Sprite, Text, Texture, type TextStyleOptions } from "pixi.js";
+import { Application, Assets, Container, FillGradient, Graphics, Mesh, MeshGeometry, Sprite, Text, Texture, type TextStyleOptions } from "pixi.js";
 import { OcgLocation, OcgPosition } from "@n1xx1/ocgcore-wasm";
 import type { BoardState, CardMeta, SeenCard, SideState } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "../ui/pictures.ts";
@@ -197,6 +197,8 @@ function drawnFace(meta: CardMeta): Texture {
 
 const statStyle = (size: number, fill: number): TextStyleOptions => ({
   fontFamily: "system-ui, sans-serif", fontSize: size, fontWeight: "800", fill, stroke: { color: 0x000000, width: Math.max(2, size / 5) },
+  // Relief : ombre nette juste en dessous, comme un chiffre en épaisseur.
+  dropShadow: { color: 0x000000, alpha: 0.85, blur: 0, distance: Math.max(1, size / 9), angle: Math.PI / 2 },
 });
 
 /** Une carte affichée (sur le terrain, en main, sur une pile, ou en vol pendant une animation). */
@@ -211,6 +213,9 @@ export class CardNode extends Container {
   readonly face = new Sprite(Texture.EMPTY);
   readonly stats = new Container();
   readonly badges = new Container();
+  /** Tranche d'une pile de cartes (épaisseur), sous la carte du dessus. */
+  readonly stack = new Graphics();
+  private stackKey = "";
   code = 0;
   faceDown = false;
   defense = false;
@@ -234,8 +239,37 @@ export class CardNode extends Container {
     this.shadow.roundRect(-cw / 2 + 2, -ch / 2 + 4, cw, ch, cw * 0.05).fill({ color: 0x000000, alpha: 0.45 });
     this.face.anchor.set(0.5);
     this.body.addChild(this.glow, this.shadow, this.face, this.outline, this.stats, this.badges);
-    this.tilt.addChild(this.body);
+    this.tilt.addChild(this.stack, this.body);
     this.addChild(this.tilt);
+  }
+
+  /**
+   * Épaisseur d'une pile : la carte du dessus est soulevée et la tranche (un trait par quelques cartes) se voit
+   * dessous. faceUp : tranche claire (Cimetière, bannies), sinon brune (dos des cartes).
+   */
+  setStack(count: number, faceUp: boolean) {
+    const layers = count <= 1 ? 0 : Math.min(14, Math.ceil(count / 3));
+    const key = `${layers}/${faceUp}`;
+    if (key === this.stackKey) return;
+    this.stackKey = key;
+    const { cw, ch } = this;
+    const dy = ch * 0.016;
+    const T = layers * dy;
+    this.body.y = -T;
+    const g = this.stack.clear();
+    if (!layers) return;
+    const r = cw * 0.05;
+    const base = faceUp ? 0xb9b09a : 0x3b2716, line = faceUp ? 0x6f6858 : 0x8a5a2c, light = faceUp ? 0xe8e0cc : 0x6a4424;
+    // Ombre portée de la pile sur la table.
+    g.roundRect(-cw / 2 + 2, -ch / 2 + 5, cw, ch, r).fill({ color: 0x000000, alpha: 0.5 });
+    // Bloc de la tranche, du bas de la pile jusqu'à la carte du dessus.
+    g.roundRect(-cw / 2, -ch / 2 - T, cw, ch + T, r).fill(base);
+    for (let i = 1; i < layers; i++) {
+      const y = ch / 2 - T + i * dy;
+      g.moveTo(-cw / 2 + r * 0.6, y).lineTo(cw / 2 - r * 0.6, y).stroke({ width: Math.max(0.6, dy * 0.45), color: i % 2 ? line : light, alpha: 0.9 });
+    }
+    // Bord le plus bas plus sombre (pied de la pile).
+    g.moveTo(-cw / 2 + r, ch / 2).lineTo(cw / 2 - r, ch / 2).stroke({ width: 1.2, color: 0x000000, alpha: 0.6 });
   }
 
   /** Montre une carte (code 0 : dos). own : posée par nous (on la voit, mais de dos). */
@@ -335,9 +369,21 @@ class PileLabel extends Container {
   private bg = new Graphics();
   private txt: Text;
   private value = "";
-  constructor(size: number) {
+  constructor(private size: number) {
     super();
-    this.txt = new Text({ text: "", style: { fontFamily: "system-ui, sans-serif", fontSize: size, fill: 0xdfe7ee, fontWeight: "700" } });
+    // Texte en relief : dégradé clair vers le bas, contour sombre, ombre nette dessous (épaisseur).
+    const fill = new FillGradient({
+      type: "linear", start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: "local",
+      colorStops: [{ offset: 0, color: 0xffffff }, { offset: 0.55, color: 0xe6edf4 }, { offset: 1, color: 0x9fb0c2 }],
+    });
+    this.txt = new Text({
+      text: "",
+      style: {
+        fontFamily: "system-ui, sans-serif", fontSize: size, fill, fontWeight: "800", letterSpacing: 0.3,
+        stroke: { color: 0x0b0f16, width: Math.max(2, size / 6) },
+        dropShadow: { color: 0x000000, alpha: 0.9, blur: 0, distance: Math.max(1.5, size / 7), angle: Math.PI / 2 },
+      },
+    });
     this.txt.anchor.set(0.5, 1);
     this.addChild(this.bg, this.txt);
   }
@@ -345,8 +391,13 @@ class PileLabel extends Container {
     if (text === this.value) return;
     this.value = text;
     this.txt.text = text;
-    const w = this.txt.width + 10, h = this.txt.height + 2;
-    this.bg.clear().roundRect(-w / 2, -h, w, h, 4).fill({ color: 0x000000, alpha: 0.65 });
+    const w = this.txt.width + 12, h = this.txt.height + 2, d = Math.max(2, this.size * 0.22);
+    this.txt.y = -1;
+    // Plaquette en relief : tranche sombre dessous, face en dégradé, filet clair en haut.
+    this.bg.clear()
+      .roundRect(-w / 2, -h + d, w, h, 5).fill({ color: 0x000000, alpha: 0.75 })
+      .roundRect(-w / 2, -h, w, h, 5).fill({ color: 0x1b2330, alpha: 0.92 }).stroke({ width: 1, color: 0x4a5a70, alpha: 0.8 })
+      .moveTo(-w / 2 + 5, -h + 1.5).lineTo(w / 2 - 5, -h + 1.5).stroke({ width: 1, color: 0xffffff, alpha: 0.18 });
   }
 }
 
@@ -361,7 +412,6 @@ const TILT = 0.5;
 /** Distance de la caméra, en hauteurs de tapis (plus petit : perspective plus marquée). */
 const CAMERA = 2.4;
 
-/** Point projeté : position à l'écran, échelle (plus petit au loin), écrasement vertical (carte couchée). */
 /** Point projeté : position, échelle (k), écrasement vertical (fy) et inclinaison des verticales (lean = dx/dy). */
 export interface Proj { x: number; y: number; k: number; fy: number; lean: number }
 
@@ -751,7 +801,7 @@ export class BoardScene {
     const props = this.props!, l = this.layout!;
     const { board, cards } = props;
     const me = board.me;
-    const want = new Map<string, { card: SeenCard; rect: Rect; defense: boolean; scale: number; z: number; hand?: boolean; rotation?: number; at?: Proj }>();
+    const want = new Map<string, { card: SeenCard; rect: Rect; defense: boolean; scale: number; z: number; hand?: boolean; rotation?: number; at?: Proj; count?: number }>();
     /** Carte couchée sur la table : position, échelle et écrasement selon la perspective. */
     const onTable = (r: Rect, dy = 0) => l.project(r.x + r.w / 2, r.y + r.h / 2 + dy);
     for (const p of [0, 1] as const) {
@@ -784,7 +834,7 @@ export class BoardScene {
         label?.set(`${PILE_LABEL[loc]} ${count}`);
         if (!count) continue;
         const top = loc === OcgLocation.GRAVE || loc === OcgLocation.REMOVED ? list!.at(-1)! : { code: 0, position: OcgPosition.FACEDOWN_ATTACK, attack: 0, defense: 0, level: 0 };
-        want.set(`pile:${key}`, { card: { ...top, position: top.code ? OcgPosition.FACEUP_ATTACK : OcgPosition.FACEDOWN_ATTACK }, rect, defense: false, scale: 0.8, z: 5, at: onTable(rect, -l.ch * 0.07) });
+        want.set(`pile:${key}`, { card: { ...top, position: top.code ? OcgPosition.FACEUP_ATTACK : OcgPosition.FACEDOWN_ATTACK }, rect, defense: false, scale: 0.8, z: 5, at: onTable(rect, -l.ch * (p === me ? 0.13 : 0.09)), count });
       }
     }
     for (const [key, n] of this.nodes) {
@@ -809,6 +859,7 @@ export class BoardScene {
       const owner = Number(key.replace("pile:", "").split(/[:-]/)[0]);
       const state = props.selectable.get(key) ?? (props.actionable.has(key) ? "actionable" : "");
       n.setState(state, owner === me);
+      if (key.startsWith("pile:")) n.setStack(w.count ?? 0, !!w.card.code);
     }
     // Zones libres (choix d'une zone) et choisies.
     this.freeGfx.clear();
