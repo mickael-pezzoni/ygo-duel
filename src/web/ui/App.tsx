@@ -199,15 +199,23 @@ export function DeckPicker({ side, label, value, all, onChange, options }: {
   side: "me" | "ai"; label: string; value: string; all: DeckInfo[]; options: ReactNode; onChange(id: string): void;
 }) {
   const deck = all.find((d) => d.id === value);
-  const step = (k: number) => {
+  /** Sens du dernier changement (animation d'arrivée du nouvel éventail). */
+  const [dir, setDir] = useState<1 | -1 | 0>(0);
+  const step = (k: 1 | -1) => {
     const i = all.findIndex((d) => d.id === value);
+    setDir(k);
     onChange(all[(i + k + all.length) % all.length]!.id);
   };
+  const swipe = useSwipe(all.length > 1 ? step : null);
   const n = deck?.main.length ?? 0;
   return (
     <div className={`vs__side vs__side--${side}`}>
       <div className="vs__who">{label}</div>
-      <DeckFan deck={deck} />
+      <div className="vs__swipe" {...swipe.handlers} style={swipe.style}>
+        <div key={value} className={dir ? `vs__enter vs__enter--${dir > 0 ? "next" : "prev"}` : undefined}>
+          <DeckFan deck={deck} />
+        </div>
+      </div>
       <div className="vs__pick">
         <button className="vs__arrow" onClick={() => step(-1)} aria-label="Deck précédent"><ChevronLeft size={20} aria-hidden /></button>
         <div className="vs__name">
@@ -224,6 +232,39 @@ export function DeckPicker({ side, label, value, all, onChange, options }: {
       {(n < 40 || n > 60) && <small className="warn">Un deck fait 40 à 60 cartes</small>}
     </div>
   );
+}
+
+/**
+ * Glisser horizontal (doigt ou souris) : l'élément suit le geste, et au-delà de 50 px on passe au suivant
+ * (vers la gauche) ou au précédent (vers la droite). Le défilement vertical de la page reste possible.
+ */
+function useSwipe(onStep: ((k: 1 | -1) => void) | null) {
+  const [dx, setDx] = useState(0);
+  const start = useRef<{ x: number; y: number; id: number } | null>(null);
+  const end = (e: React.PointerEvent) => {
+    const s = start.current;
+    start.current = null;
+    if (!s || e.pointerId !== s.id) return;
+    const d = e.clientX - s.x;
+    setDx(0);
+    if (e.type === "pointerup" && Math.abs(d) > 50 && Math.abs(d) > Math.abs(e.clientY - s.y) * 1.2) onStep?.(d < 0 ? 1 : -1);
+  };
+  return {
+    style: dx ? { transform: `translateX(${dx * 0.5}px) rotate(${dx * 0.02}deg)`, transition: "none" } : undefined,
+    handlers: onStep ? {
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.button !== 0) return;
+        start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const s = start.current;
+        if (s && e.pointerId === s.id) setDx(Math.max(-160, Math.min(160, e.clientX - s.x)));
+      },
+      onPointerUp: end,
+      onPointerCancel: end,
+    } : {},
+  };
 }
 
 export function Segmented<T extends string>({ label, value, options, onChange }: {
