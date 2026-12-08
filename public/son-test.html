@@ -26,6 +26,9 @@
 <button id="t5"><b>5</b>Fichier MP3 décodé (Web Audio, comme le bruit de pioche)</button>
 <button id="t6"><b>6</b>Contexte créé au chargement de la page puis relancé au clic</button>
 <button id="t7"><b>7</b>Bip à 48 000 Hz (contexte à fréquence imposée)</button>
+<button id="t8"><b>8</b>Bip Web Audio envoyé dans un lecteur audio classique (flux)</button>
+<button id="t9"><b>9</b>Bip fabriqué hors ligne puis joué par un lecteur audio classique (fichier WAV)</button>
+<button id="copy"><b>⧉</b>Copier le journal</button>
 <div id="log"></div>
 <script>
 const out = document.getElementById("log");
@@ -106,6 +109,50 @@ run("t7", async () => {
   await c.resume();
   beep(c, c.destination, 760);
   info(c, "Test 7");
+});
+
+let streamCtx = null, streamDest = null, streamEl = null;
+run("t8", async () => {
+  if (!streamCtx) {
+    streamCtx = new AC(); watch(streamCtx, "Test 8");
+    streamDest = streamCtx.createMediaStreamDestination();
+    streamEl = new Audio();
+    streamEl.srcObject = streamDest.stream;
+  }
+  await streamCtx.resume();
+  await streamEl.play();
+  beep(streamCtx, streamDest, 600);
+  info(streamCtx, "Test 8");
+});
+
+/** Rendu hors ligne (sans sortie audio) puis encodage WAV 16 bits mono. */
+function wav(buf) {
+  const d = buf.getChannelData(0), n = d.length, rate = buf.sampleRate;
+  const b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i])) * 0x7fff, true);
+  return new Blob([b], { type: "audio/wav" });
+}
+run("t9", async () => {
+  const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const c = new Off(1, 22050, 44100);
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, 0);
+  g.gain.exponentialRampToValueAtTime(0.5, 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, 0.45);
+  g.connect(c.destination);
+  const o = c.createOscillator(); o.frequency.value = 700; o.connect(g); o.start(0); o.stop(0.5);
+  const buf = await c.startRendering();
+  const a = new Audio(URL.createObjectURL(wav(buf)));
+  await a.play();
+  log("Test 9 : lecture lancée");
+});
+document.getElementById("copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(out.textContent); log("(journal copié)"); }
+  catch { log("(copie impossible : sélectionnez le texte à la main)"); }
 });
 </script>
 </body>
