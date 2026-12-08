@@ -11,7 +11,7 @@
  *
  * Changer VERSION efface les anciennes copies.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const PAGES = `duel-pages-${VERSION}`;
 const CODE = `duel-code-${VERSION}`;
 const DATA = `duel-data-${VERSION}`;
@@ -83,7 +83,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   const path = url.pathname;
-  if (path.startsWith("/api/") || path === "/healthz" || path.startsWith("/son-test")) return;
+  // Pages à part (tests, prototypes) : jamais gardées (elles remplaceraient la page du jeu gardée pour le hors ligne).
+  if (path.startsWith("/api/") || path === "/healthz" || path.startsWith("/son-test") || path.startsWith("/proto")) return;
   // Requêtes partielles (lecture audio/vidéo) : laissées au navigateur.
   if (req.headers.has("range")) return;
 
