@@ -743,7 +743,7 @@ function lpFloat(player: number, delta: number, ms: number) {
   ], { duration: ms, easing: "ease-out" }).finished.then(() => el.remove(), () => el.remove());
 }
 
-export async function banner(text: string, cls: string, ms: number) {
+async function banner(text: string, cls: string, ms: number) {
   const board = document.querySelector(".duel__board");
   if (!board) return;
   const { y } = center(board);
@@ -764,7 +764,7 @@ export async function banner(text: string, cls: string, ms: number) {
 }
 
 /** Grande carte au centre : « X active Y ». */
-export async function showcase(code: number, ctx: FxContext, player: number, ms: number, label?: string) {
+async function showcase(code: number, ctx: FxContext, player: number, ms: number, label?: string) {
   const board = document.querySelector(".duel__board");
   if (!board) return;
   const { x, y } = center(board);

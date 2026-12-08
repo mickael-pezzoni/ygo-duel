@@ -31,17 +31,12 @@ export function CardSheet({ code, cards, compact }: { code: number | null; cards
   const monster = isMonster(t);
   const level = card.level & 0xff;
   const race = RACES.find(([bit]) => card.race & bit)?.[1];
-  const typeLine = monster
-    ? [race, kind !== "normal" ? KIND_LABELS[kind] : "", t & OcgType.TUNER ? "Syntoniseur" : "", t & OcgType.FLIP ? "Flip" : "",
-       kind === "normal" || t & OcgType.EFFECT ? (kind === "normal" ? "Normal" : "Effet") : ""].filter((x, i, a) => x && a.indexOf(x) === i).join(" / ")
-    : null;
   const kindLabel = monster
     ? (kind === "normal" ? "Monstre Normal" : kind === "effect" ? "Monstre à Effet" : `Monstre ${KIND_LABELS[kind]}`)
     : `${KIND_LABELS[kind]}${spellTrapKind(t) ? ` · ${spellTrapKind(t)}` : ""}`;
   const extras = monster
     ? [race, t & OcgType.TUNER ? "Syntoniseur" : "", t & OcgType.FLIP ? "Flip" : "", kind !== "normal" && kind !== "effect" && t & OcgType.EFFECT ? "Effet" : ""].filter(Boolean)
     : [];
-  void typeLine;
   return (
     <div className={`sheet sheet--${kind} ${compact ? "sheet--compact" : ""}`}>
       <div className="sheet__stage">

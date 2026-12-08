@@ -3,7 +3,7 @@
  * Par-dessus le dessin : des cases HTML transparentes aux mêmes endroits, pour les clics, le survol,
  * l'appui long (fiche en grand) et les menus d'actions.
  */
-import { OcgLocation } from "@n1xx1/ocgcore-wasm";
+import { OcgLocation, OcgResponseType, SelectIdleCMDAction } from "@n1xx1/ocgcore-wasm";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode } from "react";
 import { ActionLabel } from "../ui/icons.tsx";
 import type { BoardProps } from "../ui/Board.tsx";
@@ -69,7 +69,7 @@ export function PixiBoard(props: BoardProps) {
   // --- Glisser-déposer d'une carte de la main sur une zone ---
   const drag = useRef<{
     key: string; id: number; sx: number; sy: number; active: boolean;
-    zones: string[]; over: string | null; list: Action[]; type: number;
+    zones: string[]; over: string | null; acts: Map<string, Action[]>;
   } | null>(null);
   /** Fin d'un glisser : le clic qui suit ne doit pas ouvrir le menu de la carte. */
   const dropped = useRef(0);
@@ -93,15 +93,24 @@ export function PixiBoard(props: BoardProps) {
     if (!list?.length || !meta || !props.onDrop || !layout) return null;
     const side = board.players[me];
     const zones: string[] = [];
+    const acts = new Map<string, Action[]>();
     for (const zk of layout.zones.keys()) {
       const z = parseKey(zk);
-      if (z.controller !== me || !dropActions(list, meta.type, z.location, z.sequence).length) continue;
+      if (z.controller !== me) continue;
+      let here = dropActions(list, meta.type, z.location, z.sequence);
       const taken = (z.location === OcgLocation.MZONE ? side.mzone : side.szone)[z.sequence];
-      // Invocation Sacrifice : la zone d'un monstre sacrifié se libère.
-      if (taken && !(z.location === OcgLocation.MZONE && meta.level >= 5)) continue;
+      if (taken) {
+        if (z.location === OcgLocation.MZONE) {
+          // Invocation Sacrifice (ou Pose) d'un monstre de niveau 5 ou plus : la zone d'un monstre sacrifié se libère.
+          here = (meta.level & 0xff) >= 5 ? here.filter((a) => a.response.type === OcgResponseType.SELECT_IDLECMD
+            && (a.response.action === SelectIdleCMDAction.SELECT_SUMMON || a.response.action === SelectIdleCMDAction.SELECT_MONSTER_SET)) : [];
+        } else if (z.sequence !== 5) here = []; // Zone Terrain : une nouvelle Magie de Terrain remplace l'ancienne.
+      }
+      if (!here.length) continue;
       zones.push(zk);
+      acts.set(zk, here);
     }
-    return zones.length ? { list, type: meta.type, zones } : null;
+    return zones.length ? { acts, zones } : null;
   };
   const local = (e: ReactPointerEvent) => {
     const r = host.current!.getBoundingClientRect();
@@ -120,8 +129,11 @@ export function PixiBoard(props: BoardProps) {
     onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
       const d = drag.current;
       if (!d || e.pointerId !== d.id) return;
+      // Bouton relâché hors de la carte (avant le début du glisser) : rien n'est tenu.
+      if (e.buttons === 0) { if (d.active) sceneRef.current?.setDrag(null); drag.current = null; return; }
       if (!d.active) {
-        if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 8) return;
+        // Au-delà de la tolérance de l'appui long (touch.ts), pour que la fiche agrandie ne s'ouvre pas en plein glisser.
+        if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 12) return;
         d.active = true;
         e.currentTarget.setPointerCapture(e.pointerId);
         setDropMenu(null);
@@ -140,7 +152,7 @@ export function PixiBoard(props: BoardProps) {
       dropped.current = Date.now();
       const zone = d.over;
       const at = zone ? parseKey(zone) : null;
-      const acts = at ? dropActions(d.list, d.type, at.location, at.sequence) : [];
+      const acts = zone ? d.acts.get(zone) ?? [] : [];
       const r = zone ? layout?.zones.get(zone) : null;
       if (!zone || !at || !acts.length || !r) return sceneRef.current?.setDrag(null);
       // Posée sur la zone, en attendant.
