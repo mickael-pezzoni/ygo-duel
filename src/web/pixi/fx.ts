@@ -4,7 +4,7 @@
  * leur copie volante se pose, et celles qui sont déjà parties restent affichées (copies) jusqu'à leur départ.
  * Bandeaux (tour, Battle Phase…) et grande carte centrale restent en HTML (ui/fx.ts).
  */
-import { Container, Graphics, Sprite, Text } from "pixi.js";
+import { Container, Graphics, Rectangle, Sprite, Text, Texture } from "pixi.js";
 import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
 import { DRAW_STEP, sfx } from "../ui/sounds.ts";
 import { banner, showcase, clearFx as clearDomFx, type FxContext } from "../ui/fx.ts";
@@ -343,6 +343,152 @@ async function fly(s: BoardScene, code: number, faceDown: boolean, a: Pt, b: Pt,
   }, EASE.inOut);
   if (o.land) reveal(o.land);
   g.destroy();
+}
+
+/**
+ * Destruction : la carte encaisse (éclair, tremblement, fissures qui s'étendent), vole en éclats qui retombent
+ * en tournoyant, dans un souffle de flammes et de fumée ; quelques braises filent ensuite vers la pile d'arrivée.
+ */
+async function shatter(s: BoardScene, code: number, faceDown: boolean, a: Pt, defense: boolean, depth: { k: number; fy: number } | undefined, to: Pt, t: T, land?: CardNode) {
+  const l = s.layout!;
+  const k = depth?.k ?? 1;
+  const squash = depth ? depth.fy / depth.k : 1;
+  const rot = defense ? -Math.PI / 2 : 0;
+  const g = ghost(s, code, faceDown);
+  g.position.set(a.x, a.y);
+  g.scale.set(k);
+  g.tilt.scale.y = squash;
+  g.body.rotation = rot;
+  const { cw, ch } = l;
+
+  // 1. L'impact : éclair blanc puis rouge, tremblement, fissures qui partent d'un point de la carte.
+  const origin = { x: (Math.random() - 0.5) * cw * 0.4, y: (Math.random() - 0.5) * ch * 0.3 };
+  const branches = Array.from({ length: 7 }, (_, i) => {
+    const ang = (i / 7) * Math.PI * 2 + Math.random() * 0.5;
+    const pts = [origin];
+    let p = origin;
+    for (let j = 0; j < 4; j++) {
+      const len = (cw * 0.18) * (0.7 + Math.random() * 0.6);
+      const da = ang + (Math.random() - 0.5) * 0.9;
+      p = { x: Math.max(-cw / 2, Math.min(cw / 2, p.x + Math.cos(da) * len)), y: Math.max(-ch / 2, Math.min(ch / 2, p.y + Math.sin(da) * len)) };
+      pts.push(p);
+    }
+    return pts;
+  });
+  const cracks = new Graphics();
+  cracks.blendMode = "add";
+  g.body.addChild(cracks);
+  g.glow.tint = 0xff5030;
+  await animate(s, t(340), (q) => {
+    g.x = a.x + Math.sin(q * 50) * 4 * (1 - q * 0.5);
+    const white = q < 0.25 ? 1 - q / 0.25 : 0;
+    const v = Math.round(255 - 120 * Math.min(1, q * 1.5));
+    g.face.tint = white > 0 ? 0xffffff : (255 << 16) | (v << 8) | v;
+    g.glow.alpha = 0.4 + 0.6 * q;
+    cracks.clear();
+    for (const b of branches) {
+      const n = Math.max(1, Math.floor(q * (b.length - 1) * 1.4));
+      cracks.moveTo(b[0]!.x, b[0]!.y);
+      for (let j = 1; j <= Math.min(n, b.length - 1); j++) cracks.lineTo(b[j]!.x, b[j]!.y);
+    }
+    cracks.stroke({ width: 2.2, color: 0xffd0a0, alpha: 0.95 });
+  }, EASE.in);
+
+  // 2. Les éclats : la carte se brise en morceaux qui partent du point d'impact.
+  const tex = g.face.texture;
+  const cols = 4, rows = 5;
+  const shards = new Container();
+  shards.position.set(a.x, a.y);
+  shards.scale.set(k, k * squash);
+  shards.rotation = rot;
+  s.fxLayer.addChild(shards);
+  const fw = tex.frame.width / cols, fh = tex.frame.height / rows;
+  const pieces: { sp: Sprite; vx: number; vy: number; vr: number }[] = [];
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      const sub = new Texture({ source: tex.source, frame: new Rectangle(tex.frame.x + i * fw, tex.frame.y + j * fh, fw, fh) });
+      const sp = new Sprite(sub);
+      sp.anchor.set(0.5);
+      sp.width = cw / cols;
+      sp.height = ch / rows;
+      sp.x = -cw / 2 + (i + 0.5) * (cw / cols);
+      sp.y = -ch / 2 + (j + 0.5) * (ch / rows);
+      sp.tint = 0xffb0a0;
+      shards.addChild(sp);
+      const dx = sp.x - origin.x, dy = sp.y - origin.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const force = (cw / 70) * (3 + Math.random() * 4) * (1.2 - Math.min(1, dist / cw));
+      pieces.push({ sp, vx: (dx / dist) * force + (Math.random() - 0.5) * 2, vy: (dy / dist) * force - Math.random() * 3 * (cw / 70), vr: (Math.random() - 0.5) * 0.35 });
+    }
+  }
+  g.destroy();
+  const at = { x: a.x + origin.x * k, y: a.y + origin.y * k };
+  flash(s, at, 0xffa060, 5, 380);
+  ring(s, a, 0xff5a30, 230, 520);
+  emit(s, at, { color: 0xff5a1f, n: 34, speed: 6, life: 700, gravity: 0.08 });
+  emit(s, at, { color: 0xffd27a, n: 14, speed: 4, life: 450, size: 0.6 });
+  smoke(s, a, 7, cw);
+  s.shake(9);
+  const gravity = 0.32 * (cw / 70);
+  await animate(s, t(760), (q) => {
+    for (const p of pieces) {
+      p.sp.x += p.vx;
+      p.sp.y += p.vy;
+      p.vy += gravity;
+      p.vx *= 0.985;
+      p.sp.rotation += p.vr;
+      p.sp.alpha = q < 0.55 ? 1 : 1 - (q - 0.55) / 0.45;
+      p.sp.scale.x *= 0.996;
+      p.sp.scale.y *= 0.996;
+    }
+  });
+  shards.destroy({ children: true, texture: true });
+
+  // 3. Les restes (braises) filent vers la pile, qui s'illumine quand ils arrivent.
+  const sparks = Array.from({ length: 6 }, (_, i) => {
+    const sp = new Sprite(GLOW);
+    sp.anchor.set(0.5);
+    sp.blendMode = "add";
+    sp.tint = i % 2 ? 0xff7a3d : 0xffc070;
+    sp.scale.set((0.18 + Math.random() * 0.1) * (cw / 70));
+    sp.alpha = 0;
+    s.fxLayer.addChild(sp);
+    return { sp, delay: i * 0.07, bend: (Math.random() - 0.5) * cw * 1.2 };
+  });
+  await animate(s, t(520), (q) => {
+    for (const p of sparks) {
+      const u = Math.max(0, Math.min(1, (q - p.delay) / (1 - 0.35)));
+      const e = EASE.inOut(u);
+      const mx = (a.x + to.x) / 2 + p.bend, my = Math.min(a.y, to.y) - cw * 0.6;
+      const w1 = 1 - e;
+      p.sp.x = w1 * w1 * a.x + 2 * w1 * e * mx + e * e * to.x;
+      p.sp.y = w1 * w1 * a.y + 2 * w1 * e * my + e * e * to.y;
+      p.sp.alpha = u <= 0 ? 0 : u < 0.9 ? 1 : 1 - (u - 0.9) / 0.1;
+    }
+  });
+  for (const p of sparks) p.sp.destroy();
+  if (land) reveal(land);
+  flash(s, to, 0xff8a50, 2.5, 320);
+  emit(s, to, { color: 0xff8a50, n: 8, speed: 2, life: 380 });
+}
+
+/** Fumée sombre qui s'étale et se dissipe. */
+function smoke(s: BoardScene, at: Pt, n: number, cw: number) {
+  for (let i = 0; i < n; i++) {
+    const sp = new Sprite(GLOW);
+    sp.anchor.set(0.5);
+    sp.tint = 0x2a2420;
+    sp.position.set(at.x + (Math.random() - 0.5) * cw * 0.6, at.y + (Math.random() - 0.5) * cw * 0.5);
+    s.fxLayer.addChildAt(sp, 0);
+    const size = (0.6 + Math.random() * 0.5) * (cw / 128);
+    const drift = { x: (Math.random() - 0.5) * cw * 0.5, y: -cw * (0.3 + Math.random() * 0.4) };
+    const x0 = sp.x, y0 = sp.y;
+    void animate(s, 900 + Math.random() * 500, (q) => {
+      sp.scale.set(size * (1 + 1.6 * q));
+      sp.alpha = 0.55 * (q < 0.15 ? q / 0.15 : 1 - (q - 0.15) / 0.85);
+      sp.position.set(x0 + drift.x * q, y0 + drift.y * q);
+    }, EASE.out).then(() => sp.destroy());
+  }
 }
 
 type Vanish = (s: BoardScene, code: number, faceDown: boolean, at: Pt, t: T, defense: boolean) => Promise<void>;
@@ -839,6 +985,12 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           const destroyed = e.cause === "destroy";
           if (destroyed) sfx("destroy");
           else if (!onField) sfx("slide");
+          // Détruite sur le terrain : elle se fissure et vole en éclats ; ses restes rejoignent la pile.
+          const fromField = strip(e.from.location) === OcgLocation.MZONE || strip(e.from.location) === OcgLocation.SZONE;
+          if (destroyed && fromField && toPile) {
+            await shatter(s, e.code, e.faceDown, a, e.fromDefense, s.layout!.depth.get(ra), mid(rb), t, s.nodes.get(refId(e.to)));
+            break;
+          }
           await fly(s, e.code, e.faceDown, a, mid(rb), t(destroyed ? 440 : 380), {
             destroyed, spent: e.cause === "spent", fromDefense: e.fromDefense, toDefense: e.toDefense,
             fromScale: scaleAt(s, e.from, ra), toScale: scaleAt(s, e.to, rb), land: s.nodes.get(refId(e.to)),
@@ -950,3 +1102,6 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
     clearStandIns();
   }
 }
+
+// Développement : de quoi rejouer une animation à la main depuis la console (window.__fx).
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__fx = { playFx, currentScene };
