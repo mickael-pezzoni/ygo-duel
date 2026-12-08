@@ -1,6 +1,6 @@
 /**
- * Fiche de carte « façon carte » (maquette) : grand visuel posé sur un pupitre,
- * cartouche du nom, étoiles, ligne de type, texte sur fond parchemin, ATK/DEF en bas à droite.
+ * Fiche de carte, dans le style du plateau : grande image avec un halo à la couleur du type, nom en relief,
+ * pastilles (type, race, niveau), texte de la carte, ATK (orange) et DEF (bleu) comme pendant les combats.
  */
 import { OcgType } from "@n1xx1/ocgcore-wasm";
 import { missingPictures, pictureUrl, usePictures } from "./pictures.ts";
@@ -35,6 +35,13 @@ export function CardSheet({ code, cards, compact }: { code: number | null; cards
     ? [race, kind !== "normal" ? KIND_LABELS[kind] : "", t & OcgType.TUNER ? "Syntoniseur" : "", t & OcgType.FLIP ? "Flip" : "",
        kind === "normal" || t & OcgType.EFFECT ? (kind === "normal" ? "Normal" : "Effet") : ""].filter((x, i, a) => x && a.indexOf(x) === i).join(" / ")
     : null;
+  const kindLabel = monster
+    ? (kind === "normal" ? "Monstre Normal" : kind === "effect" ? "Monstre à Effet" : `Monstre ${KIND_LABELS[kind]}`)
+    : `${KIND_LABELS[kind]}${spellTrapKind(t) ? ` · ${spellTrapKind(t)}` : ""}`;
+  const extras = monster
+    ? [race, t & OcgType.TUNER ? "Syntoniseur" : "", t & OcgType.FLIP ? "Flip" : "", kind !== "normal" && kind !== "effect" && t & OcgType.EFFECT ? "Effet" : ""].filter(Boolean)
+    : [];
+  void typeLine;
   return (
     <div className={`sheet sheet--${kind} ${compact ? "sheet--compact" : ""}`}>
       <div className="sheet__stage">
@@ -52,20 +59,27 @@ export function CardSheet({ code, cards, compact }: { code: number | null; cards
           )}
           {!monster && <span className={`sheet__attr sheet__attr--${kind}`}>{kind === "spell" ? "MAG" : "PIÈ"}</span>}
         </div>
-        {monster && kind !== "link" && level > 0 && (
-          <div className={`sheet__stars ${kind === "xyz" ? "sheet__stars--rank" : ""}`}>{"★".repeat(Math.min(level, 13))}</div>
-        )}
-        {!monster && <div className="sheet__st">[{KIND_LABELS[kind]}{spellTrapKind(t) ? ` · ${spellTrapKind(t)}` : ""}]</div>}
-        <div className="sheet__text">
-          {typeLine && <div className="sheet__type">[{typeLine}]</div>}
-          <p>{card.desc || "…"}</p>
-          {monster && (
-            <div className="sheet__stats">
-              <span>ATK/<b>{card.attack < 0 ? "?" : card.attack}</b></span>
-              {kind === "link" ? <span>LIEN–<b>{level}</b></span> : <span>DEF/<b>{card.defense < 0 ? "?" : card.defense}</b></span>}
-            </div>
+        <div className="sheet__chips">
+          <span className="sheet__chip sheet__chip--kind">{kindLabel}</span>
+          {extras.map((x) => <span key={x} className="sheet__chip">{x}</span>)}
+          {monster && kind !== "link" && level > 0 && (
+            <span className="sheet__chip sheet__chip--level" title={kind === "xyz" ? "Rang" : "Niveau"}>
+              {kind === "xyz" ? "Rang" : "Niv."} {level} <i>{kind === "xyz" ? "✦" : "★"}</i>
+            </span>
           )}
+          {kind === "link" && <span className="sheet__chip sheet__chip--level">Lien {level}</span>}
         </div>
+        <div className="sheet__text">
+          <p>{card.desc || "…"}</p>
+        </div>
+        {monster && (
+          <div className="sheet__stats">
+            <span className="sheet__stat sheet__stat--atk"><small>ATK</small><b>{card.attack < 0 ? "?" : card.attack}</b></span>
+            {kind === "link"
+              ? <span className="sheet__stat sheet__stat--link"><small>LIEN</small><b>{level}</b></span>
+              : <span className="sheet__stat sheet__stat--def"><small>DEF</small><b>{card.defense < 0 ? "?" : card.defense}</b></span>}
+          </div>
+        )}
       </div>
     </div>
   );

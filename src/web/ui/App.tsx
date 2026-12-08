@@ -598,6 +598,14 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.requestId, manualZones]);
 
+  // Position horizontale de la souris (côté de la fiche de survol).
+  const pointerX = useRef(0);
+  useEffect(() => {
+    const move = (e: PointerEvent) => { pointerX.current = e.clientX; };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => window.removeEventListener("pointermove", move);
+  }, []);
+
   const onCard = (ref: CardRef) => {
     const key = refKey(ref);
     const idx = options?.findIndex((c) => refKey(c) === key) ?? -1;
@@ -610,9 +618,11 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
 
   if (!board) return <div className="center"><span className="spinner" /> Mélange des decks…</div>;
 
-  // Côté de la fiche de survol : toujours à droite, sauf si une fiche y est épinglée (alors à gauche si libre).
-  // (Journal ouvert, à droite : la fiche passe à gauche pour ne pas le cacher.)
-  const hoverSide: 0 | 1 = (pins[1] !== null || logOpen) && pins[0] === null ? 0 : 1;
+  // Côté de la fiche de survol : à l'opposé de la souris (elle ne cache pas la carte regardée), sauf si une fiche
+  // y est épinglée ou si le journal (à droite) est ouvert ; alors de l'autre côté s'il est libre.
+  const wanted: 0 | 1 = pointerX.current > window.innerWidth / 2 ? 0 : 1;
+  const taken = (side: 0 | 1) => pins[side] !== null || (side === 1 && logOpen);
+  const hoverSide: 0 | 1 = taken(wanted) && !taken((1 - wanted) as 0 | 1) ? ((1 - wanted) as 0 | 1) : wanted;
   const hoverShown = hover !== null && cards.has(hover) && !pins.includes(hover);
   const togglePin = (code: number) => setPins((p) => {
     const at = p.indexOf(code);

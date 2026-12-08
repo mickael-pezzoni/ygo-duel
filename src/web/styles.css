@@ -2295,3 +2295,79 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
    et la main, pour ne cacher aucune carte. La barre des phases ne sert pas pendant un choix. */
 .duel__board:has(.pxboard) .boardprompt { top: var(--px-phase-y, 50%); }
 .duel__board:has(.pxboard):has(.boardprompt) .pxboard__phase { visibility: hidden; }
+
+/* =====================================================================
+   Fiche de carte dans le style du plateau (survol, épinglée, en grand, éditeur de decks) :
+   verre sombre, liseré et halo à la couleur du type, nom en relief, pastilles, ATK/DEF comme en combat.
+   ===================================================================== */
+.sheet {
+  --accent: #e0b04f;
+  gap: 12px; padding: 16px 16px 14px; align-items: stretch;
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    linear-gradient(180deg, #111926, #0a0f18 80%);
+}
+.sheet--normal { --accent: #d8b45a; }
+.sheet--effect { --accent: #e08a3c; }
+.sheet--fusion { --accent: #b07ae0; }
+.sheet--ritual { --accent: #5f93e8; }
+.sheet--synchro { --accent: #e6ecf2; }
+.sheet--xyz { --accent: #8f9bb0; }
+.sheet--link { --accent: #3f9cf0; }
+.sheet--token { --accent: #9aa4b0; }
+.sheet--spell { --accent: #3fd29a; }
+.sheet--trap { --accent: #e0559f; }
+.sheet__stage { align-self: center; width: min(74%, 230px); }
+.sheet__stage::after { left: 10%; right: 10%; bottom: -12px; background: radial-gradient(ellipse, color-mix(in srgb, var(--accent) 35%, transparent), transparent 70%); }
+.sheet__pic {
+  transform: none; border-radius: 9px;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 16px 30px rgba(0,0,0,.6), 0 0 36px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+@keyframes sheet-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+.sheet__plate { padding: 0; background: none; box-shadow: none; display: flex; flex-direction: column; gap: 9px; }
+.sheet__name, .sheet--xyz .sheet__name, .sheet--link .sheet__name, .sheet--spell .sheet__name, .sheet--trap .sheet__name,
+.sheet--fusion .sheet__name, .sheet--ritual .sheet__name {
+  padding: 0; border: 0; background: none; box-shadow: none;
+  font-family: system-ui, sans-serif; font-size: 18px; font-weight: 900; letter-spacing: .01em; line-height: 1.2;
+  background-image: linear-gradient(180deg, #ffffff, color-mix(in srgb, var(--accent) 55%, #c8d2de));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(0,0,0,.9));
+  text-shadow: none;
+}
+.sheet__name .sheet__attr { -webkit-text-fill-color: #fff; filter: none; }
+.sheet__attr { width: 32px; height: 32px; border-width: 1.5px; font-size: 9px; }
+.sheet__chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.sheet__chip {
+  padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: #c4cfdc;
+  background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1);
+}
+.sheet__chip--kind { color: #fff; background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.sheet__chip--level { color: #ffe08a; }
+.sheet__chip--level i { font-style: normal; color: #ffc53d; text-shadow: 0 0 6px rgba(255,170,0,.6); }
+.sheet__text {
+  margin: 0; padding: 10px 12px; border-radius: 10px; color: #d3dce7; font-family: system-ui, sans-serif;
+  background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.07); box-shadow: none;
+}
+.sheet__text p { font-size: 13px; line-height: 1.5; }
+.sheet__stats { justify-content: stretch; gap: 8px; margin: 0; padding: 0; border: 0; }
+.sheet__stat {
+  flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 6px; padding: 6px 10px; border-radius: 10px;
+  font-variant-numeric: tabular-nums; border: 1px solid;
+}
+.sheet__stat small { font-size: 10px; font-weight: 900; letter-spacing: .12em; opacity: .85; }
+.sheet__stat b { font-size: 19px; font-weight: 900; color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.8); }
+.sheet__stat--atk { color: #ffb070; background: rgba(255,140,60,.1); border-color: rgba(255,150,80,.4); }
+.sheet__stat--def { color: #8fd0ff; background: rgba(79,179,255,.1); border-color: rgba(100,180,255,.4); }
+.sheet__stat--link { color: #8fd0ff; background: rgba(79,179,255,.1); border-color: rgba(100,180,255,.4); }
+
+/* Fiche au survol : panneau de verre, du côté opposé à la souris (elle ne cache pas la carte regardée). */
+.hovercard { width: 290px; top: 70px; bottom: 70px; }
+.hovercard--left { left: 72px; }
+.hovercard__box {
+  border-radius: 16px; background: rgba(10,15,24,.9); backdrop-filter: blur(8px);
+  box-shadow: 0 24px 60px rgba(0,0,0,.7), 0 0 0 1px rgba(201,164,92,.35), inset 0 1px 0 rgba(255,255,255,.06);
+}
+.hovercard--pinned .hovercard__box { box-shadow: 0 24px 60px rgba(0,0,0,.7), 0 0 0 1px rgba(255,197,77,.7); }
+.hovercard__hint { color: #6f7d8f; border-top-color: rgba(255,255,255,.06); background: rgba(0,0,0,.2); }
+.hovercard__pin { background: rgba(224,176,79,.1); border-bottom-color: rgba(224,176,79,.3); }
+.sheet--compact .sheet__stage { width: 168px; }
