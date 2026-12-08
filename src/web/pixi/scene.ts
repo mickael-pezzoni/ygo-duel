@@ -425,7 +425,7 @@ export function applyTilt(tilt: Container, p?: { k: number; fy: number; lean?: n
 export function computeLayout(width: number, height: number, board: BoardState, coarse: boolean, phaseH: number): Layout {
   const me = board.me;
   const opp = (1 - me) as 0 | 1;
-  const k = coarse ? 1.3 : 1.08;
+  let k = coarse ? 1.3 : 1.08;
   const margin = 8;
   const sin = Math.sin(TILT), cos = Math.cos(TILT);
   // Tout est proportionnel à la hauteur d'une carte : on mesure le plateau projeté pour une carte de 1 px.
@@ -442,6 +442,9 @@ export function computeLayout(width: number, height: number, board: BoardState, 
   const side = width > 900 ? Math.min(170, width * 0.11) : 0;
   const chByW = (width - 2 * side - 2 * margin) / (matW1 * near1);
   const ch = Math.max(48, Math.min(chByH, chByW, 230));
+  // Écran en hauteur (portrait) : le plateau est limité par la largeur ; la place qui reste en hauteur agrandit la main.
+  const spare = height - 2 * margin - phaseH - 3 * 6 - ch * (OPP_HAND * 0.75 + projH1 + k * 1.06);
+  if (height > width && spare > 0) k = Math.min(k * 1.9, k + (spare * 0.75) / (ch * 1.06));
   const cw = ch / 1.46;
   const cell = ch * 1.03;
   const gap = ch * GAP;

@@ -53,6 +53,13 @@ export function PixiBoard(props: BoardProps) {
     return s;
   }, [props.actions]);
 
+  // Hauteur de la barre des phases, pour y poser les consignes de choix (elles ne cachent alors aucune carte).
+  useLayoutEffect(() => {
+    const parent = host.current?.parentElement;
+    if (!parent || !layout) return;
+    parent.style.setProperty("--px-phase-y", `${layout.phase.y + (phaseRef.current?.offsetHeight ?? 0) / 2}px`);
+  }, [layout]);
+
   useLayoutEffect(() => {
     sceneRef.current?.update({ board, cards, actionable, selectable: props.selectable, places: props.places, openMenu: props.openMenu, coarse });
   });
