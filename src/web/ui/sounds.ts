@@ -72,7 +72,10 @@ export function setSounds(on: boolean) {
 function audio(): AudioContext | null {
   if (!enabled) return null;
   if (!ctx) {
-    try { ctx = new AudioContext(); } catch { return null; }
+    // webkitAudioContext : anciennes versions de Safari (avant 14.1).
+    const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    try { ctx = new Ctor(); } catch { return null; }
     master = ctx.createGain();
     master.gain.value = 0.45;
     // Un léger compresseur évite que les sons superposés saturent.
@@ -83,14 +86,36 @@ function audio(): AudioContext | null {
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
-  if (ctx.state === "suspended") void ctx.resume();
+  // « interrupted » : Safari, après un appel, une autre application qui joue du son, un changement d'onglet…
+  if (ctx.state !== "running") void ctx.resume().catch(() => {});
   return ctx;
 }
-// Les navigateurs n'autorisent le son qu'après une interaction : on (ré)veille le contexte à chaque clic ou touche.
+
+/** Son vide joué pendant un geste du joueur : les anciennes versions d'iOS ne débloquent le son qu'ainsi. */
+function unlock(c: AudioContext) {
+  try {
+    const src = c.createBufferSource();
+    src.buffer = c.createBuffer(1, 1, 22050);
+    src.connect(c.destination);
+    src.start(0);
+  } catch { /* rien */ }
+}
+
+// Les navigateurs n'autorisent le son qu'après une interaction : on (ré)veille le contexte à chaque geste.
+// Safari ne compte pas l'appui (pointerdown, touchstart) comme une interaction, seulement le relâcher du doigt,
+// le clic et le clavier : on écoute donc tous ces gestes.
 if (typeof window !== "undefined") {
-  const wake = () => { if (enabled && (!ctx || ctx.state === "suspended")) audio(); };
-  window.addEventListener("pointerdown", wake);
-  window.addEventListener("keydown", wake);
+  // iPhone / iPad : sans cela, le son du jeu (Web Audio) est coupé par le mode silencieux, comme une sonnerie.
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) try { session.type = "playback"; } catch { /* rien */ }
+  const wake = () => {
+    if (!enabled || (ctx && ctx.state === "running")) return;
+    const c = audio();
+    if (c) unlock(c);
+  };
+  for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) {
+    window.addEventListener(type, wake, { capture: true, passive: true });
+  }
 }
 
 /** Enveloppe : attaque rapide, décroissance exponentielle. */
