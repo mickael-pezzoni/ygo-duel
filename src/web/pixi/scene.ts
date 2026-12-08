@@ -4,7 +4,7 @@
  * L'interaction (clics, survol, appui long, menus) reste en HTML : des cases transparentes posées
  * par PixiBoard aux mêmes endroits (voir layout).
  */
-import { Application, Assets, Container, FillGradient, Graphics, Mesh, MeshGeometry, RenderTexture, Sprite, Text, Texture, type TextStyleOptions } from "pixi.js";
+import { Application, Assets, Container, FillGradient, Graphics, Mesh, MeshGeometry, RenderTexture, Sprite, TilingSprite, Text, Texture, type TextStyleOptions } from "pixi.js";
 import { OcgLocation, OcgPosition } from "@n1xx1/ocgcore-wasm";
 import type { BoardState, CardMeta, SeenCard, SideState } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "../ui/pictures.ts";
@@ -115,6 +115,16 @@ export const PILLAR = canvasTexture(64, 256, (g, w, h) => {
   g.globalCompositeOperation = "destination-out";
   g.fillStyle = v;
   g.fillRect(0, 0, w, h);
+});
+
+/** Tache de lumière au centre d'une grande case transparente (répétée sans se voir : reflet sans découpage). */
+const GLARE = canvasTexture(256, 256, (g, w) => {
+  const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 4);
+  r.addColorStop(0, "rgba(255,255,255,1)");
+  r.addColorStop(0.35, "rgba(255,255,255,.45)");
+  r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, w, w);
 });
 
 /** Reflet holographique : bandes arc-en-ciel en diagonale, translucides (glissé sur les cartes de l'Extra Deck). */
@@ -240,10 +250,12 @@ export class CardNode extends Container {
   private stackKey = "";
   /** Inclinaison « 3D » quand on la survole (suit le pointeur), entre la mise à plat et le contenu. */
   readonly spin = new Container();
-  /** Reflets (lumière qui suit le pointeur, holographique pour l'Extra Deck), découpés à la forme de la carte. */
-  private shine = new Container();
-  private glare = new Sprite(GLOW);
-  private holo: Sprite | null = null;
+  /**
+   * Reflets (lumière qui suit le pointeur, holographique pour l'Extra Deck) : motifs répétés à la taille exacte de
+   * la carte, qu'on fait glisser (pas de découpage, coûteux et source de traînées blanches).
+   */
+  private glare: TilingSprite;
+  private holo: TilingSprite | null = null;
   get hasHolo() { return !!this.holo; }
   look = { x: 0, y: 0 };
   /** ATK / DEF affichées (monstre face recto sur le terrain), sinon null. */
@@ -271,15 +283,12 @@ export class CardNode extends Container {
     this.glow.height = ch * 1.75;
     this.shadow.roundRect(-cw / 2 + 2, -ch / 2 + 4, cw, ch, cw * 0.05).fill({ color: 0x000000, alpha: 0.45 });
     this.face.anchor.set(0.5);
-    const mask = new Graphics().roundRect(-cw / 2, -ch / 2, cw, ch, cw * 0.05).fill(0xffffff);
-    this.shine.mask = mask;
+    this.glare = new TilingSprite({ texture: GLARE, width: cw * 0.96, height: ch * 0.97 });
     this.glare.anchor.set(0.5);
     this.glare.blendMode = "add";
-    this.glare.alpha = 0;
-    this.glare.scale.set((cw * 1.6) / 128);
-    this.shine.addChild(this.glare);
-    this.shine.visible = false;
-    this.body.addChild(this.glow, this.shadow, this.face, mask, this.shine, this.outline, this.stats, this.badges);
+    this.glare.tileScale.set((cw * 3.2) / 256);
+    this.glare.visible = false;
+    this.body.addChild(this.glow, this.shadow, this.face, this.glare, this.outline, this.stats, this.badges);
     this.spin.addChild(this.body);
     this.tilt.addChild(this.stack, this.spin);
     this.addChild(this.tilt);
@@ -338,14 +347,13 @@ export class CardNode extends Container {
     const kind = this.meta && !this.faceDown ? cardKind(this.meta.type) : null;
     const foil = kind === "fusion" || kind === "synchro" || kind === "xyz" || kind === "link" || kind === "ritual";
     if (foil && !this.holo) {
-      this.holo = new Sprite(HOLO);
+      this.holo = new TilingSprite({ texture: HOLO, width: this.cw * 0.96, height: this.ch * 0.97 });
       this.holo.anchor.set(0.5);
       this.holo.blendMode = "add";
       this.holo.alpha = 0.22;
-      this.holo.width = this.cw * 2.4;
-      this.holo.height = this.ch * 2.4;
-      this.shine.addChildAt(this.holo, 0);
-      this.shine.visible = quality().shine;
+      this.holo.tileScale.set((this.cw * 2.4) / 256);
+      this.holo.visible = quality().shine;
+      this.body.addChildAt(this.holo, this.body.getChildIndex(this.face) + 1);
     } else if (!foil && this.holo) {
       this.holo.destroy();
       this.holo = null;
@@ -366,12 +374,13 @@ export class CardNode extends Container {
     const strength = Math.min(1, Math.hypot(x, y) * 1.4);
     const shine = quality().shine;
     this.glare.alpha = shine ? 0.45 * strength : 0;
-    if (this.holo) this.holo.visible = shine;
-    // Le découpage à la forme de la carte coûte cher : seulement quand un reflet est visible.
-    this.shine.visible = shine && (this.glare.alpha > 0.01 || !!this.holo);
-    this.glare.position.set(x * this.cw * 0.45, y * this.ch * 0.45);
+    this.glare.visible = this.glare.alpha > 0.01;
+    // La tache de lumière est au centre de son motif : on fait glisser le motif.
+    const gt = (this.cw * 3.2) / 2;
+    this.glare.tilePosition.set(this.glare.width / 2 - gt + x * this.cw * 0.45, this.glare.height / 2 - gt + y * this.ch * 0.45);
     if (this.holo) {
-      this.holo.position.set(
+      this.holo.visible = shine;
+      this.holo.tilePosition.set(
         (-x * 0.35 + Math.sin(time * 0.35 + this.seed) * 0.18) * this.cw,
         (-y * 0.35 + Math.cos(time * 0.27 + this.seed) * 0.18) * this.ch,
       );
