@@ -82,6 +82,9 @@ function audio(gesture = false): AudioContext | null {
     const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
     try { ctx = new Ctor(); } catch { return null; }
+    // Coupé par le système (appel, autre application…) : abandonné, recréé au prochain geste.
+    const mine = ctx;
+    mine.addEventListener("statechange", () => { if ((mine.state as string) === "interrupted" && ctx === mine) reset(); });
     master = ctx.createGain();
     master.gain.value = 0.45;
     // Un léger compresseur évite que les sons superposés saturent.
@@ -126,6 +129,20 @@ if (typeof window !== "undefined") {
   for (const type of ["pointerup", "touchend", "click", "keydown"]) {
     window.addEventListener(type, wake, { capture: true, passive: true });
   }
+  // Safari : après un passage dans un autre onglet, le contexte peut se dire « en marche » tout en restant muet.
+  // On le ferme quand la page est cachée ; le prochain geste en crée un neuf.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") reset(); });
+}
+
+/** Abandonne le contexte audio (et ce qui en dépend) : recréé au prochain geste du joueur. */
+function reset() {
+  const old = ctx;
+  ctx = null;
+  master = null;
+  noiseBuf = null;
+  buffers.clear();
+  loading = false;
+  if (old) void old.close().catch(() => {});
 }
 
 /** Enveloppe : attaque rapide, décroissance exponentielle. */
