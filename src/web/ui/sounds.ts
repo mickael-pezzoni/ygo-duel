@@ -66,11 +66,17 @@ export function setSounds(on: boolean) {
   enabled = on;
   localStorage.setItem(KEY, on ? "1" : "0");
   // Appelé depuis un clic : le navigateur autorise à démarrer le son à ce moment-là.
-  if (on) audio();
+  if (on && audio(true)) sfx("place"); // petit son de confirmation
 }
 
-function audio(): AudioContext | null {
+/**
+ * Contexte audio. Safari : un contexte créé ou relancé hors d'un geste du joueur peut se dire « en marche »
+ * (icône de son dans la barre d'adresse) tout en restant muet. Il n'est donc créé et relancé que pendant
+ * un geste (gesture) ; ailleurs, tant qu'il ne tourne pas, les bruitages sont simplement sautés.
+ */
+function audio(gesture = false): AudioContext | null {
   if (!enabled) return null;
+  if (!ctx && !gesture) return null;
   if (!ctx) {
     // webkitAudioContext : anciennes versions de Safari (avant 14.1).
     const Ctor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -80,14 +86,18 @@ function audio(): AudioContext | null {
     master.gain.value = 0.45;
     // Un léger compresseur évite que les sons superposés saturent.
     const comp = ctx.createDynamicsCompressor();
-    master.connect(comp).connect(ctx.destination);
+    master.connect(comp);
+    comp.connect(ctx.destination);
     loadFiles(ctx);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   // « interrupted » : Safari, après un appel, une autre application qui joue du son, un changement d'onglet…
-  if (ctx.state !== "running") void ctx.resume().catch(() => {});
+  if (ctx.state !== "running") {
+    if (!gesture) return null;
+    void ctx.resume().catch(() => {});
+  }
   return ctx;
 }
 
@@ -103,17 +113,17 @@ function unlock(c: AudioContext) {
 
 // Les navigateurs n'autorisent le son qu'après une interaction : on (ré)veille le contexte à chaque geste.
 // Safari ne compte pas l'appui (pointerdown, touchstart) comme une interaction, seulement le relâcher du doigt,
-// le clic et le clavier : on écoute donc tous ces gestes.
+// le clic et le clavier : ce sont ces gestes-là qui créent et relancent le son.
 if (typeof window !== "undefined") {
   // iPhone / iPad : sans cela, le son du jeu (Web Audio) est coupé par le mode silencieux, comme une sonnerie.
   const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
   if (session) try { session.type = "playback"; } catch { /* rien */ }
   const wake = () => {
     if (!enabled || (ctx && ctx.state === "running")) return;
-    const c = audio();
+    const c = audio(true);
     if (c) unlock(c);
   };
-  for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) {
+  for (const type of ["pointerup", "touchend", "click", "keydown"]) {
     window.addEventListener(type, wake, { capture: true, passive: true });
   }
 }
