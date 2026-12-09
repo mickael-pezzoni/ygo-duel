@@ -2471,3 +2471,14 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .chance__face i { width: 72%; aspect-ratio: 1; border-radius: 50%; }
 .chance__face i.on { background: radial-gradient(circle at 40% 35%, #5a1010, #1a0505 70%); box-shadow: inset 0 2px 3px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .8); }
 .chance__face:first-child i.on { background: radial-gradient(circle at 40% 35%, #ff5a4a, #9a1010 70%); }
+
+/* Glisser-déposer : ce que donnera le lâcher, au-dessus de la zone visée. */
+.pxdrophint { position: absolute; transform: translate(-50%, -100%); pointer-events: none; z-index: 40; white-space: nowrap;
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 12px; border-radius: 10px;
+  background: rgba(10, 14, 24, .86); box-shadow: 0 0 0 1px rgba(255, 210, 94, .55), 0 6px 18px rgba(0, 0, 0, .5); }
+.pxdrophint b { color: #ffe9a8; font-size: 14px; letter-spacing: .02em; }
+.pxdrophint small { color: #8d9bb0; font-size: 11px; }
+
+/* Barre des phases : même hauteur avec ou sans phase en cours (pile ou face, avant le premier tour). Sinon le plateau
+   change de taille au premier tour et se redessine en pleine pioche de départ. */
+.phasebar .phases__track { min-height: 40px; align-items: center; }

@@ -695,6 +695,19 @@ function zoneCard(side: SideState, location: number, sequence: number): SeenCard
 // ---------------------------------------------------------------------------------------------
 // Scène
 
+/** Carte de la main tenue au pointeur (voir setDrag). */
+export interface DragState {
+  key: string;
+  x: number;
+  y: number;
+  zones: readonly string[];
+  over: string | null;
+  /** Aperçu de la carte posée ; absent : telle qu'en main. */
+  look?: { faceDown: boolean; defense: boolean } | null;
+  /** Moitié de la zone visée qui décide (Attaque en haut, Défense en bas) ; null : toute la zone. */
+  half?: "top" | "bottom" | null;
+}
+
 export class BoardScene {
   readonly app = new Application();
   ready = false;
@@ -721,7 +734,9 @@ export class BoardScene {
   private chosenGfx = new Graphics();
   /** Glisser-déposer : zones où la carte peut aller, et celle sous le pointeur. */
   private dropGfx = new Graphics();
-  private drag: { key: string; x: number; y: number; zones: readonly string[]; over: string | null } | null = null;
+  /** Les deux moitiés de la zone visée, dessinées par-dessus la carte tenue (on voit où passe la limite). */
+  private dropHalves = new Graphics();
+  private drag: DragState | null = null;
   private backdropCode = 0;
   private hover: string | null = null;
   private size = { w: 0, h: 0, phaseH: 0 };
@@ -737,7 +752,7 @@ export class BoardScene {
   onLayout: ((l: Layout) => void) | null = null;
 
   constructor() {
-    this.world.addChild(this.matLayer, this.backdrop, this.ambient, this.zoneLayer, this.highlight, this.cardLayer, this.standLayer, this.fxLayer);
+    this.world.addChild(this.matLayer, this.backdrop, this.ambient, this.zoneLayer, this.highlight, this.dropHalves, this.cardLayer, this.standLayer, this.fxLayer);
     this.root.addChild(this.world, this.topLayer);
     this.highlight.addChild(this.freeGfx, this.chosenGfx, this.dropGfx);
     this.cardLayer.sortableChildren = true;
@@ -833,13 +848,14 @@ export class BoardScene {
    * Carte de la main tenue au pointeur (coordonnées du plateau) ; zones où la lâcher. null : relâchée.
    * Au-dessus d'une zone, elle se couche déjà comme elle sera posée.
    */
-  setDrag(d: { key: string; x: number; y: number; zones: readonly string[]; over: string | null } | null) {
+  setDrag(d: DragState | null) {
     const prev = this.drag;
     this.drag = d;
     const l = this.layout;
     if (!l) return;
     if (!d) {
       this.dropGfx.clear();
+      this.dropHalves.clear();
       if (prev && this.props) this.sync();
       return;
     }
@@ -855,6 +871,23 @@ export class BoardScene {
       }
       const n = this.nodes.get(d.key), r = d.over ? l.flatZones.get(d.over) : null;
       if (n) applyTilt(n.tilt, r ? l.project(r.x + r.w / 2, r.y + r.h / 2) : undefined);
+    }
+    if (!prev || prev.over !== d.over || prev.half !== d.half) {
+      this.dropHalves.clear();
+      const r = d.over ? l.flatZones.get(d.over) : null;
+      if (r && d.half) {
+        // Pas de second cadre (la zone est déjà détourée) : seule la moitié qui décide est teintée.
+        const mid = r.y + r.h / 2;
+        const on = d.half === "top" ? { x: r.x, y: r.y, w: r.w, h: r.h / 2 } : { x: r.x, y: mid, w: r.w, h: r.h / 2 };
+        this.dropHalves.poly(projRoundRect(l, on, 6, 2)).fill({ color: COLORS.gold, alpha: 0.26 });
+      }
+    }
+    // Aperçu : la carte telle qu'elle sera posée (face verso, en défense…).
+    const look = d.look ?? { faceDown: false, defense: false };
+    const was = prev?.key === d.key ? prev.look ?? { faceDown: false, defense: false } : { faceDown: false, defense: false };
+    const n = this.nodes.get(d.key);
+    if (n && this.props && (look.faceDown !== was.faceDown || look.defense !== was.defense)) {
+      n.show(n.code, look.faceDown, look.defense, this.props.cards);
     }
   }
 
@@ -885,6 +918,8 @@ export class BoardScene {
     this.backdropCode = -1;
     this.onLayout?.(this.layout);
     this.sync();
+    // Glisser en cours : zones et moitié visée redessinées à la nouvelle taille.
+    if (this.drag) { const d = this.drag; this.drag = null; this.setDrag(d); }
   }
 
   private makeEmbers() {
@@ -1024,11 +1059,15 @@ export class BoardScene {
         this.cardLayer.addChild(n);
       }
       const faceDown = (w.card.position & OcgPosition.FACEDOWN) !== 0;
-      n.show(w.card.code, faceDown, w.defense, cards, key.startsWith("pile:") ? undefined : w.card);
+      // Carte tenue au pointeur : elle garde son aperçu (posée, penchée sur la zone visée).
+      const held = this.drag?.key === key ? this.drag : null;
+      const look = held?.look;
+      n.show(w.card.code, look ? look.faceDown : faceDown, look ? look.defense : w.defense, cards, key.startsWith("pile:") ? undefined : w.card);
       const c = w.at ?? center(w.rect);
       const scale = w.scale * (w.at?.k ?? 1);
       n.target = { x: c.x, y: c.y, scale, rotation: w.rotation ?? 0 };
-      applyTilt(n.tilt, w.at);
+      const heldZone = held?.over ? l.flatZones.get(held.over) : null;
+      applyTilt(n.tilt, heldZone ? l.project(heldZone.x + heldZone.w / 2, heldZone.y + heldZone.h / 2) : w.at);
       n.zIndex = w.z + (w.at ? Math.round(c.y / 10) : 0);
       if (fresh) { n.position.set(c.x, c.y); n.scale.set(scale); n.rotation = w.rotation ?? 0; }
       const owner = Number(key.replace("pile:", "").split(/[:-]/)[0]);
@@ -1128,8 +1167,10 @@ export class BoardScene {
       if (held && l) {
         // Tenue au pointeur ; au-dessus d'une zone, à la taille qu'elle aura posée.
         const r = held.over ? l.flatZones.get(held.over) : null;
-        x = held.x;
-        y = held.y;
+        // Au-dessus d'une zone : elle s'y aimante (aperçu exact de la carte posée).
+        const at = r ? l.project(r.x + r.w / 2, r.y + r.h / 2) : null;
+        x = at ? at.x : held.x;
+        y = at ? at.y : held.y;
         scale = r ? l.project(r.x + r.w / 2, r.y + r.h / 2).k * 1.08 : 1.12;
         rotation = 0;
         n.zIndex = 600;

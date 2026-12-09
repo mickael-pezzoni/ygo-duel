@@ -2,6 +2,7 @@
  * Parties en ligne : le hall (créer, rejoindre, parties publiques, amis) et l'écran d'une partie
  * (salle d'attente, puis duel). Voir src/web/online/net.ts et server/party.ts.
  */
+import { routePath } from "./router.ts";
 import { Check, Copy, Crown, Globe, Link2, Lock, LogIn, LogOut, Plus, RefreshCw, Swords, Timer, UserPlus, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
@@ -554,7 +555,8 @@ function WaitingRoom({ code, party, seat, builtIn, conn, connecting, onLeave }: 
   code: string; party: PartyView; seat: 0 | 1; builtIn: DeckInfo[]; conn: PartyConnection; connecting: boolean; onLeave(): void;
 }) {
   const account = useAccount();
-  const custom = account.decks;
+  // Decks sans aucune carte : impossible de lancer un duel avec, ils ne sont pas proposés.
+  const custom = useMemo(() => account.decks.filter((d) => d.main.length > 0), [account.decks]);
   const all = useMemo(() => [...builtIn, ...custom], [builtIn, custom]);
   const me = party.seats[seat]!;
   const other = party.seats[(1 - seat) as 0 | 1];
@@ -600,7 +602,7 @@ function WaitingRoom({ code, party, seat, builtIn, conn, connecting, onLeave }: 
   const otherDeck: DeckInfo[] = other?.deck ? [{ id: "opp", ...other.deck, format: other.deck.format as FormatId | undefined }] : [];
   const deckFormatOff = deck && formatInfo(deck.format).id !== format.id;
 
-  const link = `${location.origin}/partie/${code}`;
+  const link = `${location.origin}${routePath({ page: "party", code })}`;
   const [copied, setCopied] = useState<"link" | "code" | null>(null);
   const copy = (what: "link" | "code") => {
     void navigator.clipboard?.writeText(what === "link" ? link : showCode(code)).then(() => {
