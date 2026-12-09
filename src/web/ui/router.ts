@@ -5,8 +5,9 @@
  *   /duel        duel en cours
  *   /decks       galerie des decks
  *   /decks/<id>  édition d'un deck
- *   /en-ligne    parties en ligne (hall)
- *   /partie/<code>  une partie en ligne (salle d'attente, puis duel)
+ *   /online      parties en ligne (hall)
+ *   /party/<code>  une partie en ligne (salle d'attente, puis duel)
+ * Anciennes adresses (/en-ligne, /partie/<code>) : toujours reconnues, pour les liens déjà envoyés.
  */
 import { useCallback, useEffect, useState } from "react";
 
@@ -24,8 +25,8 @@ function parse(pathname: string): Route {
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] === "duel") return { page: "duel" };
   if (parts[0] === "decks") return { page: "decks", deckId: parts[1] ?? null };
-  if (parts[0] === "en-ligne") return { page: "online" };
-  if (parts[0] === "partie" && parts[1]) {
+  if (parts[0] === "online" || parts[0] === "en-ligne") return { page: "online" };
+  if ((parts[0] === "party" || parts[0] === "partie") && parts[1]) {
     const code = parts[1].toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (/^[A-Z0-9]{6}$/.test(code)) return { page: "party", code };
   }
@@ -35,8 +36,8 @@ function parse(pathname: string): Route {
 export function routePath(r: Route): string {
   const path = r.page === "duel" ? "/duel"
     : r.page === "decks" ? `/decks${r.deckId ? `/${encodeURIComponent(r.deckId)}` : ""}`
-    : r.page === "online" ? "/en-ligne"
-    : r.page === "party" ? `/partie/${r.code}`
+    : r.page === "online" ? "/online"
+    : r.page === "party" ? `/party/${r.code}`
     : "/";
   return BASE + path;
 }
