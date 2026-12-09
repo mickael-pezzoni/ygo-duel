@@ -23,6 +23,9 @@ function overlay(caption: string): { root: HTMLElement; row: HTMLElement; result
   const row = el("div", "chance__row");
   const result = el("h2", "cointoss__result");
   root.append(rule, row, result);
+  // Sur le plateau seulement : la main, les LP et les consignes restent visibles.
+  const board = document.querySelector(".duel__board")?.getBoundingClientRect();
+  if (board) Object.assign(root.style, { inset: "auto", left: `${board.left}px`, top: `${board.top}px`, width: `${board.width}px`, height: `${board.height}px` });
   document.body.append(root);
   live.add(root);
   return { root, row, result };

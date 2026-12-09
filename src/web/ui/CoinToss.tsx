@@ -5,6 +5,8 @@ import { quality } from "../pixi/quality.ts";
 
 const FLIP_MS = 1900;
 const SHOW_MS = 1300;
+/** Durée du pile ou face (le duel reprend ensuite, même si l'écran du duel n'est pas affiché). */
+export const coinTossMs = () => (quality().still ? 0 : FLIP_MS) + SHOW_MS;
 /** Épaisseur de la pièce : les faces sont à ±HALF px, la tranche entre les deux. */
 const HALF = 7;
 const EDGE = Array.from({ length: HALF * 2 - 1 }, (_, i) => i - HALF + 1);
@@ -16,8 +18,8 @@ export function CoinToss({ meFirst, oppName, onDone }: { meFirst: boolean; oppNa
   useEffect(() => {
     if (flip) sfx("chance");
     const a = setTimeout(() => { setLanded(true); sfx("place"); }, flip);
-    const b = setTimeout(onDone, flip + SHOW_MS);
-    return () => { clearTimeout(a); clearTimeout(b); };
+    // La fin du pile ou face est programmée par useDuel (coinTossMs) ; ici, seulement le clic pour passer.
+    return () => clearTimeout(a);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

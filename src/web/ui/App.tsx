@@ -630,7 +630,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
     else setOpenMenu(null);
   };
 
-  const coin = state.coin && <CoinToss meFirst={state.coin.meFirst} oppName={online ? online.oppName : "L'IA"} onDone={onCoinDone} />;
+  const coin = state.coin && <CoinToss key={state.coin.id} meFirst={state.coin.meFirst} oppName={online ? online.oppName : "L'IA"} onDone={onCoinDone} />;
   if (!board) return coin || <div className="center"><span className="spinner" /> Mélange des decks…</div>;
 
   // Fiches épinglées : la première à droite, la seconde à gauche (journal ouvert, à droite : à gauche d'abord).
