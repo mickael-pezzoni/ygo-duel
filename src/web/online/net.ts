@@ -41,6 +41,8 @@ export interface StartInfo {
   seed: number;
   first: 0 | 1;
   number: number;
+  /** Premier joueur tiré à pile ou face. */
+  coin?: boolean;
   decks: [WireDeck, WireDeck];
   names: [string, string];
   settings: PartySettings;

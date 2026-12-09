@@ -28,6 +28,7 @@ import { OnlineLobby, PartyScreen, useInviteCount } from "./Online.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import { CardZoom } from "./CardZoom.tsx";
+import { CoinToss } from "./CoinToss.tsx";
 import { hoverFilter, installTouch, setZoomActions, type ZoomAction } from "./touch.ts";
 import { useRoute } from "./router.ts";
 import { install, useInstall } from "../pwa.ts";
@@ -48,7 +49,7 @@ installTouch();
 
 export function App() {
   const duel = useDuel();
-  const { state, start, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards } = duel;
+  const { state, start, endCoin, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards } = duel;
   /** Partie en ligne ouverte (pour y revenir depuis les autres onglets pendant un duel). */
   const [partyCode, setPartyCode] = useState<string | null>(null);
   const invites = useInviteCount();
@@ -162,13 +163,14 @@ export function App() {
       {route.page === "party" && state.status !== "loading" && state.status !== "error" && (
         <PartyScreen code={route.code} builtIn={state.decks} duel={duel} onActive={setPartyCode}
           onLeave={() => navigate({ page: "online" })}
-          renderDuel={(online) => <Duel manualZones={manualZones} state={state} respond={respond} onReplay={() => {}} onSetup={() => {}} online={online} />} />
+          renderDuel={(online) => <Duel manualZones={manualZones} state={state} respond={respond} onCoinDone={endCoin} onReplay={() => {}} onSetup={() => {}} online={online} />} />
       )}
       {view === "play" && inDuel && !state.online && (
         <Duel
           manualZones={manualZones}
           state={state}
           respond={respond}
+          onCoinDone={endCoin}
           onReplay={() => {
             // Après un rechargement de la page, le duel a été repris : ses options viennent de la sauvegarde.
             const options = lastOptions.current ?? currentOptions();
@@ -370,7 +372,7 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
       {error && <p className="setup__error"><TriangleAlert {...ICON} /> {error}</p>}
       <button className="duelbtn" onClick={() => onStart({
         myDeck: toChoice(myDeck), oppDeck: toChoice(oppDeck), ai, rules: myFormat.rules,
-        goFirst: first === "random" ? Math.random() < 0.5 : first === "yes",
+        goFirst: first === "random" ? Math.random() < 0.5 : first === "yes", coinToss: first === "random",
       })}>Duel !</button>
       <p className="setup__note" title={`Moteur EDOPro prêt en ${loadMs} ms`}>
         {myFormat.id === "libre" ? "" : `${myFormat.label} · `}{RULES_LABEL[myFormat.rules]}
@@ -425,8 +427,10 @@ export interface OnlineDuel {
   onLeave(): void;
 }
 
-export function Duel({ state, respond, onReplay, onSetup, manualZones, online }: {
+export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZones, online }: {
   online?: OnlineDuel;
+  /** Fin de l'animation du pile ou face du début. */
+  onCoinDone(): void;
   manualZones: boolean;
   state: ReturnType<typeof useDuel>["state"];
   respond(response: DuelResponse): void;
@@ -624,7 +628,8 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
     else setOpenMenu(null);
   };
 
-  if (!board) return <div className="center"><span className="spinner" /> Mélange des decks…</div>;
+  const coin = state.coin && <CoinToss meFirst={state.coin.meFirst} oppName={online ? online.oppName : "L'IA"} onDone={onCoinDone} />;
+  if (!board) return coin || <div className="center"><span className="spinner" /> Mélange des decks…</div>;
 
   // Fiches épinglées : la première à droite, la seconde à gauche (journal ouvert, à droite : à gauche d'abord).
   const hoverSide: 0 | 1 = (pins[1] !== null || logOpen) && pins[0] === null ? 0 : 1;
@@ -794,6 +799,7 @@ export function Duel({ state, respond, onReplay, onSetup, manualZones, online }:
       })()}
       {linksOf !== null && <LinkModal code={linksOf} board={board} cards={cards} onClose={() => setLinksOf(null)} onHover={setHover} />}
 
+      {coin}
       {pile && <PileModal board={board} pile={pile} cards={cards} onClose={() => setPile(null)} onHover={setHover} />}
       {state.status === "ended" && state.result && online && <OnlineResult online={online} result={state.result} me={me} />}
       {state.status === "ended" && state.result && !online && (

@@ -171,6 +171,8 @@ export interface StartOptions {
   oppDeck: DeckChoice;
   /** true : l'humain joue en premier. */
   goFirst: boolean;
+  /** Le premier joueur a été tiré à pile ou face : animation de la pièce au début du duel. */
+  coinToss?: boolean;
   ai: PlayerKind;
   /** Règles du moteur (format du deck de l'humain). Absent : Master Rule 5. */
   rules?: RulesId;

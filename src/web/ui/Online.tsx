@@ -401,6 +401,7 @@ function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActiv
       const toChoice = (d: WireDeck) => ({ name: d.name, main: d.main, extra: d.extra });
       const options: StartOptions = {
         myDeck: toChoice(st.decks[me]), oppDeck: toChoice(st.decks[opp]), goFirst: st.first === me,
+        coinToss: !!st.coin && e.moves.length === 0,
         ai: "heuristic", rules: formatInfo(st.settings.format).rules, seed: st.seed, aiDelay: 0,
         online: { oppName: st.names[opp] },
       };

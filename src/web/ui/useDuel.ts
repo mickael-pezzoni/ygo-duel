@@ -35,11 +35,13 @@ export interface DuelState {
   waiting: boolean;
   /** Partie en ligne en cours (sinon : duel contre l'IA). */
   online: boolean;
+  /** Pile ou face du début de duel à montrer (le duel attend la fin de l'animation). */
+  coin: { meFirst: boolean } | null;
 }
 
 const initial: DuelState = {
   status: "loading", error: null, setupError: null, loadMs: 0, decks: [], cards: new Map(), board: null, log: [],
-  request: null, hint: null, retry: false, choices: [], result: null, requestId: 0, catalog: null, waiting: false, online: false,
+  request: null, hint: null, retry: false, choices: [], result: null, requestId: 0, catalog: null, waiting: false, online: false, coin: null,
 };
 
 const LOG_LIMIT = 400;
@@ -102,6 +104,15 @@ export function useDuel() {
   const cardsRef = useRef<Map<number, CardMeta>>(new Map());
   /** Duel en cours tel qu'il est sauvegardé : options de départ et réponses de l'humain. */
   const saved = useRef<SavedDuel | null>(null);
+  /**
+   * Pile ou face du début : les mises à jour du duel attendent que la pièce soit retombée (endCoin).
+   */
+  const coinGate = useRef<{ done: Promise<void>; open(): void } | null>(null);
+  const endCoin = useCallback(() => {
+    coinGate.current?.open();
+    coinGate.current = null;
+    setState((s) => (s.coin ? { ...s, coin: null } : s));
+  }, []);
 
   const pump = useCallback(async () => {
     if (busy.current) return;
@@ -109,6 +120,9 @@ export function useDuel() {
     if (!msg) return;
     busy.current = true;
     const gen = generation.current;
+    // Pile ou face en cours : le duel (pioche de départ comprise) attend que la pièce soit retombée.
+    if (coinGate.current) await coinGate.current.done;
+    if (generation.current !== gen) { busy.current = false; void pump(); return; }
     for (const c of msg.cards) cardsRef.current.set(c.code, c);
     // Animations des actions : toutes, sauf en qualité Essentiel.
     const playing = !quality().still && msg.fx.length > 0;
@@ -172,9 +186,14 @@ export function useDuel() {
     generation.current++;
     queue.current = [];
     clearFx();
+    coinGate.current?.open();
+    // Pas de pièce à la reprise d'un duel déjà commencé.
+    const coin = options.coinToss && !replay?.length ? { meFirst: options.goFirst } : null;
+    let open = () => {};
+    coinGate.current = coin ? { done: new Promise<void>((r) => { open = r; }), open: () => open() } : null;
     setState((s) => ({
       ...s, status: "playing", setupError: null, board: null, log: [], request: null, result: null, retry: false,
-      waiting: false, online: !!options.online,
+      waiting: false, online: !!options.online, coin,
     }));
     send({ type: "start", options, replay });
   }, []);
@@ -199,6 +218,7 @@ export function useDuel() {
     generation.current++;
     queue.current = [];
     clearFx();
+    endCoin();
     setState((s) => {
       if (s.status !== "playing") return s;
       const lp: [number, number] = s.board ? [s.board.players[0].lp, s.board.players[1].lp] : [0, 0];
@@ -230,13 +250,14 @@ export function useDuel() {
   const backToSetup = useCallback(() => {
     saved.current = null;
     clearSavedDuel();
+    endCoin();
     setState((s) => ({ ...s, status: "setup" }));
-  }, []);
+  }, [endCoin]);
 
   /** Options du duel en cours ou qui vient de finir (aussi après une reprise sur rechargement de la page). */
   const currentOptions = useCallback((): StartOptions | null => saved.current?.options ?? null, []);
 
-  return { state, start, startOnline, remoteMove, forceEnd, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards };
+  return { state, start, startOnline, endCoin, remoteMove, forceEnd, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards };
 }
 
 
