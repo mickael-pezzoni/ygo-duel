@@ -91,7 +91,7 @@ export function App() {
     <div className="app">
       <header className={`topbar ${onBoard ? "topbar--board" : ""}`} ref={topbarRef}>
         <div className="topbar__left">
-          <h1 className="logo"><span className="logo__mark" aria-hidden="true" /><b>Duel</b><small>contre l'IA</small></h1>
+          <h1 className="logo"><span className="logo__mark" aria-hidden="true" /><b>Duel</b></h1>
           {state.status !== "loading" && state.status !== "error" && (
             <nav className="tabs">
               <button className={view === "play" ? "is-current" : ""} title="Contre l'IA" onClick={() => navigate({ page: inDuel && !state.online ? "duel" : "setup" })}>
