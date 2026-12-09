@@ -401,6 +401,7 @@ function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActiv
       const toChoice = (d: WireDeck) => ({ name: d.name, main: d.main, extra: d.extra });
       const options: StartOptions = {
         myDeck: toChoice(st.decks[me]), oppDeck: toChoice(st.decks[opp]), goFirst: st.first === me,
+        coinToss: !!st.coin && e.moves.length === 0 && !coinSeen(code, st.number),
         ai: "heuristic", rules: formatInfo(st.settings.format).rules, seed: st.seed, aiDelay: 0,
         online: { oppName: st.names[opp] },
       };
@@ -510,6 +511,16 @@ function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActiv
  * suivant), décomptées seulement quand c'est à lui de répondre. À zéro : on prévient la salle (une fois).
  * L'adversaire a 10 s de marge (délai du réseau) avant qu'on réclame la victoire.
  */
+/** Pile ou face déjà montré pour cette partie (un rechargement de la page avant le premier coup ne le rejoue pas). */
+function coinSeen(code: string, game: number): boolean {
+  const key = `ygo.coin.${code}.${game}`;
+  try {
+    if (sessionStorage.getItem(key)) return true;
+    sessionStorage.setItem(key, "1");
+  } catch { /* stockage indisponible */ }
+  return false;
+}
+
 function useTurnClock(timer: number, state: DuelApi["state"] | null, expired: { mine(): void; opp(): void }) {
   const [left, setLeft] = useState<[number, number]>([timer, timer]);
   const turn = state?.board?.turn ?? 0;

@@ -64,7 +64,8 @@ export interface RoomState {
   settings: PartySettings;
   status: PartyStatus;
   seats: [Seat, Seat | null];
-  game: { seed: number; first: 0 | 1; number: number } | null;
+  /** coin : premier joueur tiré à pile ou face. */
+  game: { seed: number; first: 0 | 1; number: number; coin?: boolean } | null;
   result: { winner: 0 | 1 | null; reason: EndReason } | null;
   rematch: [boolean, boolean];
   createdAt: number;
@@ -187,7 +188,7 @@ export class PartyRoom {
 
   private startMessage(s: RoomState) {
     return {
-      type: "start", seed: s.game!.seed, first: s.game!.first, number: s.game!.number,
+      type: "start", seed: s.game!.seed, first: s.game!.first, number: s.game!.number, coin: !!s.game!.coin,
       decks: [s.seats[0].deck, s.seats[1]!.deck], names: [s.seats[0].name, s.seats[1]!.name], settings: s.settings,
     };
   }
@@ -385,11 +386,13 @@ export class PartyRoom {
 
   private async startGame(s: RoomState, first: 0 | 1 | null) {
     const rule = s.settings.first;
-    const coin = crypto.getRandomValues(new Uint32Array(2));
+    const rnd = crypto.getRandomValues(new Uint32Array(2));
+    const chosen = first ?? (s.game === null && rule === "host" ? 0 : s.game === null && rule === "guest" ? 1 : null);
     s.game = {
-      seed: coin[0]! & 0x7fffffff,
-      first: first ?? (s.game === null && rule === "host" ? 0 : s.game === null && rule === "guest" ? 1 : ((coin[1]! & 1) as 0 | 1)),
+      seed: rnd[0]! & 0x7fffffff,
+      first: chosen ?? ((rnd[1]! & 1) as 0 | 1),
       number: (s.game?.number ?? 0) + 1,
+      coin: chosen === null,
     };
     s.status = "playing";
     s.result = null;

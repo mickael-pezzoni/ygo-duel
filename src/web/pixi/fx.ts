@@ -8,6 +8,7 @@ import { Container, FillGradient, Graphics, Rectangle, Sprite, Text, Texture } f
 import { OcgLocation, OcgPhase } from "@n1xx1/ocgcore-wasm";
 import { DRAW_STEP, sfx } from "../ui/sounds.ts";
 import { clearFx as clearDomFx, type FxContext } from "../ui/fx.ts";
+import { clearChance, rollDice, tossCoins } from "../ui/chance.ts";
 import { cardKind } from "../ui/text.ts";
 import { quality } from "./quality.ts";
 import type { FxEvent, FxRef, MoveCause, SummonStyle } from "../protocol.ts";
@@ -1440,6 +1441,7 @@ function lpFloat(s: BoardScene, player: number, delta: number, ms: number): Prom
 
 export function clearFx() {
   clearDomFx();
+  clearChance();
   revealAll();
   clearStandIns();
   for (const b of chainBadges.values()) if (!b.destroyed) b.destroy({ children: true });
@@ -1608,14 +1610,18 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           await Promise.race([lpFloat(s, e.player, e.delta, ms), wait(ms + 400)]).finally(apply);
           break;
         }
-        case "coin":
-          sfx("chance");
-          await pxBanner(s, `Pièce : ${e.results.map((r) => (r ? "Face" : "Pile")).join(", ")}`, "luck", t(1200));
+        case "coin": {
+          const n = e.results.length;
+          const who = e.player === ctx.me ? "Vous lancez" : `${ctx.oppName ?? "L'IA"} lance`;
+          await tossCoins(e.results, `${who} ${n > 1 ? `${n} pièces` : "une pièce"}`, t(1500), t(900));
           break;
-        case "dice":
-          sfx("chance");
-          await pxBanner(s, `Dé : ${e.results.join(", ")}`, "luck", t(1200));
+        }
+        case "dice": {
+          const n = e.results.length;
+          const who = e.player === ctx.me ? "Vous lancez" : `${ctx.oppName ?? "L'IA"} lance`;
+          await rollDice(e.results, `${who} ${n > 1 ? `${n} dés` : "un dé"}`, t(1500), t(900));
           break;
+        }
       }
     }
   } finally {
