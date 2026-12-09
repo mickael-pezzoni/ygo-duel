@@ -2478,3 +2478,7 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   background: rgba(10, 14, 24, .86); box-shadow: 0 0 0 1px rgba(255, 210, 94, .55), 0 6px 18px rgba(0, 0, 0, .5); }
 .pxdrophint b { color: #ffe9a8; font-size: 14px; letter-spacing: .02em; }
 .pxdrophint small { color: #8d9bb0; font-size: 11px; }
+
+/* Barre des phases : même hauteur avec ou sans phase en cours (pile ou face, avant le premier tour). Sinon le plateau
+   change de taille au premier tour et se redessine en pleine pioche de départ. */
+.phasebar .phases__track { min-height: 40px; align-items: center; }

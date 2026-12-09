@@ -120,7 +120,9 @@ export function useDuel() {
     coinTimer.current = null;
     coinGate.current?.open();
     coinGate.current = null;
-    setState((s) => (s.coin ? { ...s, coin: null } : s));
+    // Le terrain vide reste affiché jusqu'au premier vrai plateau : le plateau n'est pas recréé entre les deux, et la
+    // pioche de départ est animée (sinon les cartes apparaîtraient en main avant leur animation).
+    setState((s) => (s.coin ? { ...s, coin: null, board: s.board ?? (s.status === "playing" ? s.coin.board : null) } : s));
   }, []);
 
   const pump = useCallback(async () => {
