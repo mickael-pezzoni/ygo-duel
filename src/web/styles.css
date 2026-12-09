@@ -2454,3 +2454,20 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .cointoss__side--pile { box-shadow: inset 0 0 0 3px #eef0f6, inset 0 0 0 9px rgba(70, 75, 95, .3), inset 0 -10px 22px rgba(40, 40, 60, .4),
   inset 0 8px 14px rgba(255, 255, 255, .55), 0 0 30px rgba(200, 210, 255, .3); }
 .cointoss__side b, .cointoss__side span { text-shadow: 0 1px 0 rgba(255, 255, 255, .55), 0 -1px 0 rgba(0, 0, 0, .35); }
+
+/* Pièces et dés lancés par les effets des cartes (ui/chance.ts) : au-dessus du plateau, sans bloquer les clics. */
+.cointoss--fx { pointer-events: none; cursor: default; gap: 10px;
+  background: radial-gradient(circle at 50% 48%, rgba(10, 14, 26, .15), rgba(0, 0, 0, .45) 70%); transition: opacity .2s; }
+.cointoss--out { opacity: 0; }
+.chance__row { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; max-width: 90vw; }
+.chance__stage { width: 150px; height: 250px; }
+.chance__stage .cointoss__side b { font-size: 24px; }
+.chance__stage--die { --half: 40px; }
+.chance__dietilt { transform-style: preserve-3d; transform: rotateX(-24deg) rotateY(28deg); margin-bottom: 40px; }
+.chance__die { position: relative; width: calc(var(--half) * 2); height: calc(var(--half) * 2); transform-style: preserve-3d; }
+.chance__face { position: absolute; inset: 0; border-radius: 14px; padding: 12%; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  place-items: center; background: radial-gradient(circle at 30% 25%, #ffffff, #e9e6dc 60%, #c9c3b2);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .7), inset 0 -6px 12px rgba(80, 70, 40, .35); backface-visibility: hidden; }
+.chance__face i { width: 72%; aspect-ratio: 1; border-radius: 50%; }
+.chance__face i.on { background: radial-gradient(circle at 40% 35%, #5a1010, #1a0505 70%); box-shadow: inset 0 2px 3px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .8); }
+.chance__face:first-child i.on { background: radial-gradient(circle at 40% 35%, #ff5a4a, #9a1010 70%); }
