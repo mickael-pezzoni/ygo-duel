@@ -437,7 +437,9 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
   onReplay(): void;
   onSetup(): void;
 }) {
-  const { board, request, cards } = state;
+  const { request, cards } = state;
+  // Pile ou face : la pièce tourne au-dessus du terrain encore vide.
+  const board = state.board ?? state.coin?.board ?? null;
   const [hover, setHoverState] = useState<number | null>(null);
   // Au doigt, pas de fiche « au survol » (un tapotement la laisserait affichée) : appui long à la place.
   const setHover = useMemo(() => hoverFilter(setHoverState), []);
@@ -645,7 +647,8 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
   });
   const me = board.me;
   const opp = (1 - me) as 0 | 1;
-  const myTurn = board.turnPlayer === me;
+  // Avant le premier tour (pile ou face) : personne n'a la main.
+  const myTurn = board.turn > 0 && board.turnPlayer === me;
   zoomActions.current = (code) => {
     const meta = cards.get(code);
     if (!meta) return [];
@@ -686,7 +689,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
       }}>
       <main className="duel__board" ref={boardRef}>
         <div className="lpcorner lpcorner--opp">
-          <LpBox player={opp} label={online ? online.oppName : "IA"} lp={board.players[opp].lp} active={!myTurn} hand={board.players[opp].hand.length}
+          <LpBox player={opp} label={online ? online.oppName : "IA"} lp={board.players[opp].lp} active={board.turn > 0 && !myTurn} hand={board.players[opp].hand.length}
             turn={`Tour ${board.turn} · ${online ? `${online.oppName} joue` : "l'IA joue"}`}
             clock={online?.clock.opp ?? null} thinking={!!online && state.waiting} bubble={online?.bubbles.opp ?? null} offline={!!online && !online.oppOnline} />
         </div>

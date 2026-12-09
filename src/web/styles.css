@@ -2404,7 +2404,8 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 
 /* Pile ou face du début de duel */
 .cointoss { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
-  background: radial-gradient(circle at 50% 45%, rgba(20, 24, 40, .82), rgba(0, 0, 0, .9)); cursor: pointer; animation: backdrop-in .25s ease-out; }
+  background: radial-gradient(circle at 50% 48%, rgba(10, 14, 26, .25), rgba(0, 0, 0, .6) 70%); cursor: pointer; animation: backdrop-in .25s ease-out; }
+.cointoss__rule { text-shadow: 0 1px 3px #000; }
 .cointoss__rule { margin: 0; color: var(--muted, #aab); font-size: 15px; letter-spacing: .03em; }
 .cointoss__stage { position: relative; width: 180px; height: 290px; perspective: 900px; display: flex; align-items: flex-end; justify-content: center; }
 .cointoss__coin { position: relative; width: 140px; height: 140px; margin-bottom: 30px; transform-style: preserve-3d;

@@ -1,4 +1,5 @@
 /** État du duel côté interface, alimenté par le worker. */
+import { OcgPosition } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { DuelResult } from "../../game/DuelSession.ts";
@@ -7,7 +8,7 @@ import { flushSync } from "react-dom";
 import { clearFx, playFx } from "../pixi/fx.ts";
 import { quality } from "../pixi/quality.ts";
 import { sfxForEvents } from "./sounds.ts";
-import type { BoardState, CardMeta, CatalogCard, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
+import type { BoardState, SideState, CardMeta, CatalogCard, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
 
 export type DuelStatus = "loading" | "setup" | "playing" | "ended" | "error";
 
@@ -36,7 +37,7 @@ export interface DuelState {
   /** Partie en ligne en cours (sinon : duel contre l'IA). */
   online: boolean;
   /** Pile ou face du début de duel à montrer (le duel attend la fin de l'animation). */
-  coin: { meFirst: boolean } | null;
+  coin: { meFirst: boolean; board: BoardState } | null;
 }
 
 const initial: DuelState = {
@@ -188,7 +189,7 @@ export function useDuel() {
     clearFx();
     coinGate.current?.open();
     // Pas de pièce à la reprise d'un duel déjà commencé.
-    const coin = options.coinToss && !replay?.length ? { meFirst: options.goFirst } : null;
+    const coin = options.coinToss && !replay?.length ? { meFirst: options.goFirst, board: emptyBoard(options) } : null;
     let open = () => {};
     coinGate.current = coin ? { done: new Promise<void>((r) => { open = r; }), open: () => open() } : null;
     setState((s) => ({
@@ -260,6 +261,20 @@ export function useDuel() {
   return { state, start, startOnline, endCoin, remoteMove, forceEnd, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards };
 }
 
+
+/**
+ * Terrain avant la première pioche (decks pleins, mains vides) : affiché sous la pièce du pile ou face.
+ * Le moteur donne le premier joueur le numéro 0 (voir duelWorker).
+ */
+function emptyBoard(options: StartOptions): BoardState {
+  const me: 0 | 1 = options.goFirst ? 0 : 1;
+  const side = (deck: { main: number[]; extra: number[] }): SideState => ({
+    lp: 8000, deck: deck.main.length, hand: [], mzone: Array(7).fill(null), szone: Array(6).fill(null), grave: [], banished: [],
+    extra: deck.extra.map(() => ({ code: 0, position: OcgPosition.FACEDOWN_ATTACK, attack: 0, defense: 0, level: 0 })),
+  });
+  const players: [SideState, SideState] = me === 0 ? [side(options.myDeck), side(options.oppDeck)] : [side(options.oppDeck), side(options.myDeck)];
+  return { me, turn: 0, turnPlayer: 0, phase: 0, players };
+}
 
 function withLp(board: BoardState, lp: readonly [number, number]): BoardState {
   return {
