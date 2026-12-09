@@ -2420,7 +2420,7 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .cointoss__side--face { background: radial-gradient(circle at 35% 30%, #fff3b0, #f1c540 55%, #c8901d); }
 .cointoss__side--pile { background: radial-gradient(circle at 35% 30%, #f4f4f8, #c3c7d4 55%, #8d93a5); color: #2a2e3a;
   border-color: #7d8396; box-shadow: inset 0 0 0 3px #eef0f6, inset 0 -10px 22px rgba(40, 40, 60, .4), 0 0 30px rgba(200, 210, 255, .3);
-  transform: rotateX(180deg); }
+  transform: rotateX(180deg) translateZ(7px); }
 .cointoss__shadow { position: absolute; bottom: 14px; width: 110px; height: 16px; border-radius: 50%; background: rgba(0, 0, 0, .55); filter: blur(4px);
   animation-name: coin-shadow; animation-timing-function: cubic-bezier(.2, .7, .3, 1); animation-fill-mode: forwards; }
 @keyframes coin-face {
@@ -2443,3 +2443,14 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   filter: drop-shadow(0 2px 0 #5a3a08) drop-shadow(0 0 18px rgba(255, 200, 80, .35)); transform: scale(.8); transition: opacity .3s, transform .35s cubic-bezier(.3, 1.6, .5, 1); }
 .cointoss__result--shown { opacity: 1; transform: scale(1); }
 @media (prefers-reduced-motion: reduce) { .cointoss__coin, .cointoss__shadow { animation-duration: 1ms !important; } }
+
+/* Pièce en relief : épaisseur (tranche striée), rebord bombé, texte gravé. */
+.cointoss__tilt { transform-style: preserve-3d; transform: rotateX(22deg); }
+.cointoss__side--face { transform: translateZ(7px); }
+.cointoss__edge { position: absolute; inset: 0; border-radius: 50%;
+  background: repeating-conic-gradient(#8a5c0c 0 2deg, #d9a634 2deg 4deg); box-shadow: inset 0 0 0 1px rgba(60, 35, 0, .5); }
+.cointoss__side { box-shadow: inset 0 0 0 3px #ffe28a, inset 0 0 0 9px rgba(140, 90, 10, .35), inset 0 -10px 22px rgba(120, 70, 0, .45),
+  inset 0 8px 14px rgba(255, 250, 220, .5), 0 0 30px rgba(255, 200, 80, .35); }
+.cointoss__side--pile { box-shadow: inset 0 0 0 3px #eef0f6, inset 0 0 0 9px rgba(70, 75, 95, .3), inset 0 -10px 22px rgba(40, 40, 60, .4),
+  inset 0 8px 14px rgba(255, 255, 255, .55), 0 0 30px rgba(200, 210, 255, .3); }
+.cointoss__side b, .cointoss__side span { text-shadow: 0 1px 0 rgba(255, 255, 255, .55), 0 -1px 0 rgba(0, 0, 0, .35); }
