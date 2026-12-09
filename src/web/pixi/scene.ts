@@ -918,6 +918,8 @@ export class BoardScene {
     this.backdropCode = -1;
     this.onLayout?.(this.layout);
     this.sync();
+    // Glisser en cours : zones et moitié visée redessinées à la nouvelle taille.
+    if (this.drag) { const d = this.drag; this.drag = null; this.setDrag(d); }
   }
 
   private makeEmbers() {

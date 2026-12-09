@@ -76,7 +76,7 @@ export function PixiBoard(props: BoardProps) {
   /** Fin d'un glisser : le clic qui suit ne doit pas ouvrir le menu de la carte. */
   const dropped = useRef(0);
   /** Plusieurs actions possibles sur la zone visée (Invoquer, Poser…) : petit menu sur la zone. */
-  const [dropMenu, setDropMenu] = useState<{ zone: string; actions: Action[] } | null>(null);
+  const [dropMenu, setDropMenu] = useState<{ zone: string; actions: Action[]; positions: (number | null)[] } | null>(null);
   /** Carte lâchée sur une zone : elle y reste jusqu'à la réponse du moteur (ou l'abandon du menu). */
   const held = useRef(false);
   const release = () => { if (held.current) sceneRef.current?.setDrag(null); held.current = false; };
@@ -145,8 +145,9 @@ export function PixiBoard(props: BoardProps) {
       const p = local(e);
       d.over = zoneAt(p.x, p.y, d.zones);
       // Moitié haute de la zone : face recto (Attaque, Activer) ; moitié basse : Poser, ou Défense.
-      const r = d.over ? layout?.zones.get(d.over) : null;
-      const bottom = !!r && p.y > r.y + r.h / 2;
+      // Limite : le milieu de la zone sur la table (projeté), là où la moitié teintée s'arrête.
+      const r = d.over ? layout?.flatZones.get(d.over) : null;
+      const bottom = !!r && p.y > layout!.project(r.x + r.w / 2, r.y + r.h / 2).y;
       const choice = d.over && r ? dropChoice(d.acts.get(d.over) ?? [], bottom) : null;
       d.choice = choice;
       sceneRef.current?.setDrag({
@@ -173,8 +174,8 @@ export function PixiBoard(props: BoardProps) {
       // Posée sur la zone, telle qu'elle sera, en attendant.
       held.current = true;
       sceneRef.current?.setDrag({ key: d.key, x: r.x + r.w / 2, y: r.y + r.h / 2, zones: [zone], over: zone, look: { faceDown: choice.faceDown, defense: choice.defense } });
-      if (choice.actions.length === 1) props.onDrop!(choice.actions[0]!, at, choice.position);
-      else setDropMenu({ zone, actions: choice.actions });
+      if (choice.actions.length === 1) props.onDrop!(choice.actions[0]!, at, choice.positions[0]);
+      else setDropMenu({ zone, actions: choice.actions, positions: choice.positions });
     },
     onPointerCancel: () => {
       if (drag.current?.active) { sceneRef.current?.setDrag(null); setHint(null); }
@@ -187,7 +188,7 @@ export function PixiBoard(props: BoardProps) {
       return (
         <div className="menu menu--up">
           {dropMenu.actions.map((a: Action, i) => (
-            <button key={i} className={`btn btn--${a.tone ?? "neutral"}`} onClick={(e) => { e.stopPropagation(); props.onDrop!(a, at); }}>
+            <button key={i} className={`btn btn--${a.tone ?? "neutral"}`} onClick={(e) => { e.stopPropagation(); props.onDrop!(a, at, dropMenu.positions[i]); }}>
               <ActionLabel label={a.label} />
             </button>
           ))}

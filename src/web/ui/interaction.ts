@@ -123,8 +123,8 @@ export interface DropChoice {
   /** Aperçu de la carte posée. */
   faceDown: boolean;
   defense: boolean;
-  /** Position imposée (Invocation Spéciale) : réponse toute faite quand le moteur la demande. */
-  position: number | null;
+  /** Position imposée pour chaque action (Invocation Spéciale) : réponse toute faite quand le moteur la demande. */
+  positions: (number | null)[];
 }
 
 /**
@@ -140,12 +140,12 @@ export function dropChoice(acts: readonly Action[], bottom: boolean): DropChoice
   if (ns || ss || mset) {
     const summons = [ns, ss].filter((a): a is Action => !!a);
     if (summons.length) top = { actions: summons, label: ns && !ss ? "Invocation · Attaque" : ss && !ns ? "Invocation Spéciale · Attaque" : "Invocation · Attaque",
-      faceDown: false, defense: false, position: ss && !ns ? OcgPosition.FACEUP_ATTACK : null };
-    if (mset) low = { actions: [mset], label: "Poser · Défense face verso", faceDown: true, defense: true, position: null };
-    else if (ss) low = { actions: [ss], label: "Invocation Spéciale · Défense", faceDown: false, defense: true, position: OcgPosition.FACEUP_DEFENSE };
+      faceDown: false, defense: false, positions: summons.map((a) => (a === ss ? OcgPosition.FACEUP_ATTACK : null)) };
+    if (mset) low = { actions: [mset], label: "Poser · Défense face verso", faceDown: true, defense: true, positions: [null] };
+    else if (ss) low = { actions: [ss], label: "Invocation Spéciale · Défense", faceDown: false, defense: true, positions: [OcgPosition.FACEUP_DEFENSE] };
   } else {
-    if (act) top = { actions: [act], label: "Activer", faceDown: false, defense: false, position: null };
-    if (sset) low = { actions: [sset], label: "Poser face verso", faceDown: true, defense: false, position: null };
+    if (act) top = { actions: [act], label: "Activer", faceDown: false, defense: false, positions: [null] };
+    if (sset) low = { actions: [sset], label: "Poser face verso", faceDown: true, defense: false, positions: [null] };
   }
   const pick = (bottom ? low : top) ?? top ?? low;
   if (!pick) return null;
