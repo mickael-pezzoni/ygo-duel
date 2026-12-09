@@ -7,6 +7,7 @@ import {
   OcgMessageType,
   OcgResponseType,
   SelectBattleCMDAction,
+  OcgPosition,
   OcgType,
   SelectIdleCMDAction,
   type SelectFieldPlace,
@@ -110,6 +111,46 @@ export function dropActions(actions: readonly Action[], type: number, location: 
         return false;
     }
   });
+}
+
+/** Choix fait par un glisser-déposer, selon la moitié de la zone visée. */
+export interface DropChoice {
+  /** Une action ; plusieurs (Invocation Normale ou Spéciale) : petit menu au lâcher. */
+  actions: Action[];
+  /** Ce qui va se passer (affiché sous la carte), et l'autre possibilité de la zone. */
+  label: string;
+  other: string | null;
+  /** Aperçu de la carte posée. */
+  faceDown: boolean;
+  defense: boolean;
+  /** Position imposée (Invocation Spéciale) : réponse toute faite quand le moteur la demande. */
+  position: number | null;
+}
+
+/**
+ * Glisser-déposer : moitié haute de la zone = face recto (Invocation en Attaque, Activer), moitié basse = Poser
+ * (face verso), ou Défense face recto pour une Invocation Spéciale. Une seule possibilité : toute la zone la donne.
+ */
+export function dropChoice(acts: readonly Action[], bottom: boolean): DropChoice | null {
+  const by = (k: SelectIdleCMDAction) => acts.find((a) => a.response.type === OcgResponseType.SELECT_IDLECMD && a.response.action === k);
+  const ns = by(SelectIdleCMDAction.SELECT_SUMMON), ss = by(SelectIdleCMDAction.SELECT_SPECIAL_SUMMON);
+  const mset = by(SelectIdleCMDAction.SELECT_MONSTER_SET), sset = by(SelectIdleCMDAction.SELECT_SPELL_SET), act = by(SelectIdleCMDAction.SELECT_ACTIVATE);
+  type Opt = Omit<DropChoice, "other">;
+  let top: Opt | null = null, low: Opt | null = null;
+  if (ns || ss || mset) {
+    const summons = [ns, ss].filter((a): a is Action => !!a);
+    if (summons.length) top = { actions: summons, label: ns && !ss ? "Invocation · Attaque" : ss && !ns ? "Invocation Spéciale · Attaque" : "Invocation · Attaque",
+      faceDown: false, defense: false, position: ss && !ns ? OcgPosition.FACEUP_ATTACK : null };
+    if (mset) low = { actions: [mset], label: "Poser · Défense face verso", faceDown: true, defense: true, position: null };
+    else if (ss) low = { actions: [ss], label: "Invocation Spéciale · Défense", faceDown: false, defense: true, position: OcgPosition.FACEUP_DEFENSE };
+  } else {
+    if (act) top = { actions: [act], label: "Activer", faceDown: false, defense: false, position: null };
+    if (sset) low = { actions: [sset], label: "Poser face verso", faceDown: true, defense: false, position: null };
+  }
+  const pick = (bottom ? low : top) ?? top ?? low;
+  if (!pick) return null;
+  const alt = pick === top ? low : top;
+  return { ...pick, other: alt ? `${pick === top ? "Plus bas" : "Plus haut"} : ${alt.label}` : null };
 }
 
 /** Cartes proposées par une demande de sélection, dans l'ordre des indices de réponse. */

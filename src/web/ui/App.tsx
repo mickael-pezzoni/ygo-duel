@@ -304,7 +304,8 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
   onManageDecks(): void;
   onStart(options: Omit<StartOptions, "seed" | "aiDelay">): void;
 }) {
-  const custom = useAccount().decks;
+  // Decks sans aucune carte : impossible de lancer un duel avec, ils ne sont pas proposés.
+  const custom = useAccount().decks.filter((d) => d.main.length > 0);
   // Exemples rangés par format (Libre, puis Edison, GOAT…), comme dans la liste.
   const fmtRank = (d: DeckInfo) => FORMATS.findIndex((f) => f.id === formatInfo(d.format).id);
   const builtIn = [...examples].sort((a, b) => fmtRank(a) - fmtRank(b));
@@ -596,9 +597,19 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
 
   /** Zone où une carte de la main a été lâchée : réponse toute trouvée quand le moteur demande où la poser. */
   const dropPlace = useRef<SelectFieldPlace | null>(null);
+  /** Position choisie par le glisser (Invocation Spéciale en Attaque ou en Défense). */
+  const dropPosition = useRef<number | null>(null);
   // Placement automatique de nos propres cartes (les choix de zone adverse restent manuels).
   useEffect(() => {
-    if (request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD) dropPlace.current = null;
+    if (request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD) {
+      dropPlace.current = null;
+      dropPosition.current = null;
+    }
+    if (request?.type === OcgMessageType.SELECT_POSITION && dropPosition.current !== null) {
+      const position = dropPosition.current;
+      dropPosition.current = null;
+      if (request.positions & position) return send({ type: OcgResponseType.SELECT_POSITION, position } as DuelResponse);
+    }
     if (request?.type !== OcgMessageType.SELECT_PLACE || !freePlaces?.length) return;
     const drop = dropPlace.current;
     dropPlace.current = null;
@@ -704,8 +715,9 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
           openMenu={openMenu} onCard={onCard}
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
           onAction={(a: Action) => send(a.response)}
-          onDrop={(a: Action, r: CardRef) => {
+          onDrop={(a: Action, r: CardRef, position?: number | null) => {
             dropPlace.current = { player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence };
+            dropPosition.current = position ?? null;
             send(a.response);
           }}
           onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}

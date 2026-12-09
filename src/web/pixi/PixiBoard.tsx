@@ -7,7 +7,7 @@ import { OcgLocation, OcgResponseType, SelectIdleCMDAction } from "@n1xx1/ocgcor
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode } from "react";
 import { ActionLabel } from "../ui/icons.tsx";
 import type { BoardProps } from "../ui/Board.tsx";
-import { dropActions, type Action, type CardRef } from "../ui/interaction.ts";
+import { dropActions, dropChoice, type Action, type CardRef, type DropChoice } from "../ui/interaction.ts";
 import type { SeenCard } from "../protocol.ts";
 import { BoardScene, setCurrentScene, slotKey, type Layout, type Rect } from "./scene.ts";
 
@@ -69,8 +69,10 @@ export function PixiBoard(props: BoardProps) {
   // --- Glisser-déposer d'une carte de la main sur une zone ---
   const drag = useRef<{
     key: string; id: number; sx: number; sy: number; active: boolean;
-    zones: string[]; over: string | null; acts: Map<string, Action[]>;
+    zones: string[]; over: string | null; acts: Map<string, Action[]>; choice: DropChoice | null;
   } | null>(null);
+  /** Ce que donnera le lâcher, affiché sous la carte tenue (zone visée, texte, autre possibilité). */
+  const [hint, setHint] = useState<{ zone: string; label: string; other: string | null } | null>(null);
   /** Fin d'un glisser : le clic qui suit ne doit pas ouvrir le menu de la carte. */
   const dropped = useRef(0);
   /** Plusieurs actions possibles sur la zone visée (Invoquer, Poser…) : petit menu sur la zone. */
@@ -124,13 +126,13 @@ export function PixiBoard(props: BoardProps) {
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
       if (e.button !== 0) return;
       const info = dropInfo(key, card);
-      drag.current = info ? { key, id: e.pointerId, sx: e.clientX, sy: e.clientY, active: false, over: null, ...info } : null;
+      drag.current = info ? { key, id: e.pointerId, sx: e.clientX, sy: e.clientY, active: false, over: null, choice: null, ...info } : null;
     },
     onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => {
       const d = drag.current;
       if (!d || e.pointerId !== d.id) return;
       // Bouton relâché hors de la carte (avant le début du glisser) : rien n'est tenu.
-      if (e.buttons === 0) { if (d.active) sceneRef.current?.setDrag(null); drag.current = null; return; }
+      if (e.buttons === 0) { if (d.active) { sceneRef.current?.setDrag(null); setHint(null); } drag.current = null; return; }
       if (!d.active) {
         // Au-delà de la tolérance de l'appui long (touch.ts), pour que la fiche agrandie ne s'ouvre pas en plein glisser.
         if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 12) return;
@@ -142,7 +144,15 @@ export function PixiBoard(props: BoardProps) {
       }
       const p = local(e);
       d.over = zoneAt(p.x, p.y, d.zones);
-      sceneRef.current?.setDrag({ key: d.key, x: p.x, y: p.y, zones: d.zones, over: d.over });
+      // Moitié haute de la zone : face recto (Attaque, Activer) ; moitié basse : Poser, ou Défense.
+      const r = d.over ? layout?.zones.get(d.over) : null;
+      const choice = d.over && r ? dropChoice(d.acts.get(d.over) ?? [], p.y > r.y + r.h / 2) : null;
+      d.choice = choice;
+      sceneRef.current?.setDrag({ key: d.key, x: p.x, y: p.y, zones: d.zones, over: d.over, look: choice && { faceDown: choice.faceDown, defense: choice.defense } });
+      setHint((h) => {
+        if (!choice || !d.over) return null;
+        return h?.zone === d.over && h.label === choice.label ? h : { zone: d.over, label: choice.label, other: choice.other };
+      });
     },
     onPointerUp: (e: ReactPointerEvent<HTMLDivElement>) => {
       const d = drag.current;
@@ -150,19 +160,19 @@ export function PixiBoard(props: BoardProps) {
       drag.current = null;
       if (!d.active) return;
       dropped.current = Date.now();
-      const zone = d.over;
+      setHint(null);
+      const zone = d.over, choice = d.choice;
       const at = zone ? parseKey(zone) : null;
-      const acts = zone ? d.acts.get(zone) ?? [] : [];
       const r = zone ? layout?.zones.get(zone) : null;
-      if (!zone || !at || !acts.length || !r) return sceneRef.current?.setDrag(null);
-      // Posée sur la zone, en attendant.
+      if (!zone || !at || !choice || !r) return sceneRef.current?.setDrag(null);
+      // Posée sur la zone, telle qu'elle sera, en attendant.
       held.current = true;
-      sceneRef.current?.setDrag({ key: d.key, x: r.x + r.w / 2, y: r.y + r.h / 2, zones: [zone], over: zone });
-      if (acts.length === 1) props.onDrop!(acts[0]!, at);
-      else setDropMenu({ zone, actions: acts });
+      sceneRef.current?.setDrag({ key: d.key, x: r.x + r.w / 2, y: r.y + r.h / 2, zones: [zone], over: zone, look: { faceDown: choice.faceDown, defense: choice.defense } });
+      if (choice.actions.length === 1) props.onDrop!(choice.actions[0]!, at, choice.position);
+      else setDropMenu({ zone, actions: choice.actions });
     },
     onPointerCancel: () => {
-      if (drag.current?.active) sceneRef.current?.setDrag(null);
+      if (drag.current?.active) { sceneRef.current?.setDrag(null); setHint(null); }
       drag.current = null;
     },
   });
@@ -221,6 +231,15 @@ export function PixiBoard(props: BoardProps) {
           onClick={place ? () => props.onPlace(at) : undefined}>
           {card && cardHit(card, at, key)}
           {menu(key, at)}
+        </div>,
+      );
+    }
+    const hr = hint ? layout.zones.get(hint.zone) : null;
+    if (hint && hr) {
+      hits.push(
+        <div key="drophint" className="pxdrophint" style={{ left: hr.x + hr.w / 2, top: hr.y - 10 }}>
+          <b>{hint.label}</b>
+          {hint.other && <small>{hint.other}</small>}
         </div>,
       );
     }

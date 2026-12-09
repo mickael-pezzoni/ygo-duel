@@ -554,7 +554,8 @@ function WaitingRoom({ code, party, seat, builtIn, conn, connecting, onLeave }: 
   code: string; party: PartyView; seat: 0 | 1; builtIn: DeckInfo[]; conn: PartyConnection; connecting: boolean; onLeave(): void;
 }) {
   const account = useAccount();
-  const custom = account.decks;
+  // Decks sans aucune carte : impossible de lancer un duel avec, ils ne sont pas proposés.
+  const custom = useMemo(() => account.decks.filter((d) => d.main.length > 0), [account.decks]);
   const all = useMemo(() => [...builtIn, ...custom], [builtIn, custom]);
   const me = party.seats[seat]!;
   const other = party.seats[(1 - seat) as 0 | 1];
