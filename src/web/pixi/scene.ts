@@ -752,7 +752,7 @@ export class BoardScene {
   onLayout: ((l: Layout) => void) | null = null;
 
   constructor() {
-    this.world.addChild(this.matLayer, this.backdrop, this.ambient, this.zoneLayer, this.highlight, this.cardLayer, this.dropHalves, this.standLayer, this.fxLayer);
+    this.world.addChild(this.matLayer, this.backdrop, this.ambient, this.zoneLayer, this.highlight, this.dropHalves, this.cardLayer, this.standLayer, this.fxLayer);
     this.root.addChild(this.world, this.topLayer);
     this.highlight.addChild(this.freeGfx, this.chosenGfx, this.dropGfx);
     this.cardLayer.sortableChildren = true;
