@@ -876,17 +876,10 @@ export class BoardScene {
       this.dropHalves.clear();
       const r = d.over ? l.flatZones.get(d.over) : null;
       if (r && d.half) {
-        // Pas de second cadre (la zone est déjà détourée) : la moitié qui décide est teintée,
-        // et un trait pointillé marque la limite, un peu plus large que la zone pour rester visible sous la carte.
+        // Pas de second cadre (la zone est déjà détourée) : seule la moitié qui décide est teintée.
         const mid = r.y + r.h / 2;
         const on = d.half === "top" ? { x: r.x, y: r.y, w: r.w, h: r.h / 2 } : { x: r.x, y: mid, w: r.w, h: r.h / 2 };
         this.dropHalves.poly(projRoundRect(l, on, 6, 2)).fill({ color: COLORS.gold, alpha: 0.26 });
-        const x0 = r.x - 14, x1 = r.x + r.w + 14, dash = 6, gap = 4;
-        for (let x = x0; x < x1; x += dash + gap) {
-          const a = l.project(x, mid), b = l.project(Math.min(x + dash, x1), mid);
-          this.dropHalves.moveTo(a.x, a.y).lineTo(b.x, b.y);
-        }
-        this.dropHalves.stroke({ width: 2, color: COLORS.gold, alpha: 0.95 });
       }
     }
     // Aperçu : la carte telle qu'elle sera posée (face verso, en défense…).
