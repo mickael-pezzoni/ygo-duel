@@ -704,6 +704,8 @@ export interface DragState {
   over: string | null;
   /** Aperçu de la carte posée ; absent : telle qu'en main. */
   look?: { faceDown: boolean; defense: boolean } | null;
+  /** Moitié de la zone visée qui décide (Attaque en haut, Défense en bas) ; null : toute la zone. */
+  half?: "top" | "bottom" | null;
 }
 
 export class BoardScene {
@@ -732,6 +734,8 @@ export class BoardScene {
   private chosenGfx = new Graphics();
   /** Glisser-déposer : zones où la carte peut aller, et celle sous le pointeur. */
   private dropGfx = new Graphics();
+  /** Les deux moitiés de la zone visée, dessinées par-dessus la carte tenue (on voit où passe la limite). */
+  private dropHalves = new Graphics();
   private drag: DragState | null = null;
   private backdropCode = 0;
   private hover: string | null = null;
@@ -748,7 +752,7 @@ export class BoardScene {
   onLayout: ((l: Layout) => void) | null = null;
 
   constructor() {
-    this.world.addChild(this.matLayer, this.backdrop, this.ambient, this.zoneLayer, this.highlight, this.cardLayer, this.standLayer, this.fxLayer);
+    this.world.addChild(this.matLayer, this.backdrop, this.ambient, this.zoneLayer, this.highlight, this.cardLayer, this.dropHalves, this.standLayer, this.fxLayer);
     this.root.addChild(this.world, this.topLayer);
     this.highlight.addChild(this.freeGfx, this.chosenGfx, this.dropGfx);
     this.cardLayer.sortableChildren = true;
@@ -851,6 +855,7 @@ export class BoardScene {
     if (!l) return;
     if (!d) {
       this.dropGfx.clear();
+      this.dropHalves.clear();
       if (prev && this.props) this.sync();
       return;
     }
@@ -866,6 +871,16 @@ export class BoardScene {
       }
       const n = this.nodes.get(d.key), r = d.over ? l.flatZones.get(d.over) : null;
       if (n) applyTilt(n.tilt, r ? l.project(r.x + r.w / 2, r.y + r.h / 2) : undefined);
+    }
+    if (!prev || prev.over !== d.over || prev.half !== d.half) {
+      this.dropHalves.clear();
+      const r = d.over ? l.flatZones.get(d.over) : null;
+      if (r && d.half) {
+        const top = { x: r.x, y: r.y, w: r.w, h: r.h / 2 }, low = { x: r.x, y: r.y + r.h / 2, w: r.w, h: r.h / 2 };
+        const on = d.half === "top" ? top : low, off = d.half === "top" ? low : top;
+        this.dropHalves.poly(projRoundRect(l, off, 6, 2)).fill({ color: 0xffffff, alpha: 0.05 }).stroke({ width: 1.5, color: 0xffffff, alpha: 0.45 });
+        this.dropHalves.poly(projRoundRect(l, on, 6, 2)).fill({ color: COLORS.gold, alpha: 0.16 }).stroke({ width: 3, color: COLORS.gold, alpha: 1 });
+      }
     }
     // Aperçu : la carte telle qu'elle sera posée (face verso, en défense…).
     const look = d.look ?? { faceDown: false, defense: false };

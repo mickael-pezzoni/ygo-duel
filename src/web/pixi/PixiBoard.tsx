@@ -146,9 +146,14 @@ export function PixiBoard(props: BoardProps) {
       d.over = zoneAt(p.x, p.y, d.zones);
       // Moitié haute de la zone : face recto (Attaque, Activer) ; moitié basse : Poser, ou Défense.
       const r = d.over ? layout?.zones.get(d.over) : null;
-      const choice = d.over && r ? dropChoice(d.acts.get(d.over) ?? [], p.y > r.y + r.h / 2) : null;
+      const bottom = !!r && p.y > r.y + r.h / 2;
+      const choice = d.over && r ? dropChoice(d.acts.get(d.over) ?? [], bottom) : null;
       d.choice = choice;
-      sceneRef.current?.setDrag({ key: d.key, x: p.x, y: p.y, zones: d.zones, over: d.over, look: choice && { faceDown: choice.faceDown, defense: choice.defense } });
+      sceneRef.current?.setDrag({
+        key: d.key, x: p.x, y: p.y, zones: d.zones, over: d.over, look: choice && { faceDown: choice.faceDown, defense: choice.defense },
+        // Deux possibilités sur la zone : ses deux moitiés sont dessinées.
+        half: choice?.other ? (bottom ? "bottom" : "top") : null,
+      });
       setHint((h) => {
         if (!choice || !d.over) return null;
         return h?.zone === d.over && h.label === choice.label ? h : { zone: d.over, label: choice.label, other: choice.other };
