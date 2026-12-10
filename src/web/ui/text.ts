@@ -135,3 +135,49 @@ export function describeEffect(desc: bigint, cards: CardIndex, fallback: string)
 export function cardName(code: number, cards: CardIndex): string {
   return code ? cards.get(code)?.name ?? `#${code}` : "Carte cachée";
 }
+
+/** Questions oui / non posées par le moteur lui-même (textes « !system » d'EDOPro), en clair. */
+const SYSTEM_YESNO: Record<number, { question: string; context?: string; yes?: string; no?: string }> = {
+  30: { question: "Continuer l'attaque ?", context: "Le terrain adverse a changé", yes: "Continuer l'attaque", no: "Arrêter" },
+  31: { question: "Attaquer directement ?", yes: "Attaque directe" },
+  32: { question: "Faire une autre Battle Phase ?" },
+  90: { question: "Invoquer Normalement sans Sacrifice ?" },
+  91: { question: "Utiliser votre Invocation Normale supplémentaire ?" },
+  92: { question: "Utiliser un monstre de l'adversaire ?" },
+  93: { question: "Continuer à choisir des matériels ?", yes: "Continuer", no: "Terminer" },
+  94: { question: "Activer l'effet de cette carte maintenant ?", yes: "Activer" },
+  95: { question: "Utiliser cet effet ?" },
+  96: { question: "Utiliser un effet pour éviter la destruction ?" },
+  97: { question: "Placer la carte dans la Zone Magie & Piège ?" },
+  98: { question: "Appliquer un effet qui remplace le coût ?" },
+  200: { question: "Utiliser cet effet ?" },
+  202: { question: "Regarder le terrain ?" },
+  203: { question: "Activer une carte ou un effet ?", yes: "Activer" },
+  210: { question: "Continuer à choisir des cartes ?", yes: "Continuer", no: "Terminer" },
+  218: { question: "Payer les LP avec un autre effet à la place ?" },
+  219: { question: "Détacher les Matériels Xyz avec un autre effet à la place ?" },
+  220: { question: "Retirer les compteurs avec un autre effet à la place ?" },
+  221: { question: "Activer cet effet de déclenchement ?", yes: "Activer" },
+  222: { question: "Activer un effet de déclenchement ?", yes: "Activer" },
+};
+
+export interface YesNoText { context: string; question: string; yes: string; no: string }
+
+/** Demande SELECT_YESNO : texte de la carte qui la pose, sinon question système, jamais un « Confirmer ? » nu. */
+export function yesNoText(desc: bigint, cards: CardIndex): YesNoText {
+  const code = Number(desc >> 20n);
+  const index = Number(desc & 0xfffffn);
+  if (code) {
+    const name = cardName(code, cards);
+    const text = cards.get(code)?.strings[index];
+    const question = text ? (/[?？]\s*$/.test(text) ? text : `${text.trim()} ?`) : `Utiliser l'effet de « ${name} » ?`;
+    return { context: `Effet de « ${name} »`, question, yes: "Oui", no: "Non" };
+  }
+  const sys = SYSTEM_YESNO[index];
+  return {
+    context: sys?.context ?? "Choix facultatif",
+    question: sys?.question ?? "Accepter ce choix ?",
+    yes: sys?.yes ?? "Oui",
+    no: sys?.no ?? "Non",
+  };
+}
