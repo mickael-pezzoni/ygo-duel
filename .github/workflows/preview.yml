@@ -1,4 +1,4 @@
-# Preview Cloudflare (Worker Previews) : à chaque push sur une branche autre que master/main, la branche est déployée
+# Preview Cloudflare (Worker Previews) : à chaque push sur une branche autre que main, la branche est déployée
 # dans sa propre preview, isolée de la production (base D1 « ygo-duel-preview », parties en ligne à part).
 # Branche supprimée : sa preview l'est aussi. Plan gratuit : 100 previews au plus.
 # Secret du dépôt nécessaire : CLOUDFLARE_API_TOKEN (modèle « Modifier les Workers Cloudflare »).

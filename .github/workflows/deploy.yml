@@ -1,10 +1,10 @@
-# Production Cloudflare : tout push (ou merge) sur master est construit puis déployé (wrangler deploy).
+# Production Cloudflare : tout push (ou merge) sur main est construit puis déployé (wrangler deploy).
 # Secret du dépôt nécessaire : CLOUDFLARE_API_TOKEN (modèle « Modifier les Workers Cloudflare »).
 name: Déploiement en production
 
 on:
   push:
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
 
 # Un seul déploiement à la fois ; un push plus récent attend la fin du précédent.
