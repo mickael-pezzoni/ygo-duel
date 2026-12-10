@@ -163,11 +163,11 @@ export function PromptPanel(props: PromptPanelProps) {
       body = (
         <>
           <p className="prompt__help">
-            {sel.single ? "Cliquez sur la carte (sur le terrain ou ci-dessous)." : `Sélection : ${sel.progress} — cliquez sur les cartes puis validez.`}
+            {sel.single ? "Cliquez sur la carte (sur le terrain ou ci-dessous) puis validez." : `Sélection : ${sel.progress} — cliquez sur les cartes puis validez.`}
           </p>
           <CardList {...props} options={options} picked={(i) => props.selected.includes(i)} onPick={props.onToggle} />
           <div className="prompt__buttons">
-            {!sel.single && <button className="btn btn--primary" disabled={!sel.ok} onClick={() => props.onRespond(sel.submit)}>Valider</button>}
+            <button className="btn btn--primary" disabled={!sel.ok} onClick={() => props.onRespond(sel.submit)}>Valider</button>
             {sel.cancel && <button className="btn" onClick={() => props.onRespond(sel.cancel!)}>Annuler</button>}
           </div>
         </>

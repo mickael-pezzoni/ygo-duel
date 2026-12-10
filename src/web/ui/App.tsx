@@ -610,9 +610,9 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
     if (request.type === OcgMessageType.SELECT_CHAIN) return send({ type: OcgResponseType.SELECT_CHAIN, index: i });
     const max = request.type === OcgMessageType.SELECT_CARD || request.type === OcgMessageType.SELECT_TRIBUTE ? request.max
       : request.type === OcgMessageType.SELECT_SUM ? Infinity : 1;
-    // Une seule carte à choisir : le clic (sur le terrain ou dans la liste) suffit.
+    // Une seule carte à choisir : le clic la sélectionne (on peut en changer), un 2e clic sur elle ou « Valider » confirme.
     const single = selectionState(request, [i]);
-    if (single?.single && single.ok) return send(single.submit);
+    if (single?.single && single.ok && selected.length === 1 && selected[0] === i) return send(single.submit);
     setSelected((s) => s.includes(i) ? s.filter((x) => x !== i) : max === 1 ? [i] : s.length < max ? [...s, i] : s);
   };
   const selection = request ? selectionState(request, selected) : null;
@@ -829,7 +829,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
           <div className="boardprompt">
             <span className="boardprompt__title">{hintText(state.hint, "Choisissez")}</span>
             {selection && !selection.single && <span className="boardprompt__progress">{selection.progress}</span>}
-            {selection && !selection.single && (
+            {selection && (
               <button className="btn btn--primary" disabled={!selection.ok} onClick={() => send(selection.submit)}>Valider</button>
             )}
             {selection?.cancel && <button className="btn" onClick={() => send(selection.cancel!)}>Annuler</button>}
