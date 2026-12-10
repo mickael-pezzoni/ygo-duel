@@ -1,5 +1,5 @@
 /** Accueil : reprendre vite un duel contre l'IA, aller en ligne, retrouver ses decks. */
-import { ArrowRight, Globe, Layers, Swords, Users } from "lucide-react";
+import { ArrowRight, Globe, Layers, RotateCcw, Swords, Users } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import type { DeckInfo, StartOptions } from "../protocol.ts";
 import { formatInfo } from "../formats.ts";
@@ -45,20 +45,19 @@ export function Home({ examples, duelInProgress, onStart, navigate, footer }: {
         <div className="home__intro">
           <p className="home__eyebrow">{name ? `Bon retour, ${name}` : "Bienvenue, duelliste"}</p>
           <h2 className="home__title">Prêt pour le prochain duel&#160;?</h2>
-          <p className="home__lead">Lancez un duel contre l'IA en un clic, ou défiez un ami en ligne.</p>
+          <p className="home__lead">Choisissez vos decks pour affronter l'IA, ou défiez un ami en ligne.</p>
           <div className="home__cta">
             {duelInProgress ? (
               <button className="hbtn hbtn--gold" onClick={() => navigate({ page: "duel" })}><Swords {...ICON} />Reprendre le duel en cours</button>
             ) : (
-              <button className="hbtn hbtn--gold" disabled={!ready} onClick={() => onStart(startOptions(all, prefs))}><Swords {...ICON} />Duel rapide contre l'IA</button>
+              <button className="hbtn hbtn--gold" onClick={() => navigate({ page: "setup" })}><Swords {...ICON} />Duel contre l'IA</button>
             )}
             <button className="hbtn" onClick={() => navigate({ page: "online" })}><Globe {...ICON} />Jouer en ligne</button>
           </div>
           {ready && !duelInProgress && (
             <p className="home__deckline">
-              <b>{mine.name}</b> contre <b>{opp.name}</b> · {prefs.ai === "heuristic" ? "Stratège" : "Débutant"}
-              <span className="setup__dot">·</span>
-              <button className="linkbtn" onClick={() => navigate({ page: "setup" })}>changer</button>
+              <button className="linkbtn home__replay" onClick={() => onStart(startOptions(all, prefs))}><RotateCcw size={13} aria-hidden />Rejouer</button>
+              {" "}<b>{mine.name}</b> contre <b>{opp.name}</b> · {prefs.ai === "heuristic" ? "Stratège" : "Débutant"}
             </p>
           )}
           <AccountPill />

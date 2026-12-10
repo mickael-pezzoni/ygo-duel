@@ -151,3 +151,5 @@
   .app--shell .setup__title h2, .app--shell .online__title h2 { font-size: 28px; }
   .app--shell .gallery { padding: 18px 16px 32px; }
 }
+
+.home__replay { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
