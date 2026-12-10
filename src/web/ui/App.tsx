@@ -64,7 +64,7 @@ export function App() {
   /** Le plateau est affiché (contre l'IA, ou en ligne dans la page de la partie). */
   const onBoard = inDuel && (state.online ? route.page === "party" : view === "play");
   // Adresse et état du duel accordés : /duel reprend le duel sauvegardé (ou renvoie à la préparation),
-  // / pendant un duel mène au duel.
+  // /ia pendant un duel mène au duel (/ reste l'accueil).
   useEffect(() => {
     if (state.status === "loading" || state.status === "error") return;
     if (route.page === "duel" && state.status === "setup" && !resume()) navigate({ page: "setup" }, { replace: true });
@@ -160,8 +160,9 @@ export function App() {
         <Setup decks={state.decks} loadMs={state.loadMs} error={state.setupError} onStart={launch} onManageDecks={() => navigate({ page: "decks", deckId: null })} />
       )}
       {route.page === "home" && state.status !== "loading" && state.status !== "error" && (
-        <Home examples={state.decks} duelInProgress={state.status === "playing" && !state.online} onStart={launch} navigate={navigate}
-          footer={<InstallLink />} />
+        <Home examples={state.decks} playing={state.status === "playing" ? (state.online ? "online" : "ai") : null} invites={invites}
+          onStart={launch} onSetup={() => { if (state.status === "ended" && !state.online) toSetup(); else navigate({ page: "setup" }); }}
+          navigate={navigate} footer={<InstallLink />} />
       )}
       {route.page === "online" && state.status !== "loading" && state.status !== "error" && (
         <OnlineLobby onOpenParty={(code) => navigate({ page: "party", code })} />
@@ -331,7 +332,7 @@ export function useSetupDecks(examples: DeckInfo[]) {
 }
 
 /** Choix enregistrés, ramenés aux decks qui existent encore (sinon : votre dernier deck contre un exemple). */
-export function setupPrefs(all: DeckInfo[], builtIn: DeckInfo[], custom: DeckInfo[], aiDeckFor: (mine: string, current: string) => string): SetupPrefs {
+export function setupPrefs(all: DeckInfo[], builtIn: DeckInfo[], custom: DeckInfo[], aiDeckFor: (mine: string, current: string) => string): SetupPrefs & { saved: boolean } {
   let saved: Partial<SetupPrefs> = {};
   try { saved = JSON.parse(localStorage.getItem(SETUP_KEY) ?? "{}") as Partial<SetupPrefs>; } catch { /* rien d'enregistré */ }
   const exists = (id: string | undefined): id is string => !!id && all.some((d) => d.id === id);
@@ -339,7 +340,7 @@ export function setupPrefs(all: DeckInfo[], builtIn: DeckInfo[], custom: DeckInf
   const oppDeck = exists(saved.oppDeck) ? saved.oppDeck : aiDeckFor(myDeck, builtIn[1]?.id ?? builtIn[0]?.id ?? "");
   const first = saved.first === "yes" || saved.first === "no" ? saved.first : "random";
   const ai: PlayerKind = saved.ai === "random" ? "random" : "heuristic";
-  return { myDeck, oppDeck, first, ai };
+  return { myDeck, oppDeck, first, ai, saved: exists(saved.myDeck) && exists(saved.oppDeck) };
 }
 
 /** Options du duel à partir des choix : règles du format de votre deck. */
@@ -369,8 +370,6 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
   const setMyDeck = (id: string) => { setMine(id); setOppDeck((cur) => aiDeckFor(id, cur)); };
   const [first, setFirst] = useState<"yes" | "no" | "random">(saved.first);
   const [ai, setAi] = useState<PlayerKind>(saved.ai);
-  // Choix gardés pour le prochain passage (et le « Duel rapide » de l'accueil).
-  useEffect(() => { saveSetupPrefs({ myDeck, oppDeck, first, ai }); }, [myDeck, oppDeck, first, ai]);
 
   // Règles du duel : celles du format de votre deck.
   const myFormat = formatInfo(all.find((x) => x.id === myDeck)?.format);
@@ -416,7 +415,12 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
         Formats différents ({myFormat.label} / {oppFormat.label}) : le duel suit les règles de votre deck.
       </p>
       {error && <p className="setup__error"><TriangleAlert {...ICON} /> {error}</p>}
-      <button className="duelbtn" onClick={() => onStart(startOptions(all, { myDeck, oppDeck, first, ai }))}>Duel !</button>
+      <button className="duelbtn" onClick={() => {
+        // Choix gardés pour le prochain passage (et le « Rejouer » de l'accueil).
+        const prefs: SetupPrefs = { myDeck, oppDeck, first, ai };
+        saveSetupPrefs(prefs);
+        onStart(startOptions(all, prefs));
+      }}>Duel !</button>
       <p className="setup__note" title={`Moteur EDOPro prêt en ${loadMs} ms`}>
         {myFormat.id === "libre" ? "" : `${myFormat.label} · `}{RULES_LABEL[myFormat.rules]}
         <span className="setup__dot">·</span>

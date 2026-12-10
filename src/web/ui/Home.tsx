@@ -8,25 +8,30 @@ import { ICON } from "./icons.tsx";
 import { useAccount } from "./account.ts";
 import { AccountPill } from "./AccountPanel.tsx";
 import { DeckFan, setupPrefs, startOptions, useSetupDecks } from "./App.tsx";
-import { useInviteCount, usePlayerName } from "./Online.tsx";
+import { usePlayerName } from "./Online.tsx";
 import type { Route } from "./router.ts";
 
-export function Home({ examples, duelInProgress, onStart, navigate, footer }: {
+export function Home({ examples, playing, invites, onStart, onSetup, navigate, footer }: {
   examples: DeckInfo[];
-  /** Un duel contre l'IA est en cours : le bouton principal y ramène. */
-  duelInProgress: boolean;
+  /** Duel en cours : contre l'IA (le bouton principal y ramène) ou en ligne (pas de « Rejouer », qui l'arrêterait). */
+  playing: "ai" | "online" | null;
+  /** Invitations à des parties et demandes d'amis en attente (pastille de l'onglet « En ligne »). */
+  invites: number;
   onStart(options: Omit<StartOptions, "seed" | "aiDelay">): void;
+  /** Écran de choix des decks (en quittant l'écran de fin d'un duel terminé). */
+  onSetup(): void;
   navigate(r: Route): void;
   footer?: ReactNode;
 }) {
   const account = useAccount();
   const { name } = usePlayerName();
-  const invites = useInviteCount();
+  const duelInProgress = playing === "ai";
   const { builtIn, custom, all, aiDeckFor } = useSetupDecks(examples);
   const prefs = setupPrefs(all, builtIn, custom, aiDeckFor);
   const mine = all.find((d) => d.id === prefs.myDeck);
   const opp = all.find((d) => d.id === prefs.oppDeck);
-  const ready = !!mine && !!opp;
+  // « Rejouer » : seulement un duel déjà choisi (pas les decks proposés par défaut), et jamais pendant un duel.
+  const canReplay = prefs.saved && !!mine && !!opp && playing === null;
 
   // Parties publiques : un coup d'œil, sans rafraîchir en continu (le hall s'en charge).
   const [publicCount, setPublicCount] = useState<number | null>(null);
@@ -50,11 +55,11 @@ export function Home({ examples, duelInProgress, onStart, navigate, footer }: {
             {duelInProgress ? (
               <button className="hbtn hbtn--gold" onClick={() => navigate({ page: "duel" })}><Swords {...ICON} />Reprendre le duel en cours</button>
             ) : (
-              <button className="hbtn hbtn--gold" onClick={() => navigate({ page: "setup" })}><Swords {...ICON} />Duel contre l'IA</button>
+              <button className="hbtn hbtn--gold" onClick={onSetup}><Swords {...ICON} />Duel contre l'IA</button>
             )}
             <button className="hbtn" onClick={() => navigate({ page: "online" })}><Globe {...ICON} />Jouer en ligne</button>
           </div>
-          {ready && !duelInProgress && (
+          {canReplay && (
             <p className="home__deckline">
               <button className="linkbtn home__replay" onClick={() => onStart(startOptions(all, prefs))}><RotateCcw size={13} aria-hidden />Rejouer</button>
               {" "}<b>{mine.name}</b> contre <b>{opp.name}</b> · {prefs.ai === "heuristic" ? "Stratège" : "Débutant"}
@@ -87,9 +92,9 @@ export function Home({ examples, duelInProgress, onStart, navigate, footer }: {
         <button className="htile" onClick={() => navigate({ page: "online" })}>
           <span className="htile__label"><Users size={14} aria-hidden />Amis</span>
           <b className="htile__big">
-            {account.status !== "user" ? "Avec un compte" : invites === 0 ? "Pas d'invitation" : invites === 1 ? "1 invitation" : `${invites} invitations`}
+            {account.status !== "user" ? "Avec un compte" : invites === 0 ? "Rien en attente" : `${invites} en attente`}
           </b>
-          <span className="htile__text">{account.status !== "user" ? "Ajoutez des amis et invitez-les en un clic." : "Invitez vos amis dans une partie."}</span>
+          <span className="htile__text">{account.status !== "user" ? "Ajoutez des amis et invitez-les en un clic." : invites ? "Invitations à jouer et demandes d'amis." : "Invitez vos amis dans une partie."}</span>
           <span className="htile__go">{invites ? "Répondre" : "Voir mes amis"}<ArrowRight size={14} aria-hidden /></span>
         </button>
       </section>
