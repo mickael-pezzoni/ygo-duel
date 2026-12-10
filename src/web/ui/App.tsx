@@ -774,9 +774,11 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
   return (
     <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}
       onContextMenu={(e) => {
-        const onCardEl = (e.target as HTMLElement).closest(".card") !== null;
-        // Clic droit hors d'une carte pendant une demande « activer ou pas ? » : répond non, pour passer vite.
-        if (!onCardEl && declineResponse && !usingTouch()) { e.preventDefault(); send(declineResponse); return; }
+        const target = e.target as HTMLElement;
+        const onCardEl = target.closest(".card") !== null;
+        // Clic droit sur le plateau (hors d'une carte) pendant une demande « activer ou pas ? » : répond non, pour passer vite.
+        // Pas ailleurs (journal, fiches…), pour garder le menu du navigateur là où on copie du texte.
+        if (!onCardEl && declineResponse && !usingTouch() && target.closest(".duel__board")) { e.preventDefault(); send(declineResponse); return; }
         if (!onCardEl || hover === null || !cards.has(hover)) return;
         e.preventDefault();
         setCtxMenu({ code: hover, x: e.clientX, y: e.clientY });
