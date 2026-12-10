@@ -30,7 +30,7 @@ const ago = (t: number) => {
 };
 
 /** Nom sous lequel on joue : pseudo du compte, ou pseudo gardé dans le navigateur (null : à choisir). */
-function usePlayerName(): { name: string | null; account: boolean } {
+export function usePlayerName(): { name: string | null; account: boolean } {
   const account = useAccount();
   const [local, setLocal] = useState(loadPseudo);
   useEffect(() => {
@@ -106,7 +106,7 @@ export function OnlineLobby({ onOpenParty }: { onOpenParty(code: string): void }
   if (account.status === "checking") return <div className="center"><span className="spinner" /></div>;
 
   return (
-    <div className="online">
+    <div className="lobby">
       <div className="online__title">
         <h2>Jouer en ligne</h2>
         <p>Affrontez un ami ou un autre joueur : chacun avec son deck, en direct.</p>
@@ -331,7 +331,7 @@ export function PartyScreen({ code, builtIn, duel, renderDuel, onLeave, onActive
   if (account.status === "checking") return <div className="center"><span className="spinner" /></div>;
   if (!name) {
     return (
-      <div className="online">
+      <div className="lobby">
         <div className="online__title"><h2>Partie {showCode(code)}</h2></div>
         <PseudoGate account={isUser} />
       </div>
@@ -465,7 +465,7 @@ function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActiv
 
   if (cs.status === "closed" && !inDuel) {
     return (
-      <div className="online">
+      <div className="lobby">
         <div className="online__gate">
           <h3>Partie {showCode(code)}</h3>
           <p>{cs.error ?? "La connexion à la partie est fermée."}</p>

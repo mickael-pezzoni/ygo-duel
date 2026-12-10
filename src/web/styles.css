@@ -1887,7 +1887,7 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 }
 
 /* ===== Parties en ligne : hall ===== */
-.online { flex: 1; min-height: 0; overflow: auto; width: 100%; padding: 22px 16px 32px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+.lobby { flex: 1; min-height: 0; overflow: auto; width: 100%; padding: 22px 16px 32px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
 .online__title { text-align: center; }
 .online__title h2 {
   margin: 0; font-size: 30px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em;
