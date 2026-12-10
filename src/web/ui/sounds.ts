@@ -155,13 +155,38 @@ function env(c: AudioContext, at: number, peak: number, attack: number, decay: n
   return g;
 }
 
-function tone(c: AudioContext, o: { type?: OscillatorType; f0: number; f1?: number; at?: number; dur: number; vol: number; attack?: number }) {
+/** Courbe de saturation (tanh) : plus drive est grand, plus le son est écrasé et « sale ». */
+const curves = new Map<number, Float32Array>();
+function curve(drive: number): Float32Array {
+  let k = curves.get(drive);
+  if (!k) {
+    k = new Float32Array(1024);
+    for (let i = 0; i < k.length; i++) k[i] = Math.tanh(drive * ((i / (k.length - 1)) * 2 - 1)) / Math.tanh(drive);
+    curves.set(drive, k);
+  }
+  return k;
+}
+
+function tone(c: AudioContext, o: { type?: OscillatorType; f0: number; f1?: number; at?: number; dur: number; vol: number; attack?: number; drive?: number; lp?: number }) {
   const at = c.currentTime + (o.at ?? 0);
   const osc = c.createOscillator();
   osc.type = o.type ?? "sine";
   osc.frequency.setValueAtTime(o.f0, at);
   if (o.f1) osc.frequency.exponentialRampToValueAtTime(o.f1, at + o.dur);
-  osc.connect(env(c, at, o.vol, o.attack ?? 0.005, o.dur));
+  let out: AudioNode = osc;
+  if (o.drive) { // saturation, puis passe-bas pour garder le grain sans aigus criards
+    const sh = c.createWaveShaper();
+    sh.curve = curve(o.drive) as Float32Array<ArrayBuffer>;
+    sh.oversample = "2x";
+    out = out.connect(sh);
+  }
+  if (o.lp) {
+    const f = c.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.value = o.lp;
+    out = out.connect(f);
+  }
+  out.connect(env(c, at, o.vol, o.attack ?? 0.005, o.dur));
   osc.start(at);
   osc.stop(at + (o.attack ?? 0.005) + o.dur + 0.05);
 }
@@ -278,15 +303,21 @@ export function sfx(name: Sfx) {
       tone(c, { type: "sine", f0: 120, f1: 35, dur: 0.4, vol: 0.6 });
       noise(c, { type: "lowpass", f0: 2000, f1: 200, dur: 0.3, vol: 0.5 });
       break;
-    case "damage": // perte de LP
-      tone(c, { type: "square", f0: 330, f1: 140, dur: 0.32, vol: 0.09 });
-      tone(c, { type: "sine", f0: 110, f1: 55, dur: 0.3, vol: 0.35 });
+    case "damage": // perte de LP : coup sourd et saturé, comme un coup encaissé
+      noise(c, { type: "bandpass", f0: 2600, f1: 900, q: 1.1, dur: 0.04, vol: 0.7, attack: 0.001 }); // claquement d'attaque
+      tone(c, { type: "sine", f0: 170, f1: 38, dur: 0.38, vol: 0.9, attack: 0.002 }); // coup dans la poitrine
+      tone(c, { type: "sawtooth", f0: 110, f1: 42, dur: 0.32, vol: 0.32, attack: 0.002, drive: 6, lp: 1400 }); // grain écrasé
+      tone(c, { type: "sawtooth", f0: 117, f1: 44, dur: 0.32, vol: 0.2, attack: 0.002, drive: 6, lp: 1400 }); // désaccordé : douloureux
+      noise(c, { type: "lowpass", f0: 3500, f1: 180, dur: 0.24, vol: 0.6, attack: 0.001 });
       break;
-    case "bigDamage":
-      tone(c, { type: "square", f0: 300, f1: 90, dur: 0.55, vol: 0.1 });
-      tone(c, { type: "sawtooth", f0: 150, f1: 45, dur: 0.6, vol: 0.12 });
-      tone(c, { type: "sine", f0: 90, f1: 30, dur: 0.6, vol: 0.5 });
-      noise(c, { type: "lowpass", f0: 1500, f1: 100, dur: 0.5, vol: 0.4 });
+    case "bigDamage": // grosse perte de LP : même coup, plus lourd, avec une secousse et un grondement
+      noise(c, { type: "bandpass", f0: 3000, f1: 700, q: 1, dur: 0.06, vol: 0.8, attack: 0.001 });
+      tone(c, { type: "sine", f0: 160, f1: 28, dur: 0.7, vol: 1, attack: 0.002 });
+      tone(c, { type: "sawtooth", f0: 100, f1: 32, dur: 0.6, vol: 0.38, attack: 0.002, drive: 9, lp: 1200 });
+      tone(c, { type: "sawtooth", f0: 106, f1: 34, dur: 0.6, vol: 0.26, attack: 0.002, drive: 9, lp: 1200 });
+      noise(c, { type: "lowpass", f0: 3000, f1: 120, dur: 0.5, vol: 0.65, attack: 0.001 });
+      tone(c, { type: "sine", f0: 120, f1: 30, at: 0.14, dur: 0.5, vol: 0.6, attack: 0.002 }); // contrecoup
+      noise(c, { type: "lowpass", f0: 400, f1: 60, at: 0.1, dur: 0.9, vol: 0.4, attack: 0.04 }); // grondement
       break;
     case "heal":
       notes(c, [523, 659, 784, 1047], 0.07, { type: "sine", dur: 0.35, vol: 0.14 });
