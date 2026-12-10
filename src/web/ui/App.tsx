@@ -19,7 +19,7 @@ import { CardSheet } from "./CardSheet.tsx";
 import { LinkModal, myExtra } from "./LinkModal.tsx";
 import { isExtraType, linkedExtra } from "./links.ts";
 import { setSounds, sfx, soundsOn } from "./sounds.ts";
-import { cardName, describeEffect, hintText, yesNoText, type CardIndex } from "./text.ts";
+import { cardName, describeEffect, HINT_ATTACK_TARGET, hintText, yesNoText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { useAccount } from "./account.ts";
 import { AccountButton, AccountPill } from "./AccountPanel.tsx";
@@ -604,6 +604,8 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
 
   const send = (response: DuelResponse) => { setOpenMenu(null); respond(response); };
 
+  // Choix de la cible d'une attaque (HINTMSG_ATTACKTARGET) : un clic suffit, pas de « Valider ».
+  const directPick = state.hint === HINT_ATTACK_TARGET;
   const toggle = (i: number) => {
     if (!request) return;
     if (request.type === OcgMessageType.SELECT_UNSELECT_CARD) return send({ type: OcgResponseType.SELECT_UNSELECT_CARD, index: i });
@@ -611,8 +613,9 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
     const max = request.type === OcgMessageType.SELECT_CARD || request.type === OcgMessageType.SELECT_TRIBUTE ? request.max
       : request.type === OcgMessageType.SELECT_SUM ? Infinity : 1;
     // Une seule carte à choisir : le clic la sélectionne (on peut en changer), un 2e clic sur elle ou « Valider » confirme.
+    // Sauf la cible d'une attaque : un clic suffit, comme avant.
     const single = selectionState(request, [i]);
-    if (single?.single && single.ok && selected.length === 1 && selected[0] === i) return send(single.submit);
+    if (single?.single && single.ok && (directPick || (selected.length === 1 && selected[0] === i))) return send(single.submit);
     setSelected((s) => s.includes(i) ? s.filter((x) => x !== i) : max === 1 ? [i] : s.length < max ? [...s, i] : s);
   };
   const selection = request ? selectionState(request, selected) : null;
@@ -831,7 +834,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
           <div className="boardprompt">
             <span className="boardprompt__title">{hintText(state.hint, "Choisissez")}</span>
             {selection && !selection.single && <span className="boardprompt__progress">{selection.progress}</span>}
-            {selection && (
+            {selection && !(selection.single && directPick) && (
               <button className="btn btn--primary" disabled={!selection.ok} onClick={() => send(selection.submit)}>Valider</button>
             )}
             {selection?.cancel && <button className="btn" onClick={() => send(selection.cancel!)}>Annuler</button>}
