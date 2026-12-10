@@ -62,6 +62,9 @@ const HINTS: Record<number, string> = {
   577: "Choisissez la carte à laquelle appliquer l'effet",
 };
 
+/** HINTMSG_ATTACKTARGET : choix de la cible d'une attaque. */
+export const HINT_ATTACK_TARGET = 549;
+
 export function hintText(hint: number | null, fallback: string): string {
   return (hint !== null && HINTS[hint]) || fallback;
 }
