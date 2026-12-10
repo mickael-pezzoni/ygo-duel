@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, ChevronRight, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
+import { ArrowRight, ChevronLeft, House, ChevronRight, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -25,6 +25,7 @@ import { useAccount } from "./account.ts";
 import { AccountButton, AccountPill } from "./AccountPanel.tsx";
 import { DeckBuilder } from "./DeckBuilder.tsx";
 import { OnlineLobby, PartyScreen, useInviteCount } from "./Online.tsx";
+import { Home } from "./Home.tsx";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import { CardZoom } from "./CardZoom.tsx";
@@ -57,7 +58,7 @@ export function App() {
   const [terrain, setTerrain] = useState(() => matTheme().id);
   const [gfx, setGfx] = useState(() => quality().id);
   const [route, navigate] = useRoute();
-  const view = route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" ? "online" : "play";
+  const view = route.page === "home" ? "home" : route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" ? "online" : "play";
   const inDuel = state.status === "playing" || state.status === "ended";
   const onlineDuel = state.online && inDuel;
   /** Le plateau est affiché (contre l'IA, ou en ligne dans la page de la partie). */
@@ -88,12 +89,13 @@ export function App() {
 
   return (
     <PicturesContext.Provider value={pictures}>
-    <div className="app">
+    <div className={`app ${onBoard ? "" : "app--shell"}`}>
       <header className={`topbar ${onBoard ? "topbar--board" : ""}`} ref={topbarRef}>
         <div className="topbar__left">
           <h1 className="logo"><span className="logo__mark" aria-hidden="true" /><b>Duel</b></h1>
           {state.status !== "loading" && state.status !== "error" && (
-            <nav className="tabs">
+            <nav className="tabs" aria-label="Navigation">
+              <button className={view === "home" ? "is-current" : ""} title="Accueil" onClick={() => navigate({ page: "home" })}><House {...ICON} />Accueil</button>
               <button className={view === "play" ? "is-current" : ""} title="Contre l'IA" onClick={() => navigate({ page: inDuel && !state.online ? "duel" : "setup" })}>
                 <Swords {...ICON} />{state.status === "playing" && !state.online ? "Duel en cours" : "Contre l'IA"}
               </button>
@@ -156,6 +158,10 @@ export function App() {
       {route.page === "duel" && state.status === "setup" && <div className="center"><span className="spinner" /> Reprise du duel…</div>}
       {route.page === "setup" && state.status === "setup" && (
         <Setup decks={state.decks} loadMs={state.loadMs} error={state.setupError} onStart={launch} onManageDecks={() => navigate({ page: "decks", deckId: null })} />
+      )}
+      {route.page === "home" && state.status !== "loading" && state.status !== "error" && (
+        <Home examples={state.decks} duelInProgress={state.status === "playing" && !state.online} onStart={launch} navigate={navigate}
+          footer={<InstallLink />} />
       )}
       {route.page === "online" && state.status !== "loading" && state.status !== "error" && (
         <OnlineLobby onOpenParty={(code) => navigate({ page: "party", code })} />
@@ -297,13 +303,16 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   );
 }
 
-function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
-  decks: DeckInfo[];
-  loadMs: number;
-  error: string | null;
-  onManageDecks(): void;
-  onStart(options: Omit<StartOptions, "seed" | "aiDelay">): void;
-}) {
+/** Derniers choix de l'écran « Contre l'IA » (decks, qui commence, niveau). */
+export interface SetupPrefs { myDeck: string; oppDeck: string; first: "yes" | "no" | "random"; ai: PlayerKind }
+const SETUP_KEY = "ygo.setup";
+
+function saveSetupPrefs(p: SetupPrefs) {
+  try { localStorage.setItem(SETUP_KEY, JSON.stringify(p)); } catch { /* stockage indisponible */ }
+}
+
+/** Decks proposés pour un duel contre l'IA : exemples rangés par format, puis vos decks non vides. */
+export function useSetupDecks(examples: DeckInfo[]) {
   // Decks sans aucune carte : impossible de lancer un duel avec, ils ne sont pas proposés.
   const custom = useAccount().decks.filter((d) => d.main.length > 0);
   // Exemples rangés par format (Libre, puis Edison, GOAT…), comme dans la liste.
@@ -318,16 +327,51 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
     const same = (d: DeckInfo) => formatInfo(d.format).id === f && d.id !== mine;
     return builtIn.find(same)?.id ?? custom.find(same)?.id ?? current;
   };
-  const [myDeck, setMine] = useState(custom.at(-1)?.id ?? builtIn[0]?.id ?? "");
-  const [oppDeck, setOppDeck] = useState(() => aiDeckFor(myDeck, builtIn[1]?.id ?? builtIn[0]?.id ?? ""));
-  const setMyDeck = (id: string) => { setMine(id); setOppDeck((cur) => aiDeckFor(id, cur)); };
-  const [first, setFirst] = useState<"yes" | "no" | "random">("random");
-  const [ai, setAi] = useState<PlayerKind>("heuristic");
+  return { builtIn, custom, all, aiDeckFor };
+}
 
+/** Choix enregistrés, ramenés aux decks qui existent encore (sinon : votre dernier deck contre un exemple). */
+export function setupPrefs(all: DeckInfo[], builtIn: DeckInfo[], custom: DeckInfo[], aiDeckFor: (mine: string, current: string) => string): SetupPrefs {
+  let saved: Partial<SetupPrefs> = {};
+  try { saved = JSON.parse(localStorage.getItem(SETUP_KEY) ?? "{}") as Partial<SetupPrefs>; } catch { /* rien d'enregistré */ }
+  const exists = (id: string | undefined): id is string => !!id && all.some((d) => d.id === id);
+  const myDeck = exists(saved.myDeck) ? saved.myDeck : custom.at(-1)?.id ?? builtIn[0]?.id ?? "";
+  const oppDeck = exists(saved.oppDeck) ? saved.oppDeck : aiDeckFor(myDeck, builtIn[1]?.id ?? builtIn[0]?.id ?? "");
+  const first = saved.first === "yes" || saved.first === "no" ? saved.first : "random";
+  const ai: PlayerKind = saved.ai === "random" ? "random" : "heuristic";
+  return { myDeck, oppDeck, first, ai };
+}
+
+/** Options du duel à partir des choix : règles du format de votre deck. */
+export function startOptions(all: DeckInfo[], p: SetupPrefs): Omit<StartOptions, "seed" | "aiDelay"> {
   const toChoice = (id: string) => {
     const d = all.find((x) => x.id === id) ?? all[0]!;
     return { name: d.name, main: d.main, extra: d.extra };
   };
+  return {
+    myDeck: toChoice(p.myDeck), oppDeck: toChoice(p.oppDeck), ai: p.ai,
+    rules: formatInfo(all.find((x) => x.id === p.myDeck)?.format).rules,
+    goFirst: p.first === "random" ? Math.random() < 0.5 : p.first === "yes", coinToss: p.first === "random",
+  };
+}
+
+function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
+  decks: DeckInfo[];
+  loadMs: number;
+  error: string | null;
+  onManageDecks(): void;
+  onStart(options: Omit<StartOptions, "seed" | "aiDelay">): void;
+}) {
+  const { builtIn, custom, all, aiDeckFor } = useSetupDecks(examples);
+  const saved = setupPrefs(all, builtIn, custom, aiDeckFor);
+  const [myDeck, setMine] = useState(saved.myDeck);
+  const [oppDeck, setOppDeck] = useState(saved.oppDeck);
+  const setMyDeck = (id: string) => { setMine(id); setOppDeck((cur) => aiDeckFor(id, cur)); };
+  const [first, setFirst] = useState<"yes" | "no" | "random">(saved.first);
+  const [ai, setAi] = useState<PlayerKind>(saved.ai);
+  // Choix gardés pour le prochain passage (et le « Duel rapide » de l'accueil).
+  useEffect(() => { saveSetupPrefs({ myDeck, oppDeck, first, ai }); }, [myDeck, oppDeck, first, ai]);
+
   // Règles du duel : celles du format de votre deck.
   const myFormat = formatInfo(all.find((x) => x.id === myDeck)?.format);
   const oppFormat = formatInfo(all.find((x) => x.id === oppDeck)?.format);
@@ -352,6 +396,7 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
   return (
     <div className="setup">
       <div className="setup__title">
+        <small>Contre l'IA</small>
         <h2>Choisissez vos armes</h2>
       </div>
       <AccountPill />
@@ -371,10 +416,7 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
         Formats différents ({myFormat.label} / {oppFormat.label}) : le duel suit les règles de votre deck.
       </p>
       {error && <p className="setup__error"><TriangleAlert {...ICON} /> {error}</p>}
-      <button className="duelbtn" onClick={() => onStart({
-        myDeck: toChoice(myDeck), oppDeck: toChoice(oppDeck), ai, rules: myFormat.rules,
-        goFirst: first === "random" ? Math.random() < 0.5 : first === "yes", coinToss: first === "random",
-      })}>Duel !</button>
+      <button className="duelbtn" onClick={() => onStart(startOptions(all, { myDeck, oppDeck, first, ai }))}>Duel !</button>
       <p className="setup__note" title={`Moteur EDOPro prêt en ${loadMs} ms`}>
         {myFormat.id === "libre" ? "" : `${myFormat.label} · `}{RULES_LABEL[myFormat.rules]}
         <span className="setup__dot">·</span>
@@ -390,7 +432,7 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
 }
 
 /** « Installer l'application » (bas de l'écran d'accueil), quand le navigateur le permet. */
-function InstallLink() {
+export function InstallLink() {
   const state = useInstall();
   const [help, setHelp] = useState(false);
   if (!state) return null;

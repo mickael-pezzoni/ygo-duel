@@ -19,6 +19,7 @@
   },
   "license": "ISC",
   "dependencies": {
+    "@fontsource-variable/cinzel": "^5.3.1",
     "@n1xx1/ocgcore-wasm": "npm:@jsr/n1xx1__ocgcore-wasm@^0.1.6",
     "lucide-react": "^1.88.0",
     "pixi.js": "^8.23.0",

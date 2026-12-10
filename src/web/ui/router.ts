@@ -1,7 +1,8 @@
 /**
  * Pages de l'application, côté client (History API) : l'adresse garde l'endroit où l'on est
  * quand on recharge la page.
- *   /            préparation du duel
+ *   /            accueil
+ *   /ia          préparation d'un duel contre l'IA
  *   /duel        duel en cours
  *   /decks       galerie des decks
  *   /decks/<id>  édition d'un deck
@@ -14,6 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export type Route =
+  | { page: "home" }
   | { page: "setup" }
   | { page: "duel" }
   | { page: "decks"; deckId: string | null }
@@ -24,13 +26,14 @@ function parse(pathname: string): Route {
   const path = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname;
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] === "duel") return { page: "duel" };
+  if (parts[0] === "ia") return { page: "setup" };
   if (parts[0] === "decks") return { page: "decks", deckId: parts[1] ?? null };
   if (parts[0] === "online" || parts[0] === "en-ligne") return { page: "online" };
   if ((parts[0] === "party" || parts[0] === "partie") && parts[1]) {
     const code = parts[1].toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (/^[A-Z0-9]{6}$/.test(code)) return { page: "party", code };
   }
-  return { page: "setup" };
+  return { page: "home" };
 }
 
 export function routePath(r: Route): string {
@@ -38,6 +41,7 @@ export function routePath(r: Route): string {
     : r.page === "decks" ? `/decks${r.deckId ? `/${encodeURIComponent(r.deckId)}` : ""}`
     : r.page === "online" ? "/online"
     : r.page === "party" ? `/party/${r.code}`
+    : r.page === "setup" ? "/ia"
     : "/";
   return BASE + path;
 }
