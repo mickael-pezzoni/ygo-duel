@@ -3,11 +3,12 @@
  * jouant à tour de rôle en premier (J1, deck 1) et en second (J2, deck 2).
  *
  *   npm run bench -- [--games=100] [--a=heuristic] [--b=random] [--seed=1] [--max-turns=50]
- *                    [--deck1=decks/…ydk] [--deck2=…] [--log-errors]
+ *                    [--deck1=decks/…ydk] [--deck2=…] [--log-errors] [--horizon=2] [--cheat]
  */
 import { parseArgs } from "node:util";
 import { runDuel, type DuelResult } from "./game/runDuel.ts";
 import { createPlayer, isPlayerKind, PLAYER_KINDS, type PlayerKind } from "./players/createPlayer.ts";
+import { SimulationPlayer } from "./players/simulation/SimulationPlayer.ts";
 import { DEFAULT_DECKS, duelConfig, loadResources } from "./cli/setup.ts";
 
 const { values: args } = parseArgs({
@@ -17,6 +18,10 @@ const { values: args } = parseArgs({
     b: { type: "string", default: "random" },
     seed: { type: "string", default: "1" },
     "max-turns": { type: "string", default: "50" },
+    /** IA simulation : nombre de débuts de tour avant d'arrêter une simulation. */
+    horizon: { type: "string", default: "2" },
+    /** IA simulation : voir les cartes cachées (main adverse, ordre des decks) pendant les simulations. */
+    cheat: { type: "boolean", default: false },
     deck1: { type: "string", default: DEFAULT_DECKS[0] },
     deck2: { type: "string", default: DEFAULT_DECKS[1] },
     /** Affiche les erreurs Lua / moteur (graine incluse). */
@@ -31,6 +36,7 @@ const b = args.b as PlayerKind;
 const games = Number(args.games);
 const firstSeed = Number(args.seed);
 const maxTurns = Number(args["max-turns"]);
+const sim = { horizon: Number(args.horizon), hideCards: !args.cheat };
 
 const res = await loadResources([args.deck1, args.deck2]);
 let engineErrors = 0;
@@ -41,6 +47,7 @@ const stats = {
   winsA: { J1: 0, J2: 0 }, winsB: { J1: 0, J2: 0 }, games: { J1: 0, J2: 0 },
   draws: 0, turns: [] as number[], errors: 0, retries: 0, drawSeeds: [] as number[],
 };
+const simStats = { decisions: 0, searched: 0, rollouts: 0, ms: 0, maxMs: 0 };
 const t0 = performance.now();
 
 for (let g = 0; g < games; g++) {
@@ -48,8 +55,9 @@ for (let g = 0; g < games; g++) {
   // Parties paires : A joue J1 ; impaires : A joue J2.
   const aSeat: Seat = g % 2 === 0 ? "J1" : "J2";
   const kinds = aSeat === "J1" ? [a, b] : [b, a];
-  const players = [createPlayer(kinds[0]!, seed ^ 0x1111, res.knowledge), createPlayer(kinds[1]!, seed ^ 0x2222, res.knowledge)] as const;
+  const players = [createPlayer(kinds[0]!, seed ^ 0x1111, res.knowledge, res.engine, sim), createPlayer(kinds[1]!, seed ^ 0x2222, res.knowledge, res.engine, sim)] as const;
   let result: DuelResult;
+  const simPlayers = players.filter((p): p is SimulationPlayer => p instanceof SimulationPlayer);
   try {
     result = runDuel(res.engine, duelConfig(res, seed, (type, text) => {
       if (type !== "error") return;
@@ -60,6 +68,10 @@ for (let g = 0; g < games; g++) {
     stats.errors++;
     console.log(`graine ${seed} : erreur — ${(err as Error).message}`);
     continue;
+  }
+  for (const p of simPlayers) {
+    simStats.decisions += p.stats.decisions; simStats.searched += p.stats.searched;
+    simStats.rollouts += p.stats.rollouts; simStats.ms += p.stats.ms; simStats.maxMs = Math.max(simStats.maxMs, p.stats.maxMs);
   }
   stats.games[aSeat]++;
   stats.turns.push(result.turns);
@@ -91,3 +103,7 @@ console.log(`  durée moyenne : ${avgTurns.toFixed(1)} tours`);
 console.log(`  réponses refusées (RETRY) : ${stats.retries}`);
 if (stats.errors) console.log(`  erreurs : ${stats.errors}`);
 console.log(`  erreurs moteur/Lua : ${engineErrors}`);
+if (simStats.decisions) {
+  console.log(`  IA simulation : ${simStats.searched} décisions simulées sur ${simStats.decisions}, ${simStats.rollouts} simulations, `
+    + `${(simStats.ms / Math.max(1, simStats.searched)).toFixed(0)} ms par décision simulée en moyenne (max ${simStats.maxMs.toFixed(0)} ms)`);
+}

@@ -168,6 +168,25 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 | heuristique vs heuristique | 48 / 52 ; J1 gagne ~80 % des duels (avantage du premier joueur) |
 | aléatoire vs aléatoire | 87 % de duels sans vainqueur à 50 tours |
 
+## IA par simulation (prototype, ligne de commande seulement)
+
+`SimulationPlayer` (`--a=simulation`) essaie chaque option des décisions importantes
+(Main Phase, Battle Phase, chaîne, oui/non, choix d'une carte) sur une copie du moteur :
+instantané de la mémoire WebAssembly (`OcgcoreEngine.snapshot/restore`, ~17 Mo), suite
+jouée par l'IA heuristique pour les deux camps sur 2 débuts de tour (`--horizon`), note
+de la position (`simulation/evaluate.ts`), retour à l'état réel. Avant chaque simulation,
+la main et le deck adverses sont redistribués au hasard (`Card.Recreate` en Lua) et notre
+deck est mélangé : elle ne profite pas de l'information cachée (`--cheat` pour comparer).
+Seules les cartes posées face verso restent visibles dans les simulations.
+
+Contre l'heuristique (100 duels, ~30 ms par décision simulée sous Node) :
+
+| Decks | heuristique vs heuristique | simulation vs heuristique | avec `--cheat` |
+|---|---|---|---|
+| dragons / elfes | 48 % | 53 % | 61 % |
+| goat-control / goat-guerriers | 46 % | 76 % | 97 % |
+| machines / guerriers | 47 % | 85 % | 98 % |
+
 ## Structure
 
 | Chemin | Rôle |
@@ -176,7 +195,8 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 | `src/engine/OcgcoreEngine.ts` | Implémentation sur ocgcore-wasm (sync) ; charge `constant.lua`/`utility.lua`, mélange les decks |
 | `src/players/Player.ts` | Interface `Player` (`respond(request, view) → response`, `observe?(message, view)`) |
 | `src/players/heuristic/` | `HeuristicPlayer` + `CardKnowledge` (catégories d'effets, sacrifices) |
-| `src/players/createPlayer.ts` | Fabrique `random` / `heuristic` |
+| `src/players/simulation/` | `SimulationPlayer` (prototype) + note de position |
+| `src/players/createPlayer.ts` | Fabrique `random` / `heuristic` / `simulation` |
 | `src/game/` | `runDuel` (boucle de duel, limite de tours, RETRY) et `DuelView` (LP, phase, terrain masqué) |
 | `src/game/DuelSession.ts` | Duel pas à pas (`advance` → demande ou fin, `respond`) ; `runDuel` est bâti dessus |
 | `src/game/redact.ts` | Masquage des messages pour un joueur (information cachée) |

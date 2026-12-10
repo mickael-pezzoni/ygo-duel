@@ -1,0 +1,223 @@
+/**
+ * IA par simulation (prototype). Pour chaque décision importante (Main Phase, Battle Phase,
+ * enchaînement, oui/non, choix d'une carte), elle essaie chaque option légale sur une copie
+ * du moteur : elle joue la suite avec l'IA heuristique pour les deux camps jusqu'à un horizon
+ * de quelques tours, note la position obtenue, puis revient à l'état réel. Elle garde l'option
+ * la mieux notée. Les autres demandes (zones, positions, sommes…) vont à l'IA heuristique.
+ *
+ * Information cachée : la copie du moteur contient les vraies cartes de la main adverse et l'ordre
+ * réel des decks. Avant chaque simulation, on redistribue donc au hasard la main adverse et son
+ * deck (l'IA ne connaît que l'ensemble des cartes, pas laquelle est où), et on mélange notre deck.
+ * Reste visible : les cartes posées face verso sur le terrain (prochaine étape).
+ */
+import { OcgMessageType, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction } from "@n1xx1/ocgcore-wasm";
+import type { DuelEngine, DuelMessage, DuelResponse } from "../../engine/DuelEngine.ts";
+import type { DuelView } from "../../game/DuelView.ts";
+import { isSelectRequest, type Player, type SelectRequest } from "../Player.ts";
+import { HeuristicPlayer } from "../heuristic/HeuristicPlayer.ts";
+import type { CardKnowledge } from "../heuristic/CardKnowledge.ts";
+import { createRng, shuffle, type Rng } from "../rng.ts";
+import { OcgLocation } from "@n1xx1/ocgcore-wasm";
+import { evaluate } from "./evaluate.ts";
+
+export interface SimulationPlayerOptions {
+  name: string;
+  knowledge: CardKnowledge;
+  rng: Rng;
+  /** Moteur du duel réel : il doit savoir faire snapshot()/restore(). */
+  engine: DuelEngine;
+  /** Nombre de débuts de tour à franchir avant d'arrêter une simulation (défaut : 2). */
+  horizon?: number;
+  /** Nombre maximal d'options essayées par décision (défaut : 12, les autres sont ignorées). */
+  maxCandidates?: number;
+  /** Redistribuer les cartes cachées avant chaque simulation (défaut : true ; false = l'IA triche). */
+  hideCards?: boolean;
+}
+
+/** Statistiques cumulées, pour le banc d'essai. */
+export interface SimulationStats {
+  decisions: number;
+  searched: number;
+  rollouts: number;
+  ms: number;
+  /** Décision simulée la plus longue. */
+  maxMs: number;
+}
+
+const MAX_ROLLOUT_STEPS = 2000;
+const MAX_ROLLOUT_RETRIES = 20;
+
+export class SimulationPlayer implements Player {
+  readonly name: string;
+  readonly stats: SimulationStats = { decisions: 0, searched: 0, rollouts: 0, ms: 0, maxMs: 0 };
+  private readonly engine: DuelEngine;
+  private readonly knowledge: CardKnowledge;
+  private readonly rng: Rng;
+  private readonly heuristic: HeuristicPlayer;
+  private readonly horizon: number;
+  private readonly maxCandidates: number;
+  private readonly hideCards: boolean;
+
+  constructor(options: SimulationPlayerOptions) {
+    if (!options.engine.snapshot || !options.engine.restore) throw new Error("Ce moteur ne sait pas faire d'instantanés");
+    this.name = options.name;
+    this.engine = options.engine;
+    this.knowledge = options.knowledge;
+    this.rng = options.rng;
+    this.heuristic = new HeuristicPlayer({ name: options.name, knowledge: options.knowledge, rng: options.rng });
+    this.horizon = options.horizon ?? 2;
+    this.maxCandidates = options.maxCandidates ?? 12;
+    this.hideCards = options.hideCards ?? true;
+    if (this.hideCards && !options.engine.runScript) throw new Error("Ce moteur ne sait pas exécuter de script");
+  }
+
+  observe(message: DuelMessage, view: DuelView): void {
+    this.heuristic.observe(message, view);
+  }
+
+  respond(req: SelectRequest, view: DuelView): DuelResponse {
+    this.stats.decisions++;
+    const candidates = candidatesFor(req);
+    if (candidates.length < 2) return candidates[0] ?? this.heuristic.respond(req, view);
+
+    // Le choix de l'heuristique passe en premier : en cas d'égalité, on le garde.
+    const fallback = this.heuristic.respond(req, view);
+    const options = [fallback, ...candidates.filter((c) => !sameResponse(c, fallback))].slice(0, this.maxCandidates);
+
+    const t0 = performance.now();
+    const snapshot = this.engine.snapshot!();
+    let best = { response: fallback, score: -Infinity };
+    // Même tirage des cartes cachées pour toutes les options : on les compare dans le même « monde ».
+    const world = Math.floor(this.rng() * 2 ** 31);
+    try {
+      for (const response of options) {
+        this.engine.restore!(snapshot);
+        if (this.hideCards) this.redistributeHidden(req.player as 0 | 1, createRng(world));
+        const score = this.rollout(req.player as 0 | 1, response, view);
+        this.stats.rollouts++;
+        if (score > best.score) best = { response, score };
+      }
+    } finally {
+      this.engine.restore!(snapshot);
+    }
+    this.stats.searched++;
+    const ms = performance.now() - t0;
+    this.stats.ms += ms;
+    this.stats.maxMs = Math.max(this.stats.maxMs, ms);
+    return best.response;
+  }
+
+  /**
+   * Remplace la main et le deck adverses par un tirage au hasard des mêmes cartes, et mélange
+   * notre deck : les simulations ne profitent plus de ce que l'IA ne peut pas savoir.
+   */
+  private redistributeHidden(me: 0 | 1, rng: Rng): void {
+    const opp = (1 - me) as 0 | 1;
+    const codes = (p: 0 | 1, loc: number) => this.engine.queryLocation(p, loc).flatMap((c) => (c ? [c.code] : []));
+    const pool = shuffle(rng, [...codes(opp, OcgLocation.HAND), ...codes(opp, OcgLocation.DECK)]);
+    const myDeck = shuffle(rng, codes(me, OcgLocation.DECK));
+    // Card.Recreate change l'identité d'une carte (code, stats, effets) sans la déplacer :
+    // contrairement à un retrait/ajout, c'est permis hors résolution d'effet.
+    const assign = (p: 0 | 1, locs: string, list: number[]) => `do
+  local codes={${list.join(",")}}
+  local g=Duel.GetFieldGroup(${p},${locs},0)
+  local i=1
+  local c=g:GetFirst()
+  while c do
+    if c:GetOriginalCode()~=codes[i] then c:Recreate(codes[i],nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,true) end
+    i=i+1
+    c=g:GetNext()
+  end
+end
+`;
+    const script = assign(opp, "LOCATION_HAND|LOCATION_DECK", pool) + assign(me, "LOCATION_DECK", myDeck);
+    if (!this.engine.runScript!("simulation.lua", script)) throw new Error("Redistribution des cartes cachées impossible");
+  }
+
+  /**
+   * Joue `first` puis la suite (heuristique des deux côtés) sur le moteur courant, jusqu'à
+   * l'horizon ou la fin du duel, et renvoie la note de la position pour `me`.
+   */
+  private rollout(me: 0 | 1, first: DuelResponse, realView: DuelView): number {
+    const view = realView.fork();
+    const seed = Math.floor(this.rng() * 2 ** 31);
+    const players = [0, 1].map((p) => new HeuristicPlayer({ name: `sim${p}`, knowledge: this.knowledge, rng: createRng(seed + p) }));
+    const stopAtTurn = view.turn + this.horizon;
+    let winner: 0 | 1 | null = null;
+    let retries = 0;
+
+    this.engine.respond(first);
+    for (let steps = 0; steps < MAX_ROLLOUT_STEPS; steps++) {
+      const status = this.engine.process();
+      let pending: SelectRequest | null = null;
+      for (const msg of this.engine.messages()) {
+        if (msg.type === OcgMessageType.NEW_TURN && view.turn + 1 > stopAtTurn) return evaluate(this.engine, view, me, null);
+        view.observe(msg);
+        if (msg.type === OcgMessageType.WIN) winner = msg.player as 0 | 1;
+        if (msg.type === OcgMessageType.RETRY) {
+          // Réponse refusée dès le premier coup : l'option n'est pas jouable.
+          if (steps === 0 || ++retries > MAX_ROLLOUT_RETRIES) return -Infinity;
+          continue;
+        }
+        if (isSelectRequest(msg)) pending = msg;
+        else for (const p of players) p.observe(msg, view);
+      }
+      if (status === "end" || winner !== null) return evaluate(this.engine, view, me, winner);
+      if (status === "waiting") {
+        if (!pending) break;
+        this.engine.respond(players[pending.player]!.respond(pending, view));
+      }
+    }
+    return evaluate(this.engine, view, me, null);
+  }
+}
+
+/** Options légales d'une demande qu'on sait énumérer ; [] = laisser l'heuristique décider. */
+export function candidatesFor(req: SelectRequest): DuelResponse[] {
+  switch (req.type) {
+    case OcgMessageType.SELECT_IDLECMD: {
+      const out: DuelResponse[] = [];
+      const add = (action: SelectIdleCMDAction, list: readonly unknown[]) =>
+        list.forEach((_, index) => out.push({ type: OcgResponseType.SELECT_IDLECMD, action, index }));
+      add(SelectIdleCMDAction.SELECT_SUMMON, req.summons);
+      add(SelectIdleCMDAction.SELECT_SPECIAL_SUMMON, req.special_summons);
+      add(SelectIdleCMDAction.SELECT_MONSTER_SET, req.monster_sets);
+      add(SelectIdleCMDAction.SELECT_ACTIVATE, req.activates);
+      add(SelectIdleCMDAction.SELECT_SPELL_SET, req.spell_sets);
+      add(SelectIdleCMDAction.SELECT_POS_CHANGE, req.pos_changes);
+      if (req.to_bp) out.push({ type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.TO_BP, index: null });
+      if (req.to_ep) out.push({ type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.TO_EP, index: null });
+      return out;
+    }
+    case OcgMessageType.SELECT_BATTLECMD: {
+      const out: DuelResponse[] = [];
+      req.attacks.forEach((_, index) => out.push({ type: OcgResponseType.SELECT_BATTLECMD, action: SelectBattleCMDAction.SELECT_BATTLE, index }));
+      req.chains.forEach((_, index) => out.push({ type: OcgResponseType.SELECT_BATTLECMD, action: SelectBattleCMDAction.SELECT_CHAIN, index }));
+      if (req.to_m2) out.push({ type: OcgResponseType.SELECT_BATTLECMD, action: SelectBattleCMDAction.TO_M2, index: null });
+      if (req.to_ep) out.push({ type: OcgResponseType.SELECT_BATTLECMD, action: SelectBattleCMDAction.TO_EP, index: null });
+      return out;
+    }
+    case OcgMessageType.SELECT_CHAIN: {
+      const out: DuelResponse[] = req.selects.map((_, index) => ({ type: OcgResponseType.SELECT_CHAIN, index }));
+      if (!req.forced) out.push({ type: OcgResponseType.SELECT_CHAIN, index: null });
+      return out;
+    }
+    case OcgMessageType.SELECT_EFFECTYN:
+      return [true, false].map((yes) => ({ type: OcgResponseType.SELECT_EFFECTYN, yes }));
+    case OcgMessageType.SELECT_YESNO:
+      return [true, false].map((yes) => ({ type: OcgResponseType.SELECT_YESNO, yes }));
+    case OcgMessageType.SELECT_OPTION:
+      return req.options.map((_, index) => ({ type: OcgResponseType.SELECT_OPTION, index }));
+    case OcgMessageType.SELECT_CARD:
+      // Choix d'une seule carte (cible d'attaque, d'effet…) : chaque carte est une option.
+      return req.min === 1 && req.max === 1 && !req.can_cancel
+        ? req.selects.map((_, index) => ({ type: OcgResponseType.SELECT_CARD, indicies: [index] }))
+        : [];
+    default:
+      return [];
+  }
+}
+
+function sameResponse(a: DuelResponse, b: DuelResponse): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
