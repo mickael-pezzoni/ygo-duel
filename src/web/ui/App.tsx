@@ -29,7 +29,7 @@ import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, save
 import { Pic } from "./Pic.tsx";
 import { CardZoom } from "./CardZoom.tsx";
 import { CoinToss } from "./CoinToss.tsx";
-import { hoverFilter, installTouch, setZoomActions, type ZoomAction } from "./touch.ts";
+import { hoverFilter, installTouch, setZoomActions, usingTouch, type ZoomAction } from "./touch.ts";
 import { useRoute } from "./router.ts";
 import { install, useInstall } from "../pwa.ts";
 import { FORMATS, formatInfo, RULES_LABEL } from "../formats.ts";
@@ -678,6 +678,12 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
     || request.type === OcgMessageType.SELECT_CHAIN || request.type === OcgMessageType.SELECT_EFFECTYN
     || request.type === OcgMessageType.SELECT_YESNO || request.type === OcgMessageType.SELECT_PLACE
     || request.type === OcgMessageType.SELECT_DISFIELD || isCardPick;
+  // Réponse « non » des demandes facultatives (activer un effet, enchaîner, confirmer) : déclenchée aussi au clic droit.
+  const declineResponse: DuelResponse | null =
+    request?.type === OcgMessageType.SELECT_EFFECTYN ? { type: OcgResponseType.SELECT_EFFECTYN, yes: false } as DuelResponse
+    : request?.type === OcgMessageType.SELECT_YESNO ? { type: OcgResponseType.SELECT_YESNO, yes: false } as DuelResponse
+    : request?.type === OcgMessageType.SELECT_CHAIN && !request.forced ? { type: OcgResponseType.SELECT_CHAIN, index: null }
+    : null;
   const dialog = state.status === "playing" && request && !onBoardUi ? (
     <div className="boarddialog">
       <PromptPanel
@@ -694,7 +700,10 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
   return (
     <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}
       onContextMenu={(e) => {
-        if ((e.target as HTMLElement).closest(".card") === null || hover === null || !cards.has(hover)) return;
+        const onCardEl = (e.target as HTMLElement).closest(".card") !== null;
+        // Clic droit hors d'une carte pendant une demande « activer ou pas ? » : répond non, pour passer vite.
+        if (!onCardEl && declineResponse && !usingTouch()) { e.preventDefault(); send(declineResponse); return; }
+        if (!onCardEl || hover === null || !cards.has(hover)) return;
         e.preventDefault();
         setCtxMenu({ code: hover, x: e.clientX, y: e.clientY });
       }}>
@@ -730,7 +739,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
             <span className="boardprompt__title">{request.forced ? "Vous devez activer un effet" : "Répondre ? Cliquez sur une carte qui brille"}</span>
             {otherActions.map((a, i) => <button key={i} className="btn btn--primary" onClick={() => act(a)}><ActionLabel label={a.label} /></button>)}
             {!request.forced && (
-              <button className="btn" onClick={() => send({ type: OcgResponseType.SELECT_CHAIN, index: null })}>Ne pas répondre</button>
+              <button className="btn" title="Raccourci : clic droit" onClick={() => send({ type: OcgResponseType.SELECT_CHAIN, index: null })}>Ne pas répondre</button>
             )}
           </div>
         )}
@@ -742,7 +751,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
                 : describeEffect(request.description, cards, "Confirmer ?")}
             </span>
             <button className="btn btn--primary" onClick={() => send({ type: request.type === OcgMessageType.SELECT_EFFECTYN ? OcgResponseType.SELECT_EFFECTYN : OcgResponseType.SELECT_YESNO, yes: true } as DuelResponse)}>Oui</button>
-            <button className="btn" onClick={() => send({ type: request.type === OcgMessageType.SELECT_EFFECTYN ? OcgResponseType.SELECT_EFFECTYN : OcgResponseType.SELECT_YESNO, yes: false } as DuelResponse)}>Non</button>
+            <button className="btn" title="Raccourci : clic droit" onClick={() => send(declineResponse!)}>Non</button>
           </div>
         )}
         {pickOnBoard && (selection || unselect) && (
