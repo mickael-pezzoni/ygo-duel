@@ -14,7 +14,7 @@
     "preview": "vite preview",
     "build:cf": "npm run build && tsx scripts/build-cf.ts",
     "cf:dev": "wrangler dev",
-    "cf:preview": "npm run build:cf && wrangler versions upload",
+    "cf:preview": "npm run build:cf && wrangler preview",
     "cf:deploy": "npm run build:cf && wrangler deploy"
   },
   "license": "ISC",
