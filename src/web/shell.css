@@ -1,0 +1,155 @@
+/* =====================================================================
+   Écrans hors partie (accueil, contre l'IA, en ligne, salle d'attente, decks) : direction « Arène ».
+   Fond nuit, un seul accent doré, titres en Cinzel, panneaux sobres. Tout est limité à .app--shell :
+   le plateau de duel n'est pas touché. Les boîtes de deck en 3D (.db3d) restent telles quelles.
+   ===================================================================== */
+.app--shell {
+  --gold: #d9ad55;
+  --gold-hi: #f0cd84;
+  --ink: #0a0d14;
+  --surface: #121826;
+  --surface-2: #182032;
+  --edge: #1f2736;
+  --edge-2: #2f3a4e;
+  --soft: #9aa6b8;
+  --faint: #7a8699;
+  --display: "Cinzel Variable", "Cinzel", Georgia, serif;
+  --accent: var(--gold);
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 115%, rgba(217,173,85,.09), transparent 70%),
+    repeating-linear-gradient(60deg, rgba(255,255,255,.014) 0 1px, transparent 1px 28px),
+    repeating-linear-gradient(-60deg, rgba(255,255,255,.014) 0 1px, transparent 1px 28px),
+    var(--ink);
+}
+
+/* ---------- Barre du haut ---------- */
+.app--shell .topbar {
+  background: rgba(10,13,20,.92); border-bottom: 1px solid var(--edge); box-shadow: none; min-height: 60px; padding: 0 24px;
+}
+.app--shell .logo b {
+  font-family: var(--display); font-weight: 800; letter-spacing: .16em; font-size: 19px;
+  background: none; color: var(--gold); -webkit-background-clip: initial; background-clip: initial;
+}
+.app--shell .logo__mark { box-shadow: none; }
+.app--shell .tabs { gap: 4px; }
+.app--shell .tabs button {
+  padding: 9px 14px; border-radius: 10px; text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600;
+  color: var(--soft); text-shadow: none; transition: background .15s, color .15s;
+}
+.app--shell .tabs button::after { display: none; }
+.app--shell .tabs button:hover { color: #e8ecf3; background: rgba(255,255,255,.04); }
+.app--shell .tabs button.is-current { color: #fff; background: var(--surface-2); text-shadow: none; }
+.app--shell .tabs button.is-current .lucide { color: var(--gold); }
+.app--shell .tabs__badge { background: var(--gold); color: #1a1305; }
+
+/* ---------- Titres, panneaux, boutons ---------- */
+.app--shell .setup__title h2, .app--shell .online__title h2, .app--shell .party__head h2,
+.app--shell .gallery__top h2, .home__title {
+  font-family: var(--display); font-weight: 800; text-transform: none; letter-spacing: .02em; color: #f4ecd8;
+  background: none; -webkit-background-clip: initial; background-clip: initial; filter: none;
+}
+.app--shell .setup__title h2, .app--shell .online__title h2 { font-size: 36px; }
+.app--shell .party__head h2 { font-size: 30px; }
+.app--shell .gallery__top h2 { font-size: 26px; }
+.app--shell .setup__title small, .app--shell .party__head small, .home__eyebrow {
+  color: var(--gold); letter-spacing: .28em; font-size: 12px; font-weight: 700; text-transform: uppercase;
+}
+.app--shell .online__title p { color: var(--soft); font-size: 14px; }
+.app--shell .party__code { font-family: var(--display); color: var(--gold-hi); text-shadow: none; letter-spacing: .12em; }
+
+.app--shell .opanel, .app--shell .online__gate, .app--shell .party__edit {
+  background: var(--surface); border: 1px solid var(--edge); border-radius: 16px; box-shadow: none; padding: 18px 20px;
+}
+.app--shell .opanel h3, .app--shell .online__gate h3 { color: #f4ecd8; font-size: 16px; }
+.app--shell .opanel h3 .lucide { color: var(--gold); }
+.app--shell .publist__item { background: none; border: 0; border-top: 1px solid var(--edge); border-radius: 0; padding: 12px 2px; }
+.app--shell .publist__item:hover { background: rgba(255,255,255,.02); }
+.app--shell .friends__row--request { background: rgba(217,173,85,.07); border-color: rgba(217,173,85,.3); }
+.app--shell .friends__invite { background: rgba(90,169,240,.08); }
+
+.app--shell .btn { border-radius: 10px; border-color: var(--edge-2); background: var(--surface-2); }
+.app--shell .btn:hover:not(:disabled) { border-color: var(--gold); }
+.app--shell .btn--primary { background: var(--gold); border-color: var(--gold); color: #1a1305; font-weight: 700; }
+.app--shell .btn--primary:hover:not(:disabled) { background: var(--gold-hi); border-color: var(--gold-hi); }
+.app--shell .btn--danger { background: #6d2525; border-color: #a23a3a; color: #fff; }
+.app--shell .linkbtn { color: var(--gold-hi); }
+.app--shell .pseudo__input:focus, .app--shell .joincode__input:focus, .app--shell .friends__add input:focus { border-color: var(--gold); }
+.app--shell .seg__opts { background: var(--surface); border-color: var(--edge); }
+.app--shell .seg__opts button.is-on { background: var(--gold); color: #1a1305; box-shadow: none; }
+.app--shell .vs__mid span { font-family: var(--display); font-style: normal; letter-spacing: .02em; }
+.app--shell .duelbtn { font-family: var(--display); }
+.app--shell .setup__note, .app--shell .home__foot { color: var(--faint); }
+
+/* ---------- Mes decks : seulement l'en-tête et les étagères (les boîtes 3D ne changent pas) ---------- */
+.app--shell .gallery { padding: 28px 32px 40px; }
+.app--shell .gallery__top { gap: 16px; }
+.app--shell .gallery__section { border-top-color: var(--edge); }
+
+/* ---------- Accueil ---------- */
+.home {
+  flex: 1; min-height: 0; overflow: auto; width: 100%; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; gap: 36px; padding: 44px 24px 24px;
+}
+.home > * { width: min(1120px, 100%); }
+.home__hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 32px 48px; }
+.home__intro { flex: 1 1 440px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-width: 0; }
+.home__eyebrow { margin: 0; }
+.home__title { margin: 0; font-size: clamp(34px, 5vw, 54px); line-height: 1.08; max-width: 560px; }
+.home__lead { margin: 0; color: var(--soft); font-size: 16px; line-height: 1.5; max-width: 460px; }
+.home__cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.hbtn {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 24px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--edge-2); background: rgba(18,24,38,.7); color: #e8ecf3; font-size: 16px; font-weight: 600;
+  transition: transform .15s, background .15s, border-color .15s;
+}
+.hbtn:hover:not(:disabled) { border-color: var(--gold); transform: translateY(-1px); }
+.hbtn:disabled { opacity: .5; cursor: default; }
+.hbtn--gold { background: var(--gold); border-color: var(--gold); color: #1a1305; font-weight: 700; }
+.hbtn--gold:hover:not(:disabled) { background: var(--gold-hi); border-color: var(--gold-hi); }
+.home__deckline { margin: 0; color: var(--faint); font-size: 13px; }
+.home__deckline b { color: #c8d0dc; font-weight: 600; }
+.home__intro .accpill { margin-top: 6px; }
+.home__fan { flex: 0 1 340px; display: grid; place-items: center; --tint: 217,173,85; }
+.home__fan .vs__fan { transform: scale(1.12); }
+
+.home__tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.htile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 20px; border-radius: 16px; text-align: left; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--edge); color: #e8ecf3; transition: border-color .15s, transform .15s;
+}
+.htile:hover { border-color: var(--edge-2); transform: translateY(-2px); }
+.htile__label { display: inline-flex; align-items: center; gap: 6px; color: var(--soft); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+.htile__label .lucide { color: var(--gold); }
+.htile__big { font-size: 19px; }
+.htile__text { color: var(--soft); font-size: 13.5px; line-height: 1.45; }
+.htile__go { margin-top: auto; padding-top: 6px; display: inline-flex; align-items: center; gap: 6px; color: var(--gold); font-weight: 600; font-size: 14px; }
+.home__foot { margin-top: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 12px; }
+.home__foot .setup__dot { display: none; }
+
+/* ---------- Petit écran : onglets en bas, comme une application ---------- */
+@media (max-width: 720px) {
+  .app--shell { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .app--shell .topbar { padding: 0 14px; min-height: 54px; }
+  .app--shell .tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+    padding: 4px 4px calc(6px + env(safe-area-inset-bottom)); background: #0d121b; border-top: 1px solid var(--edge);
+  }
+  .app--shell .tabs button {
+    position: relative; flex-direction: column; gap: 3px; padding: 8px 2px; border-radius: 10px; font-size: 11px; font-weight: 600;
+    min-height: 54px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .app--shell .tabs button .lucide { width: 20px; height: 20px; }
+  .app--shell .tabs button.is-current { background: none; color: var(--gold); }
+  .app--shell .tabs__badge { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; }
+  .home { padding: 20px 18px 24px; gap: 24px; }
+  .home__hero { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
+  .home__intro { align-items: center; text-align: center; flex-basis: auto; }
+  .home__fan { flex-basis: auto; }
+  .home__fan .vs__fan { transform: scale(.8); margin: -24px 0 -8px; }
+  .home__cta { flex-direction: column; align-self: stretch; }
+  .hbtn { justify-content: center; }
+  .app--shell .setup__title h2, .app--shell .online__title h2 { font-size: 28px; }
+  .app--shell .gallery { padding: 18px 16px 32px; }
+}
+
+.home__replay { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
