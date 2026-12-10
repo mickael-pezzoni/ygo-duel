@@ -5,10 +5,10 @@
  * de quelques tours, note la position obtenue, puis revient à l'état réel. Elle garde l'option
  * la mieux notée. Les autres demandes (zones, positions, sommes…) vont à l'IA heuristique.
  *
- * Information cachée : la copie du moteur contient les vraies cartes de la main adverse et l'ordre
- * réel des decks. Avant chaque simulation, on redistribue donc au hasard la main adverse et son
- * deck (l'IA ne connaît que l'ensemble des cartes, pas laquelle est où), et on mélange notre deck.
- * Reste visible : les cartes posées face verso sur le terrain (prochaine étape).
+ * Information cachée : la copie du moteur contient les vraies cartes cachées de l'adversaire et
+ * l'ordre réel des decks. Avant chaque simulation, on redistribue donc au hasard sa main, son deck
+ * et ses cartes posées face verso (l'IA ne connaît que l'ensemble des cartes, pas laquelle est
+ * où), et on mélange notre deck.
  */
 import { OcgMessageType, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction } from "@n1xx1/ocgcore-wasm";
 import type { DuelEngine, DuelMessage, DuelResponse } from "../../engine/DuelEngine.ts";
@@ -17,7 +17,10 @@ import { isSelectRequest, type Player, type SelectRequest } from "../Player.ts";
 import { HeuristicPlayer } from "../heuristic/HeuristicPlayer.ts";
 import type { CardKnowledge } from "../heuristic/CardKnowledge.ts";
 import { createRng, shuffle, type Rng } from "../rng.ts";
-import { OcgLocation } from "@n1xx1/ocgcore-wasm";
+import { OcgLocation, OcgPosition, OcgType } from "@n1xx1/ocgcore-wasm";
+
+/** Séquence de la zone Terrain dans OcgLocation.SZONE. */
+const FIELD_ZONE = 5;
 import { evaluate } from "./evaluate.ts";
 
 export interface SimulationPlayerOptions {
@@ -108,29 +111,50 @@ export class SimulationPlayer implements Player {
   }
 
   /**
-   * Remplace la main et le deck adverses par un tirage au hasard des mêmes cartes, et mélange
-   * notre deck : les simulations ne profitent plus de ce que l'IA ne peut pas savoir.
+   * Redistribue au hasard les cartes adverses que l'IA ne voit pas (main, deck, cartes posées
+   * face verso) et mélange notre deck : les simulations ne profitent plus de ce que l'IA ne
+   * peut pas savoir. Une carte posée reçoit une carte du même genre : monstre dans la zone
+   * Monstre, Magie ou Piège dans la zone Magie/Piège, Magie de Terrain dans la zone Terrain.
    */
   private redistributeHidden(me: 0 | 1, rng: Rng): void {
     const opp = (1 - me) as 0 | 1;
-    const codes = (p: 0 | 1, loc: number) => this.engine.queryLocation(p, loc).flatMap((c) => (c ? [c.code] : []));
-    const pool = shuffle(rng, [...codes(opp, OcgLocation.HAND), ...codes(opp, OcgLocation.DECK)]);
-    const myDeck = shuffle(rng, codes(me, OcgLocation.DECK));
+    const cards = (p: 0 | 1, loc: number) => this.engine.queryLocation(p, loc)
+      .flatMap((c, sequence) => (c ? [{ code: c.code, sequence, faceDown: (c.position & OcgPosition.FACEDOWN) !== 0 }] : []));
+    const set = [
+      ...cards(opp, OcgLocation.MZONE).filter((c) => c.faceDown)
+        .map((c) => ({ ...c, loc: "LOCATION_MZONE", fits: (code: number) => this.knowledge.isMonster(code) })),
+      ...cards(opp, OcgLocation.SZONE).filter((c) => c.faceDown)
+        .map((c) => ({ ...c, loc: "LOCATION_SZONE", fits: (code: number) => c.sequence === FIELD_ZONE
+          ? this.knowledge.isType(code, OcgType.FIELD)
+          : this.knowledge.isType(code, OcgType.SPELL | OcgType.TRAP) && !this.knowledge.isType(code, OcgType.FIELD) })),
+    ];
+    const handAndDeck = [...cards(opp, OcgLocation.HAND), ...cards(opp, OcgLocation.DECK)].map((c) => c.code);
+    const pool = shuffle(rng, [...handAndDeck, ...set.map((c) => c.code)]);
+    const take = (i: number) => pool.splice(i, 1)[0]!;
+    // Les cartes posées d'abord ; sans carte du bon genre dans le tas, la carte garde son identité.
+    const setCodes = set.map((c) => {
+      const i = pool.findIndex((code) => c.fits(code));
+      return take(i >= 0 ? i : pool.indexOf(c.code));
+    });
+    const myDeck = shuffle(rng, cards(me, OcgLocation.DECK).map((c) => c.code));
+
     // Card.Recreate change l'identité d'une carte (code, stats, effets) sans la déplacer :
     // contrairement à un retrait/ajout, c'est permis hors résolution d'effet.
+    const recreate = (card: string, code: string | number) =>
+      `if ${card}:GetOriginalCode()~=${code} then ${card}:Recreate(${code},nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,true) end\n`;
     const assign = (p: 0 | 1, locs: string, list: number[]) => `do
   local codes={${list.join(",")}}
   local g=Duel.GetFieldGroup(${p},${locs},0)
   local i=1
   local c=g:GetFirst()
   while c do
-    if c:GetOriginalCode()~=codes[i] then c:Recreate(codes[i],nil,nil,nil,nil,nil,nil,nil,nil,nil,nil,true) end
-    i=i+1
+    ${recreate("c", "codes[i]")}    i=i+1
     c=g:GetNext()
   end
 end
 `;
-    const script = assign(opp, "LOCATION_HAND|LOCATION_DECK", pool) + assign(me, "LOCATION_DECK", myDeck);
+    const script = set.map((c, i) => recreate(`Duel.GetFieldCard(${opp},${c.loc},${c.sequence})`, setCodes[i]!)).join("")
+      + assign(opp, "LOCATION_HAND|LOCATION_DECK", pool) + assign(me, "LOCATION_DECK", myDeck);
     if (!this.engine.runScript!("simulation.lua", script)) throw new Error("Redistribution des cartes cachées impossible");
   }
 

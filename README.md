@@ -175,17 +175,17 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 instantané de la mémoire WebAssembly (`OcgcoreEngine.snapshot/restore`, ~17 Mo), suite
 jouée par l'IA heuristique pour les deux camps sur 2 débuts de tour (`--horizon`), note
 de la position (`simulation/evaluate.ts`), retour à l'état réel. Avant chaque simulation,
-la main et le deck adverses sont redistribués au hasard (`Card.Recreate` en Lua) et notre
-deck est mélangé : elle ne profite pas de l'information cachée (`--cheat` pour comparer).
-Seules les cartes posées face verso restent visibles dans les simulations.
+la main, le deck et les cartes posées face verso de l'adversaire sont redistribués au hasard
+(`Card.Recreate` en Lua ; une carte posée reçoit une carte du même genre) et notre deck est
+mélangé : elle ne profite pas de l'information cachée (`--cheat` pour comparer).
 
 Contre l'heuristique (100 duels, ~30 ms par décision simulée sous Node) :
 
 | Decks | heuristique vs heuristique | simulation vs heuristique | avec `--cheat` |
 |---|---|---|---|
-| dragons / elfes | 48 % | 53 % | 61 % |
-| goat-control / goat-guerriers | 46 % | 76 % | 97 % |
-| machines / guerriers | 47 % | 85 % | 98 % |
+| dragons / elfes | 48 % | 51 % | 61 % |
+| goat-control / goat-guerriers | 46 % | 70 % | 97 % |
+| machines / guerriers | 47 % | 74 % | 98 % |
 
 ## Structure
 
