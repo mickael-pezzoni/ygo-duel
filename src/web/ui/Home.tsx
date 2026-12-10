@@ -62,7 +62,7 @@ export function Home({ examples, playing, invites, onStart, onSetup, navigate, f
           {canReplay && (
             <p className="home__deckline">
               <button className="linkbtn home__replay" onClick={() => onStart(startOptions(all, prefs))}><RotateCcw size={13} aria-hidden />Rejouer</button>
-              {" "}<b>{mine.name}</b> contre <b>{opp.name}</b> · {prefs.ai === "heuristic" ? "Stratège" : "Débutant"}
+              {" "}<b>{mine.name}</b> contre <b>{opp.name}</b> · {prefs.ai === "simulation" ? "Expert" : prefs.ai === "heuristic" ? "Stratège" : "Débutant"}
             </p>
           )}
           <AccountPill />
