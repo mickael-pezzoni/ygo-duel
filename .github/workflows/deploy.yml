@@ -1,0 +1,47 @@
+# Production Cloudflare : tout push (ou merge) sur main est construit puis déployé (wrangler deploy).
+# Secret du dépôt nécessaire : CLOUDFLARE_API_TOKEN (modèle « Modifier les Workers Cloudflare »).
+name: Déploiement en production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Un seul déploiement à la fois ; un push plus récent attend la fin du précédent.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # Données des cartes : même cache que les previews, rafraîchi chaque semaine.
+      - name: Semaine en cours
+        id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: data
+          key: card-data-${{ steps.week.outputs.week }}
+          restore-keys: card-data-
+      - name: Données des cartes
+        run: |
+          if [ ! -f data/cards.cdb ] || [ ! -f data/cards-fr.raw.json ] || [ ! -d data/CardScripts ]; then npm run fetch-data; fi
+
+      - run: npm run typecheck
+      - run: npm run build:cf
+
+      - name: Déploiement
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler deploy --message "$(git log -1 --format=%s | cut -c1-100)"

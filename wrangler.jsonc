@@ -18,8 +18,6 @@
 			"/healthz"
 		]
 	},
-	// Adresse de test pour chaque version envoyée (wrangler versions upload).
-	"preview_urls": true,
 	"observability": {
 		"enabled": true
 	},
@@ -43,5 +41,25 @@
 	"vars": {
 		"MAIL_FROM": "Ygo <noreply@mail.destinny.org>",
 		"APP_URL": ""
+	},
+	// Previews (npx wrangler preview, une par branche ; voir .github/workflows/preview.yml) : base D1 à part pour
+	// ne jamais toucher aux vraies données, parties en ligne isolées (Durable Objects propres à chaque preview).
+	// Les images des cartes et les bruitages viennent du même bucket R2 que la production (simple cache).
+	"previews": {
+		"d1_databases": [
+			{
+				"binding": "DB",
+				"database_name": "ygo-duel-preview",
+				"database_id": "0d356a01-f948-4a97-b6bc-e7b0546e5d58"
+			}
+		],
+		"r2_buckets": [{ "binding": "BLOBS", "bucket_name": "ygo-duel" }],
+		"durable_objects": {
+			"bindings": [{ "name": "PARTIES", "class_name": "PartyRoomDO" }]
+		},
+		"vars": {
+			"MAIL_FROM": "Ygo <noreply@mail.destinny.org>",
+			"APP_URL": ""
+		}
 	}
 }

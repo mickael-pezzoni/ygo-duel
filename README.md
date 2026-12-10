@@ -63,8 +63,11 @@ npx wrangler secret put ADMIN_EMAILS     # adresses des administrateurs (sépar�
 Ensuite :
 
 - `npm run cf:dev` : le Worker en local (D1 simulée ; réglages locaux dans `.dev.vars`, non versionné) ;
-- `npm run cf:preview` : envoie une nouvelle version **sans la publier** et affiche son adresse de test ;
-- `npm run cf:deploy` : publie (ou promouvoir une version testée : `npx wrangler versions deploy`).
+- `npm run cf:preview` : déploie la branche en cours dans sa propre preview (adresse de test, base D1 `ygo-duel-preview`,
+  parties en ligne à part ; réglages dans le bloc `previews` de `wrangler.jsonc`). Sur GitHub, l'action
+  `.github/workflows/preview.yml` le fait à chaque push sur une branche autre que `main` (secret `CLOUDFLARE_API_TOKEN`) ;
+- `npm run cf:deploy` : publie en production. Sur GitHub, l'action `.github/workflows/deploy.yml` le fait à chaque push
+  sur `main`.
 
 Stockage R2 (bucket `ygo-duel`, binding `BLOBS`) : les images des cartes y sont gardées après le premier
 téléchargement, et les bruitages s'y déposent à la main (jamais dans le dépôt) :

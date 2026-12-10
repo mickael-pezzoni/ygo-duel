@@ -1,0 +1,73 @@
+# Preview Cloudflare (Worker Previews) : à chaque push sur une branche autre que main, la branche est déployée
+# dans sa propre preview, isolée de la production (base D1 « ygo-duel-preview », parties en ligne à part).
+# Branche supprimée : sa preview l'est aussi. Plan gratuit : 100 previews au plus.
+# Secret du dépôt nécessaire : CLOUDFLARE_API_TOKEN (modèle « Modifier les Workers Cloudflare »).
+name: Preview Cloudflare
+
+on:
+  push:
+    branches-ignore: [master, main]
+  delete:
+  workflow_dispatch:
+
+concurrency:
+  group: preview-${{ github.event.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.event_name != 'delete'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # Données des cartes (scripts, base, textes français) : gardées d'une fois sur l'autre, rafraîchies chaque semaine.
+      - name: Semaine en cours
+        id: week
+        run: echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: data
+          key: card-data-${{ steps.week.outputs.week }}
+          restore-keys: card-data-
+      - name: Données des cartes
+        run: |
+          if [ ! -f data/cards.cdb ] || [ ! -f data/cards-fr.raw.json ] || [ ! -d data/CardScripts ]; then npm run fetch-data; fi
+
+      - run: npm run build:cf
+
+      - name: Envoi de la preview
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          name=$(scripts/preview-name.sh "$BRANCH")
+          npx wrangler preview --name "$name" --message "$(git log -1 --format=%s | cut -c1-100)" 2>&1 | tee preview.log
+          {
+            echo "### Preview Cloudflare : $name"
+            grep -Eo 'https://[^ ]+\.workers\.dev[^ ]*' preview.log | sort -u | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  cleanup:
+    if: github.event_name == 'delete' && github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Suppression de la preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BRANCH: ${{ github.event.ref }}
+        run: npx wrangler preview delete --name "$(scripts/preview-name.sh "$BRANCH")" || echo "Pas de preview pour cette branche"
