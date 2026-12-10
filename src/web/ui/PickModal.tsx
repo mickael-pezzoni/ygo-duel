@@ -54,12 +54,12 @@ export function PickModal({ request, title, options, picked, selection, cards, e
   const unselect = request.type === OcgMessageType.SELECT_UNSELECT_CARD ? request : null;
   const pickedCount = options.filter((_, i) => picked(i)).length;
   const progress = selection
-    ? (selection.single ? "Cliquez sur une carte" : `Sélection : ${selection.progress}`)
+    ? (selection.single ? "Cliquez sur une carte puis validez" : `Sélection : ${selection.progress}`)
     : unselect ? `${unselect.min === unselect.max ? unselect.min : `${unselect.min} à ${unselect.max}`} carte(s) — choisies : ${pickedCount}` : "";
 
   const buttons = (
     <>
-      {selection && !selection.single && (
+      {selection && (
         <button className="btn btn--primary" disabled={!selection.ok} onClick={() => onRespond(selection.submit)}>Valider</button>
       )}
       {selection?.cancel && <button className="btn" onClick={() => onRespond(selection.cancel!)}>Annuler</button>}

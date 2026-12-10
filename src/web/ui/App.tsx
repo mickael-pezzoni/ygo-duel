@@ -19,7 +19,7 @@ import { CardSheet } from "./CardSheet.tsx";
 import { LinkModal, myExtra } from "./LinkModal.tsx";
 import { isExtraType, linkedExtra } from "./links.ts";
 import { setSounds, sfx, soundsOn } from "./sounds.ts";
-import { cardName, describeEffect, hintText, type CardIndex } from "./text.ts";
+import { cardName, describeEffect, hintText, yesNoText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { useAccount } from "./account.ts";
 import { AccountButton, AccountPill } from "./AccountPanel.tsx";
@@ -30,7 +30,7 @@ import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, save
 import { Pic } from "./Pic.tsx";
 import { CardZoom } from "./CardZoom.tsx";
 import { CoinToss } from "./CoinToss.tsx";
-import { hoverFilter, installTouch, setZoomActions, type ZoomAction } from "./touch.ts";
+import { hoverFilter, installTouch, setZoomActions, usingTouch, type ZoomAction } from "./touch.ts";
 import { useRoute } from "./router.ts";
 import { install, useInstall } from "../pwa.ts";
 import { FORMATS, formatInfo, RULES_LABEL } from "../formats.ts";
@@ -590,6 +590,8 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
         ? i >= request.select_cards.length : selected.includes(i);
       m.set(refKey(c), picked ? "selected" : "selectable");
     });
+    // « Activer l'effet de X ? » : la carte concernée brille, on la survole pour lire sa fiche.
+    if (request?.type === OcgMessageType.SELECT_EFFECTYN) m.set(refKey(request), "selectable");
     return m;
   }, [options, selected, request]);
 
@@ -608,9 +610,9 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
     if (request.type === OcgMessageType.SELECT_CHAIN) return send({ type: OcgResponseType.SELECT_CHAIN, index: i });
     const max = request.type === OcgMessageType.SELECT_CARD || request.type === OcgMessageType.SELECT_TRIBUTE ? request.max
       : request.type === OcgMessageType.SELECT_SUM ? Infinity : 1;
-    // Une seule carte à choisir : le clic (sur le terrain ou dans la liste) suffit.
+    // Une seule carte à choisir : le clic la sélectionne (on peut en changer), un 2e clic sur elle ou « Valider » confirme.
     const single = selectionState(request, [i]);
-    if (single?.single && single.ok) return send(single.submit);
+    if (single?.single && single.ok && selected.length === 1 && selected[0] === i) return send(single.submit);
     setSelected((s) => s.includes(i) ? s.filter((x) => x !== i) : max === 1 ? [i] : s.length < max ? [...s, i] : s);
   };
   const selection = request ? selectionState(request, selected) : null;
@@ -724,6 +726,38 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
     || request.type === OcgMessageType.SELECT_CHAIN || request.type === OcgMessageType.SELECT_EFFECTYN
     || request.type === OcgMessageType.SELECT_YESNO || request.type === OcgMessageType.SELECT_PLACE
     || request.type === OcgMessageType.SELECT_DISFIELD || isCardPick;
+  // Réponse « non » des demandes facultatives (activer un effet, enchaîner, confirmer) : déclenchée aussi au clic droit.
+  const declineResponse: DuelResponse | null =
+    request?.type === OcgMessageType.SELECT_EFFECTYN ? { type: OcgResponseType.SELECT_EFFECTYN, yes: false } as DuelResponse
+    : request?.type === OcgMessageType.SELECT_YESNO ? { type: OcgResponseType.SELECT_YESNO, yes: false } as DuelResponse
+    : request?.type === OcgMessageType.SELECT_CHAIN && !request.forced ? { type: OcgResponseType.SELECT_CHAIN, index: null }
+    : null;
+  // Barre de décision unique (enchaîner, activer un effet, oui / non) : une ligne entre les deux terrains.
+  const decision: { context: string; question: string; actions: Action[]; no: string } | null = (() => {
+    if (request?.type === OcgMessageType.SELECT_CHAIN) {
+      return {
+        context: [...state.log].reverse().find((e) => e.kind !== "phase")?.text ?? "",
+        question: request.forced ? "Vous devez activer un effet" : "Répondre ? Cliquez sur une carte qui brille",
+        actions: otherActions, no: "Laisser passer",
+      };
+    }
+    if (request?.type === OcgMessageType.SELECT_EFFECTYN) {
+      const effect = request.description >> 20n ? describeEffect(request.description, cards, "") : "";
+      return {
+        context: effect || "Effet facultatif",
+        question: `Activer l'effet de « ${cardName(request.code, cards)} » ?`,
+        actions: [{ label: "Activer", tone: "primary", response: { type: OcgResponseType.SELECT_EFFECTYN, yes: true } as DuelResponse }], no: "Non",
+      };
+    }
+    if (request?.type === OcgMessageType.SELECT_YESNO) {
+      const t = yesNoText(request.description, cards);
+      return {
+        context: t.context, question: t.question,
+        actions: [{ label: t.yes, tone: "primary", response: { type: OcgResponseType.SELECT_YESNO, yes: true } as DuelResponse }], no: t.no,
+      };
+    }
+    return null;
+  })();
   const dialog = state.status === "playing" && request && !onBoardUi ? (
     <div className="boarddialog">
       <PromptPanel
@@ -740,7 +774,12 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
   return (
     <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}
       onContextMenu={(e) => {
-        if ((e.target as HTMLElement).closest(".card") === null || hover === null || !cards.has(hover)) return;
+        const target = e.target as HTMLElement;
+        const onCardEl = target.closest(".card") !== null;
+        // Clic droit sur le plateau (hors d'une carte) pendant une demande « activer ou pas ? » : répond non, pour passer vite.
+        // Pas ailleurs (journal, fiches…), pour garder le menu du navigateur là où on copie du texte.
+        if (!onCardEl && declineResponse && !usingTouch() && target.closest(".duel__board")) { e.preventDefault(); send(declineResponse); return; }
+        if (!onCardEl || hover === null || !cards.has(hover)) return;
         e.preventDefault();
         setCtxMenu({ code: hover, x: e.clientX, y: e.clientY });
       }}>
@@ -770,32 +809,29 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
           phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act}
             extra={request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD ? otherActions : []} />}
         />
-        {request?.type === OcgMessageType.SELECT_CHAIN && (
-          <div className="boardprompt boardprompt--chain">
-            <span className="boardprompt__context">{[...state.log].reverse().find((e) => e.kind !== "phase")?.text}</span>
-            <span className="boardprompt__title">{request.forced ? "Vous devez activer un effet" : "Répondre ? Cliquez sur une carte qui brille"}</span>
-            {otherActions.map((a, i) => <button key={i} className="btn btn--primary" onClick={() => act(a)}><ActionLabel label={a.label} /></button>)}
-            {!request.forced && (
-              <button className="btn" onClick={() => send({ type: OcgResponseType.SELECT_CHAIN, index: null })}>Ne pas répondre</button>
+        {decision && (
+          <div className="boardprompt decisionbar" role="group" aria-label={decision.question}>
+            {decision.context && <span className="decisionbar__ctx">{decision.context}</span>}
+            <span className="decisionbar__q">{decision.question}</span>
+            {decision.actions.map((a, i) => <button key={i} className="btn btn--primary" onClick={() => act(a)}><ActionLabel label={a.label} /></button>)}
+            {declineResponse && (
+              <button className="btn decisionbar__no" title="Raccourci : clic droit" onClick={() => send(declineResponse)}>
+                {decision.no}
+                {!usingTouch() && (
+                  <span className="decisionbar__key">
+                    <svg width="11" height="14" viewBox="0 0 11 14" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="0.7" y="0.7" width="9.6" height="12.6" rx="4.8" /><path d="M5.5 .7v5H10.3" fill="currentColor" /></svg>
+                    clic droit
+                  </span>
+                )}
+              </button>
             )}
-          </div>
-        )}
-        {(request?.type === OcgMessageType.SELECT_EFFECTYN || request?.type === OcgMessageType.SELECT_YESNO) && (
-          <div className="boardprompt boardprompt--chain">
-            <span className="boardprompt__title">
-              {request.type === OcgMessageType.SELECT_EFFECTYN
-                ? `Activer l'effet de « ${cardName(request.code, cards)} » ?`
-                : describeEffect(request.description, cards, "Confirmer ?")}
-            </span>
-            <button className="btn btn--primary" onClick={() => send({ type: request.type === OcgMessageType.SELECT_EFFECTYN ? OcgResponseType.SELECT_EFFECTYN : OcgResponseType.SELECT_YESNO, yes: true } as DuelResponse)}>Oui</button>
-            <button className="btn" onClick={() => send({ type: request.type === OcgMessageType.SELECT_EFFECTYN ? OcgResponseType.SELECT_EFFECTYN : OcgResponseType.SELECT_YESNO, yes: false } as DuelResponse)}>Non</button>
           </div>
         )}
         {pickOnBoard && (selection || unselect) && (
           <div className="boardprompt">
             <span className="boardprompt__title">{hintText(state.hint, "Choisissez")}</span>
             {selection && !selection.single && <span className="boardprompt__progress">{selection.progress}</span>}
-            {selection && !selection.single && (
+            {selection && (
               <button className="btn btn--primary" disabled={!selection.ok} onClick={() => send(selection.submit)}>Valider</button>
             )}
             {selection?.cancel && <button className="btn" onClick={() => send(selection.cancel!)}>Annuler</button>}
