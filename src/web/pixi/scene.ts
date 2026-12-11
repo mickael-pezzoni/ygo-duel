@@ -593,13 +593,14 @@ export function computeLayout(width: number, height: number, board: BoardState, 
   flatPiles.set(pileKey(me, OcgLocation.REMOVED), cellAt(7, 3));
   flatPiles.set(pileKey(me, OcgLocation.EXTRA), cellAt(0, 4));
   flatPiles.set(pileKey(me, OcgLocation.DECK), cellAt(6, 4));
-  // Adversaire, en miroir : rangée 0 = [—, Deck, S4..S0, Extra] ; rangée 1 = [Bannies, Cimetière, M4..M0, Terrain].
-  flatZones.set(slotKey(opp, S, 5), cellAt(7, 1));
-  for (let i = 0; i < 5; i++) { flatZones.set(slotKey(opp, M, i), cellAt(6 - i, 1)); flatZones.set(slotKey(opp, S, i), cellAt(6 - i, 0)); }
-  flatPiles.set(pileKey(opp, OcgLocation.GRAVE), cellAt(1, 1));
-  flatPiles.set(pileKey(opp, OcgLocation.REMOVED), cellAt(0, 1));
-  flatPiles.set(pileKey(opp, OcgLocation.EXTRA), cellAt(7, 0));
-  flatPiles.set(pileKey(opp, OcgLocation.DECK), cellAt(1, 0));
+  // Adversaire, en miroir (colonnes alignées sur les vôtres : votre M0 fait face à son M4) :
+  // rangée 0 = [Deck, S4..S0, Extra, —] ; rangée 1 = [Cimetière, M4..M0, Terrain, Bannies].
+  flatZones.set(slotKey(opp, S, 5), cellAt(6, 1));
+  for (let i = 0; i < 5; i++) { flatZones.set(slotKey(opp, M, i), cellAt(5 - i, 1)); flatZones.set(slotKey(opp, S, i), cellAt(5 - i, 0)); }
+  flatPiles.set(pileKey(opp, OcgLocation.GRAVE), cellAt(0, 1));
+  flatPiles.set(pileKey(opp, OcgLocation.REMOVED), cellAt(7, 1));
+  flatPiles.set(pileKey(opp, OcgLocation.EXTRA), cellAt(6, 0));
+  flatPiles.set(pileKey(opp, OcgLocation.DECK), cellAt(0, 0));
   // Zones Monstre Extra (rangée 2, au-dessus de M1 et M3) : la gauche de l'un est la droite de l'autre.
   const left = cellAt(2, 2), right = cellAt(4, 2);
   flatZones.set(slotKey(me, M, 5), left);
