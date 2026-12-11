@@ -993,7 +993,29 @@ export class BoardScene {
     };
     for (const [key, r] of l.flatZones) {
       const [c, loc, seq] = key.split(":").map(Number) as [number, number, number];
-      cell(r, c === me ? 0x6eaae6 : 0xe6826e, loc === OcgLocation.SZONE && seq === 5);
+      const field = loc === OcgLocation.SZONE && seq === 5;
+      cell(r, c === me ? 0x6eaae6 : 0xe6826e, field);
+      if (!field) continue;
+      // Zone Terrain : pictogramme en filigrane (rose des vents des Magies de Terrain) et étiquette.
+      const color = c === me ? 0x9cc8f0 : 0xf0a898;
+      const cx = r.x + r.w / 2, cy = r.y + r.h * 0.44, R = r.w * 0.2;
+      const ring: number[] = [], star: number[] = [];
+      for (let i = 0; i < 32; i++) {
+        const a = (i / 32) * Math.PI * 2, p = l.project(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+        ring.push(p.x, p.y);
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 - Math.PI / 2, k = i % 2 ? R * 0.28 : R * 1.35;
+        const p = l.project(cx + Math.cos(a) * k, cy + Math.sin(a) * k);
+        star.push(p.x, p.y);
+      }
+      g.poly(ring).stroke({ width: 1.5, color, alpha: 0.3 });
+      g.poly(star).fill({ color, alpha: 0.22 });
+      const p = l.project(cx, r.y + r.h - 3);
+      const t = new PileLabel(Math.max(10, Math.round(l.ch * 0.11 * p.k)));
+      t.position.set(p.x, p.y);
+      t.set("Terrain");
+      this.pileLabels.set(key, t);
     }
     for (const [key, r] of l.flatPiles) {
       cell(r, Number(key.split("-")[0]) === me ? 0x6eaae6 : 0xe6826e, false);
