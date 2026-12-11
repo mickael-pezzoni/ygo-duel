@@ -1052,6 +1052,9 @@ export class BoardScene {
           want.set(key, { card, rect, defense, scale: 1, z: 10, at: onTable(rect) });
         }
       }
+      // Étiquette « Terrain » : seulement sur la case vide, pour ne pas masquer la carte.
+      const fieldLabel = this.pileLabels.get(slotKey(p, OcgLocation.SZONE, 5));
+      if (fieldLabel) fieldLabel.visible = !zoneCard(side, OcgLocation.SZONE, 5);
       side.hand.forEach((card, i) => {
         const key = slotKey(p, OcgLocation.HAND, i);
         const rect = l.hand.get(key)!;
