@@ -25,6 +25,8 @@ export interface Action {
   tone?: "primary" | "neutral" | "danger";
   /** Entrer en Battle Phase puis passer aussitôt en Main Phase 2 (sans attaquer). */
   skipBattle?: boolean;
+  /** Activation d'un monstre Pendule de la main comme Échelle Pendule (texte système 1160). */
+  pendulum?: boolean;
 }
 
 export interface CardRef {
@@ -47,6 +49,9 @@ export interface CommandActions {
   global: Action[];
 }
 
+/** Description système de l'activation d'un monstre Pendule comme Échelle (proc_pendulum.lua). */
+const PENDULUM_SCALE = 1160n;
+
 /** Actions d'une demande SELECT_IDLECMD / SELECT_BATTLECMD. */
 export function commandActions(req: SelectRequest, cards: CardIndex): CommandActions | null {
   const byCard = new Map<string, Action[]>();
@@ -65,7 +70,9 @@ export function commandActions(req: SelectRequest, cards: CardIndex): CommandAct
   if (req.type === OcgMessageType.SELECT_IDLECMD) {
     const idle = (action: SelectIdleCMDAction, index: number | null): DuelResponse =>
       ({ type: OcgResponseType.SELECT_IDLECMD, action, index });
-    req.activates.forEach((c, i) => add(c, { label: activateLabel(c), response: idle(SelectIdleCMDAction.SELECT_ACTIVATE, i), tone: "primary" }));
+    req.activates.forEach((c, i) => add(c, c.description === PENDULUM_SCALE
+      ? { label: "Activer en Zone Pendule", response: idle(SelectIdleCMDAction.SELECT_ACTIVATE, i), tone: "primary", pendulum: true }
+      : { label: activateLabel(c), response: idle(SelectIdleCMDAction.SELECT_ACTIVATE, i), tone: "primary" }));
     req.summons.forEach((c, i) => add(c, { label: "Invoquer", response: idle(SelectIdleCMDAction.SELECT_SUMMON, i), tone: "primary" }));
     req.special_summons.forEach((c, i) => add(c, { label: "Invocation Spéciale", response: idle(SelectIdleCMDAction.SELECT_SPECIAL_SUMMON, i), tone: "primary" }));
     req.monster_sets.forEach((c, i) => add(c, { label: "Poser", response: idle(SelectIdleCMDAction.SELECT_MONSTER_SET, i) }));
@@ -90,7 +97,8 @@ export function commandActions(req: SelectRequest, cards: CardIndex): CommandAct
 /**
  * Glisser-déposer d'une carte de la main sur l'une de nos zones : actions possibles sur cette zone.
  * Monstres (Invoquer, Invocation Spéciale, Poser) → Zones Monstre principales ;
- * Magies/Pièges (Activer, Poser) → Zones Magie/Piège, ou la Zone Terrain pour une Magie de Terrain.
+ * Magies/Pièges (Activer, Poser) → Zones Magie/Piège, ou la Zone Terrain pour une Magie de Terrain ;
+ * monstre Pendule activé comme Échelle → Zones Pendule (Zones Magie/Piège des extrémités, Master Rule 5).
  */
 export function dropActions(actions: readonly Action[], type: number, location: number, sequence: number): Action[] {
   const field = (type & OcgType.FIELD) !== 0;
@@ -104,8 +112,9 @@ export function dropActions(actions: readonly Action[], type: number, location: 
         return location === OcgLocation.MZONE && sequence < 5;
       case SelectIdleCMDAction.SELECT_SPELL_SET:
       case SelectIdleCMDAction.SELECT_ACTIVATE:
-        // Effet d'un monstre activé depuis la main : il ne se pose nulle part.
-        if (r.action === SelectIdleCMDAction.SELECT_ACTIVATE && (type & OcgType.MONSTER)) return false;
+        // Effet d'un monstre activé depuis la main : il ne se pose nulle part, sauf un Pendule en Zone Pendule.
+        if (r.action === SelectIdleCMDAction.SELECT_ACTIVATE && (type & OcgType.MONSTER))
+          return !!a.pendulum && location === OcgLocation.SZONE && (sequence === 0 || sequence === 4);
         return location === OcgLocation.SZONE && (field ? sequence === 5 : sequence < 5);
       default:
         return false;
@@ -144,7 +153,7 @@ export function dropChoice(acts: readonly Action[], bottom: boolean): DropChoice
     if (mset) low = { actions: [mset], label: "Poser · Défense face verso", faceDown: true, defense: true, positions: [null] };
     else if (ss) low = { actions: [ss], label: "Invocation Spéciale · Défense", faceDown: false, defense: true, positions: [OcgPosition.FACEUP_DEFENSE] };
   } else {
-    if (act) top = { actions: [act], label: "Activer", faceDown: false, defense: false, positions: [null] };
+    if (act) top = { actions: [act], label: act.pendulum ? "Activer en Zone Pendule" : "Activer", faceDown: false, defense: false, positions: [null] };
     if (sset) low = { actions: [sset], label: "Poser face verso", faceDown: true, defense: false, positions: [null] };
   }
   const pick = (bottom ? low : top) ?? top ?? low;
