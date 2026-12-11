@@ -80,7 +80,7 @@ const PILE_LABEL: Record<number, string> = {
   [OcgLocation.DECK]: "Deck", [OcgLocation.EXTRA]: "Extra", [OcgLocation.GRAVE]: "Cimetière", [OcgLocation.REMOVED]: "Bannies",
 };
 
-type Glyph = "field" | "grave" | "banished" | "extra" | "emz";
+type Glyph = "field" | "grave" | "banished" | "extra" | "emz" | "pendulum";
 const PILE_GLYPH: Record<number, Glyph | undefined> = {
   [OcgLocation.GRAVE]: "grave", [OcgLocation.REMOVED]: "banished", [OcgLocation.EXTRA]: "extra",
 };
@@ -1042,6 +1042,17 @@ export class BoardScene {
           g.poly(card(0)).fill(fill).stroke(line);
           break;
         }
+        case "pendulum": { // Pendule : pivot, tige inclinée, masse et arc de balancier.
+          const bx = 0.09, by = 0.1;
+          g.poly(poly(Array.from({ length: 17 }, (_, i) => {
+            const a = Math.PI / 2 + (i / 16 - 0.5) * 1.3;
+            return [Math.cos(a) * 0.3, -0.16 + Math.sin(a) * 0.3] as [number, number];
+          })), false).stroke(line);
+          g.poly(poly([[-0.012, -0.16], [0.012, -0.16], [bx + 0.012, by], [bx - 0.012, by]])).fill({ color, alpha: 0.3 });
+          g.poly(circle(0.025, 0, -0.16)).fill({ color, alpha: 0.3 });
+          g.poly(circle(0.06, bx, by)).fill(fill).stroke(line);
+          break;
+        }
         case "emz": { // Losange (zone partagée entre les deux joueurs).
           g.poly(poly([[0, -0.22], [0.22, 0], [0, 0.22], [-0.22, 0]])).stroke(line);
           g.poly(poly([[0, -0.11], [0.11, 0], [0, 0.11], [-0.11, 0]])).fill(fill);
@@ -1054,6 +1065,8 @@ export class BoardScene {
       const field = loc === OcgLocation.SZONE && seq === 5;
       cell(r, c === me ? 0x6eaae6 : 0xe6826e, field);
       if (loc === OcgLocation.MZONE && seq >= 5) glyph(r, "emz", 0xc8c0e8);
+      // Zones Pendule (Master Rule 5) : Zones Magie/Piège des extrémités.
+      if (loc === OcgLocation.SZONE && (seq === 0 || seq === 4)) glyph(r, "pendulum", c === me ? 0x9cc8f0 : 0xf0a898);
       if (!field) continue;
       glyph(r, "field", c === me ? 0x9cc8f0 : 0xf0a898);
       const p = l.project(r.x + r.w / 2, r.y + r.h - 3);
