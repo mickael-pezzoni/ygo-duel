@@ -595,7 +595,7 @@ export function computeLayout(width: number, height: number, board: BoardState, 
   flatPiles.set(pileKey(me, OcgLocation.DECK), cellAt(6, 4));
   // Adversaire, en miroir : rangée 0 = [—, Deck, S4..S0, Extra] ; rangée 1 = [Bannies, Cimetière, M4..M0, Terrain].
   flatZones.set(slotKey(opp, S, 5), cellAt(7, 1));
-  for (let i = 0; i < 5; i++) { flatZones.set(slotKey(opp, M, i), cellAt(5 - i, 1)); flatZones.set(slotKey(opp, S, i), cellAt(5 - i, 0)); }
+  for (let i = 0; i < 5; i++) { flatZones.set(slotKey(opp, M, i), cellAt(6 - i, 1)); flatZones.set(slotKey(opp, S, i), cellAt(6 - i, 0)); }
   flatPiles.set(pileKey(opp, OcgLocation.GRAVE), cellAt(1, 1));
   flatPiles.set(pileKey(opp, OcgLocation.REMOVED), cellAt(0, 1));
   flatPiles.set(pileKey(opp, OcgLocation.EXTRA), cellAt(7, 0));
