@@ -80,6 +80,11 @@ const PILE_LABEL: Record<number, string> = {
   [OcgLocation.DECK]: "Deck", [OcgLocation.EXTRA]: "Extra", [OcgLocation.GRAVE]: "Cimetière", [OcgLocation.REMOVED]: "Bannies",
 };
 
+type Glyph = "field" | "grave" | "banished" | "extra" | "emz" | "pendulum";
+const PILE_GLYPH: Record<number, Glyph | undefined> = {
+  [OcgLocation.GRAVE]: "grave", [OcgLocation.REMOVED]: "banished", [OcgLocation.EXTRA]: "extra",
+};
+
 // ---------------------------------------------------------------------------------------------
 // Textures
 
@@ -991,34 +996,90 @@ export class BoardScene {
       seen.add(r);
       g.poly(projRoundRect(l, r, 8, 1)).fill({ color: 0x000000, alpha: 0.18 }).stroke({ width: 1, color, alpha: field ? 0.32 : 0.24 });
     };
+    /** Pictogramme en filigrane au centre d'une case vide (coordonnées en côtés de case, centre = 0,0). */
+    const drawn = new Set<Rect>();
+    const glyph = (r: Rect, kind: Glyph, color: number) => {
+      if (drawn.has(r)) return;
+      drawn.add(r);
+      const cx = r.x + r.w / 2, cy = r.y + r.h * 0.44, u = r.w;
+      const pt = (x: number, y: number) => { const p = l.project(cx + x * u, cy + y * u); return [p.x, p.y]; };
+      const poly = (pts: [number, number][]) => pts.flatMap(([x, y]) => pt(x, y));
+      const circle = (R: number, ox = 0, oy = 0) => poly(Array.from({ length: 32 }, (_, i) => {
+        const a = (i / 32) * Math.PI * 2;
+        return [ox + Math.cos(a) * R, oy + Math.sin(a) * R] as [number, number];
+      }));
+      const line = { width: 1.5, color, alpha: 0.3 }, fill = { color, alpha: 0.22 };
+      switch (kind) {
+        case "field": { // Rose des vents des Magies de Terrain.
+          g.poly(circle(0.2)).stroke(line);
+          g.poly(poly(Array.from({ length: 8 }, (_, i) => {
+            const a = (i / 8) * Math.PI * 2 - Math.PI / 2, k = i % 2 ? 0.056 : 0.27;
+            return [Math.cos(a) * k, Math.sin(a) * k] as [number, number];
+          }))).fill(fill);
+          break;
+        }
+        case "grave": { // Pierre tombale avec une croix.
+          const arch: [number, number][] = Array.from({ length: 13 }, (_, i) => {
+            const a = Math.PI + (i / 12) * Math.PI;
+            return [Math.cos(a) * 0.15, -0.06 + Math.sin(a) * 0.15];
+          });
+          g.poly(poly([...arch, [0.15, 0.2], [-0.15, 0.2]])).fill(fill).stroke(line);
+          g.poly(poly([[-0.018, -0.14], [0.018, -0.14], [0.018, 0.1], [-0.018, 0.1]])).fill(fill);
+          g.poly(poly([[-0.08, -0.06], [0.08, -0.06], [0.08, -0.025], [-0.08, -0.025]])).fill(fill);
+          break;
+        }
+        case "banished": { // Cercle barré.
+          g.poly(circle(0.2)).stroke({ ...line, width: 2.5 });
+          const d = 0.2 * Math.SQRT1_2, w = 0.02;
+          g.poly(poly([[-d - w, d - w], [-d + w, d + w], [d + w, -d + w], [d - w, -d - w]])).fill({ color, alpha: 0.3 });
+          break;
+        }
+        case "extra": { // Trois cartes en éventail.
+          const card = (o: number) => poly([[o - 0.1, -0.16 + Math.abs(o)], [o + 0.1, -0.16 + Math.abs(o)], [o + 0.1, 0.16 + Math.abs(o)], [o - 0.1, 0.16 + Math.abs(o)]]);
+          g.poly(card(-0.07)).stroke(line);
+          g.poly(card(0.07)).stroke(line);
+          g.poly(card(0)).fill({ color: 0x0b0f16, alpha: 0.6 });
+          g.poly(card(0)).fill(fill).stroke(line);
+          break;
+        }
+        case "pendulum": { // Pendule : pivot, tige inclinée, masse et arc de balancier.
+          const bx = 0.09, by = 0.1;
+          g.poly(poly(Array.from({ length: 17 }, (_, i) => {
+            const a = Math.PI / 2 + (i / 16 - 0.5) * 1.3;
+            return [Math.cos(a) * 0.3, -0.16 + Math.sin(a) * 0.3] as [number, number];
+          })), false).stroke(line);
+          g.poly(poly([[-0.012, -0.16], [0.012, -0.16], [bx + 0.012, by], [bx - 0.012, by]])).fill({ color, alpha: 0.3 });
+          g.poly(circle(0.025, 0, -0.16)).fill({ color, alpha: 0.3 });
+          g.poly(circle(0.06, bx, by)).fill(fill).stroke(line);
+          break;
+        }
+        case "emz": { // Losange (zone partagée entre les deux joueurs).
+          g.poly(poly([[0, -0.22], [0.22, 0], [0, 0.22], [-0.22, 0]])).stroke(line);
+          g.poly(poly([[0, -0.11], [0.11, 0], [0, 0.11], [-0.11, 0]])).fill(fill);
+          break;
+        }
+      }
+    };
     for (const [key, r] of l.flatZones) {
       const [c, loc, seq] = key.split(":").map(Number) as [number, number, number];
       const field = loc === OcgLocation.SZONE && seq === 5;
       cell(r, c === me ? 0x6eaae6 : 0xe6826e, field);
+      if (loc === OcgLocation.MZONE && seq >= 5) glyph(r, "emz", 0xc8c0e8);
+      // Zones Pendule (Master Rule 5) : Zones Magie/Piège des extrémités.
+      if (loc === OcgLocation.SZONE && (seq === 0 || seq === 4)) glyph(r, "pendulum", c === me ? 0x9cc8f0 : 0xf0a898);
       if (!field) continue;
-      // Zone Terrain : pictogramme en filigrane (rose des vents des Magies de Terrain) et étiquette.
-      const color = c === me ? 0x9cc8f0 : 0xf0a898;
-      const cx = r.x + r.w / 2, cy = r.y + r.h * 0.44, R = r.w * 0.2;
-      const ring: number[] = [], star: number[] = [];
-      for (let i = 0; i < 32; i++) {
-        const a = (i / 32) * Math.PI * 2, p = l.project(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
-        ring.push(p.x, p.y);
-      }
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 - Math.PI / 2, k = i % 2 ? R * 0.28 : R * 1.35;
-        const p = l.project(cx + Math.cos(a) * k, cy + Math.sin(a) * k);
-        star.push(p.x, p.y);
-      }
-      g.poly(ring).stroke({ width: 1.5, color, alpha: 0.3 });
-      g.poly(star).fill({ color, alpha: 0.22 });
-      const p = l.project(cx, r.y + r.h - 3);
+      glyph(r, "field", c === me ? 0x9cc8f0 : 0xf0a898);
+      const p = l.project(r.x + r.w / 2, r.y + r.h - 3);
       const t = new PileLabel(Math.max(10, Math.round(l.ch * 0.11 * p.k)));
       t.position.set(p.x, p.y);
       t.set("Terrain");
       this.pileLabels.set(key, t);
     }
     for (const [key, r] of l.flatPiles) {
-      cell(r, Number(key.split("-")[0]) === me ? 0x6eaae6 : 0xe6826e, false);
+      const [c, loc] = key.split("-").map(Number) as [number, number];
+      cell(r, c === me ? 0x6eaae6 : 0xe6826e, false);
+      const kind = PILE_GLYPH[loc];
+      if (kind) glyph(r, kind, c === me ? 0x9cc8f0 : 0xf0a898);
       const p = l.project(r.x + r.w / 2, r.y + r.h - 3);
       const t = new PileLabel(Math.max(10, Math.round(l.ch * 0.11 * p.k)));
       t.position.set(p.x, p.y);
