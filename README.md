@@ -178,14 +178,16 @@ de la position (`simulation/evaluate.ts`), retour à l'état réel. Avant chaque
 la main, le deck et les cartes posées face verso de l'adversaire sont redistribués au hasard
 (`Card.Recreate` en Lua ; une carte posée reçoit une carte du même genre) et notre deck est
 mélangé : elle ne profite pas de l'information cachée (`--cheat` pour comparer).
+Chaque option est jouée dans 2 tirages (`--worlds`), avec le même hasard pour toutes les options,
+et l'IA ne s'écarte du choix de l'heuristique que pour une avance nette (`--margin`, 500).
 
-Contre l'heuristique (100 duels, ~30 ms par décision simulée sous Node) :
+Contre l'heuristique (100 duels, ~60 ms par décision simulée sous Node) :
 
-| Decks | heuristique vs heuristique | simulation vs heuristique | avec `--cheat` |
-|---|---|---|---|
-| dragons / elfes | 48 % | 51 % | 61 % |
-| goat-control / goat-guerriers | 46 % | 70 % | 97 % |
-| machines / guerriers | 47 % | 74 % | 98 % |
+| Decks | heuristique vs heuristique | simulation vs heuristique |
+|---|---|---|
+| dragons / elfes | 48 % | 55 % |
+| goat-control / goat-guerriers | 46 % | 82 % |
+| machines / guerriers | 47 % | 75 % |
 
 ## Structure
 

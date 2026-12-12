@@ -16,7 +16,7 @@ export function isPlayerKind(value: string): value is PlayerKind {
 }
 
 /** `engine` : moteur du duel réel, requis par l'IA « simulation » (qui le copie pour essayer ses coups). */
-export function createPlayer(kind: PlayerKind, seed: number, knowledge: CardKnowledge, engine?: DuelEngine, simulation?: { horizon?: number; hideCards?: boolean }): Player {
+export function createPlayer(kind: PlayerKind, seed: number, knowledge: CardKnowledge, engine?: DuelEngine, simulation?: { horizon?: number; hideCards?: boolean; worlds?: number; margin?: number }): Player {
   const rng = createRng(seed);
   const name = LABELS[kind];
   if (kind === "simulation") {

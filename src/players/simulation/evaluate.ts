@@ -8,6 +8,8 @@ import type { CardState, DuelEngine } from "../../engine/DuelEngine.ts";
 import type { DuelView } from "../../game/DuelView.ts";
 
 const WIN = 100_000;
+/** Prix d'un tour de plus avant la victoire (ou de moins avant la défaite). */
+const WIN_TURN = 5_000;
 const HAND_CARD = 600;
 const SPELL_TRAP = 700;
 const FACEDOWN_MONSTER = 1500;
@@ -25,8 +27,15 @@ function material(engine: DuelEngine, player: 0 | 1): number {
   return monsters.reduce((s, c) => s + monsterValue(c), 0) + backrow.length * SPELL_TRAP + hand.length * HAND_CARD;
 }
 
-export function evaluate(engine: DuelEngine, view: DuelView, me: 0 | 1, winner: 0 | 1 | null): number {
+/**
+ * Une victoire (ou défaite) garde aussi l'écart de matériel : sans cela, quand tous les coups
+ * gagnent, ils sont à égalité et l'IA peut gâcher une carte pour rien (ex. Breaker qui détruit
+ * sa propre carte posée). Gagner plus tôt vaut mieux : `turnsTaken` est retranché.
+ */
+export function evaluate(engine: DuelEngine, view: DuelView, me: 0 | 1, winner: 0 | 1 | null, turnsTaken = 0): number {
   const opp = (1 - me) as 0 | 1;
-  if (winner !== null) return winner === me ? WIN + view.lp(me) : -WIN - view.lp(opp);
-  return view.lp(me) - view.lp(opp) + material(engine, me) - material(engine, opp);
+  const position = view.lp(me) - view.lp(opp) + material(engine, me) - material(engine, opp);
+  if (winner === me) return WIN - turnsTaken * WIN_TURN + position;
+  if (winner === opp) return -WIN + turnsTaken * WIN_TURN + position;
+  return position;
 }

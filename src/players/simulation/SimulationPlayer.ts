@@ -35,6 +35,10 @@ export interface SimulationPlayerOptions {
   maxCandidates?: number;
   /** Redistribuer les cartes cachées avant chaque simulation (défaut : true ; false = l'IA triche). */
   hideCards?: boolean;
+  /** Nombre de tirages des cartes cachées par décision, dont on fait la moyenne (défaut : 2). */
+  worlds?: number;
+  /** Avance de note exigée pour préférer une option à celle de l'heuristique (défaut : 500). */
+  margin?: number;
 }
 
 /** Statistiques cumulées, pour le banc d'essai. */
@@ -60,6 +64,8 @@ export class SimulationPlayer implements Player {
   private readonly horizon: number;
   private readonly maxCandidates: number;
   private readonly hideCards: boolean;
+  private readonly worlds: number;
+  private readonly margin: number;
 
   constructor(options: SimulationPlayerOptions) {
     if (!options.engine.snapshot || !options.engine.restore) throw new Error("Ce moteur ne sait pas faire d'instantanés");
@@ -71,6 +77,8 @@ export class SimulationPlayer implements Player {
     this.horizon = options.horizon ?? 2;
     this.maxCandidates = options.maxCandidates ?? 12;
     this.hideCards = options.hideCards ?? true;
+    this.worlds = Math.max(1, options.worlds ?? 2);
+    this.margin = options.margin ?? 500;
     if (this.hideCards && !options.engine.runScript) throw new Error("Ce moteur ne sait pas exécuter de script");
   }
 
@@ -83,26 +91,36 @@ export class SimulationPlayer implements Player {
     const candidates = candidatesFor(req);
     if (candidates.length < 2) return candidates[0] ?? this.heuristic.respond(req, view);
 
-    // Le choix de l'heuristique passe en premier : en cas d'égalité, on le garde.
+    // Le choix de l'heuristique passe en premier : c'est le choix par défaut.
     const fallback = this.heuristic.respond(req, view);
     const options = [fallback, ...candidates.filter((c) => !sameResponse(c, fallback))].slice(0, this.maxCandidates);
 
     const t0 = performance.now();
     const snapshot = this.engine.snapshot!();
-    let best = { response: fallback, score: -Infinity };
-    // Même tirage des cartes cachées pour toutes les options : on les compare dans le même « monde ».
-    const world = Math.floor(this.rng() * 2 ** 31);
+    const totals = options.map(() => 0);
     try {
-      for (const response of options) {
-        this.engine.restore!(snapshot);
-        if (this.hideCards) this.redistributeHidden(req.player as 0 | 1, createRng(world));
-        const score = this.rollout(req.player as 0 | 1, response, view);
-        this.stats.rollouts++;
-        if (score > best.score) best = { response, score };
+      for (let w = 0; w < this.worlds; w++) {
+        // Même tirage des cartes cachées et même hasard des joueurs simulés pour toutes les
+        // options : on les compare dans le même « monde », seule l'option diffère.
+        const world = Math.floor(this.rng() * 2 ** 31);
+        const playSeed = Math.floor(this.rng() * 2 ** 31);
+        options.forEach((response, i) => {
+          this.engine.restore!(snapshot);
+          if (this.hideCards) this.redistributeHidden(req.player as 0 | 1, createRng(world));
+          totals[i]! += this.rollout(req.player as 0 | 1, response, view, playSeed);
+          this.stats.rollouts++;
+        });
       }
     } finally {
       this.engine.restore!(snapshot);
     }
+    // On ne s'écarte du choix de l'heuristique (options[0]) que pour un gain net : une seule
+    // partie simulée est bruitée, un petit écart ne prouve rien.
+    let best = { response: fallback, score: totals[0]! / this.worlds + this.margin };
+    options.forEach((response, i) => {
+      const score = totals[i]! / this.worlds;
+      if (i > 0 && score > best.score) best = { response, score };
+    });
     this.stats.searched++;
     const ms = performance.now() - t0;
     this.stats.ms += ms;
@@ -162,9 +180,8 @@ end
    * Joue `first` puis la suite (heuristique des deux côtés) sur le moteur courant, jusqu'à
    * l'horizon ou la fin du duel, et renvoie la note de la position pour `me`.
    */
-  private rollout(me: 0 | 1, first: DuelResponse, realView: DuelView): number {
+  private rollout(me: 0 | 1, first: DuelResponse, realView: DuelView, seed: number): number {
     const view = realView.fork();
-    const seed = Math.floor(this.rng() * 2 ** 31);
     const players = [0, 1].map((p) => new HeuristicPlayer({ name: `sim${p}`, knowledge: this.knowledge, rng: createRng(seed + p) }));
     const stopAtTurn = view.turn + this.horizon;
     let winner: 0 | 1 | null = null;
@@ -186,7 +203,7 @@ end
         if (isSelectRequest(msg)) pending = msg;
         else for (const p of players) p.observe(msg, view);
       }
-      if (status === "end" || winner !== null) return evaluate(this.engine, view, me, winner);
+      if (status === "end" || winner !== null) return evaluate(this.engine, view, me, winner, view.turn - realView.turn);
       if (status === "waiting") {
         if (!pending) break;
         this.engine.respond(players[pending.player]!.respond(pending, view));
