@@ -86,6 +86,21 @@ export class WebLog {
         if (msg.player !== this.me) return { kind: "opp", actor: "opp", icon: "draw", text: `${this.opp} pioche ${n > 1 ? `${n} cartes` : "une carte"}` };
         return { kind: "me", actor: "me", icon: "draw", text: `Vous piochez ${msg.drawn.map((d) => this.card(d.code)).join(", ")}` };
       }
+      case OcgMessageType.CONFIRM_DECKTOP:
+      case OcgMessageType.CONFIRM_EXTRATOP: {
+        // Dévoilées à tous (ex. « Dévoilez les 2 cartes du dessus de votre Deck »).
+        const shown = msg.cards.map((c) => c.code).filter(Boolean);
+        if (!shown.length) return null;
+        const pile = msg.type === OcgMessageType.CONFIRM_EXTRATOP ? "de l'Extra Deck" : "du Deck";
+        return { kind: this.kind(msg.player), actor: this.actor(msg.player), icon: "reveal", text: `${this.verb(msg.player, "dévoilez", "dévoile")} ${shown.map((c) => this.card(c)).join(", ")} (dessus ${pile})` };
+      }
+      case OcgMessageType.CONFIRM_CARDS: {
+        // Cartes montrées à l'humain par l'adversaire (celles qu'il se montre à lui-même ne disent rien de neuf).
+        const shown = msg.cards.map((c) => c.code).filter(Boolean);
+        const owner = msg.cards[0]?.controller;
+        if (msg.player !== this.me || owner === undefined || owner === this.me || !shown.length) return null;
+        return { kind: "opp", actor: "opp", icon: "reveal", text: `${this.opp} dévoile ${shown.map((c) => this.card(c)).join(", ")}` };
+      }
       case OcgMessageType.SUMMONING:
         return { kind: this.kind(msg.controller), actor: this.actor(msg.controller), icon: "summon", text: `${this.verb(msg.controller, "invoquez", "invoque")} ${this.card(msg.code)}` };
       case OcgMessageType.SPSUMMONING:

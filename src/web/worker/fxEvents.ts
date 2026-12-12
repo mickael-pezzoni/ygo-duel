@@ -68,6 +68,11 @@ export class FxTranslator {
       return { kind: "summon", code: msg.code, at: ref(msg), style };
     }
     if (msg.type === OcgMessageType.CHAIN_END || msg.type === OcgMessageType.NEW_TURN) this.pending = null;
+    if (msg.type === OcgMessageType.CONFIRM_DECKTOP || msg.type === OcgMessageType.CONFIRM_EXTRATOP) {
+      // Cartes du dessus du Deck (ou de l'Extra Deck) dévoilées : publiques, montrées aux deux joueurs.
+      const codes = msg.cards.map((c) => c.code).filter(Boolean);
+      return codes.length ? { kind: "reveal", player: msg.player, codes } : null;
+    }
     if (msg.type === OcgMessageType.CONFIRM_CARDS) {
       // `player` est celui à qui on montre les cartes : l'IA qui regarde son propre deck ne révèle rien.
       const codes = msg.cards.map((c) => c.code).filter(Boolean);
