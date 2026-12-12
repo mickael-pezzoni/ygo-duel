@@ -61,6 +61,10 @@ interface Game {
   moves: number;
   /** Coups de l'adversaire arrivés en avance, par numéro. */
   incoming: Map<number, DuelResponse>;
+  /** Toutes les réponses données au moteur, dans l'ordre (des deux joueurs) : de quoi revoir le duel (replay). */
+  record: DuelResponse[];
+  /** Replay : cartes cachées de l'adversaire montrées (main, cartes posées face verso, Extra Deck). */
+  reveal: boolean;
 }
 
 /** Fin de la reprise : on arrive sur la position sauvegardée sans rejouer les animations déjà vues. */
@@ -120,7 +124,11 @@ async function handle(msg: ToWorker) {
   try {
     await ready;
     if (msg.type === "start") await prepareAndStart(msg.options, msg.replay ?? []);
+    else if (msg.type === "replayLoad") await loadReplay(msg.options, msg.moves);
+    else if (msg.type === "replaySeek") seekReplay(msg.pos, msg.animate);
+    else if (msg.type === "replayReveal") revealReplay(msg.on);
     else if (msg.type === "setDelay") { if (game) game.options.aiDelay = msg.aiDelay; }
+    else if (msg.type === "timeout") timeoutGame();
     else if (msg.type === "catalog") post({ type: "catalog", cards: catalog() });
     else if (msg.type === "cardInfo") post({ type: "cards", cards: msg.codes.map(cardMeta).filter((c): c is CardMeta => c !== null) });
     else if (msg.type === "respond") {
@@ -212,8 +220,15 @@ const RULE_FLAGS: Record<RulesId, bigint> = {
 };
 
 function start(options: StartOptions, replay: DuelResponse[]) {
-  const res = resources!;
   game?.session.close();
+  const g = createGame(options, replay);
+  game = g;
+  void run(g);
+}
+
+/** Duel prêt à jouer (le moteur n'a encore rien fait). */
+function createGame(options: StartOptions, replay: DuelResponse[]): Game {
+  const res = resources!;
   const deckOf = (deck: DeckChoice) => ({ main: deck.main, extra: deck.extra, side: [] });
   // Le joueur 0 du moteur commence toujours.
   const me: 0 | 1 = options.goFirst ? 0 : 1;
@@ -238,6 +253,8 @@ function start(options: StartOptions, replay: DuelResponse[]) {
     online: !!options.online,
     moves: 0,
     incoming: new Map(),
+    record: [],
+    reveal: false,
     journal: new WebLog(me, (code) => res.cards.name(code), options.online?.oppName),
     session: null as unknown as DuelSession,
   };
@@ -251,8 +268,13 @@ function start(options: StartOptions, replay: DuelResponse[]) {
   }, {
     onMessage: (m, view) => onMessage(g, m, view),
   });
-  game = g;
-  void run(g);
+  return g;
+}
+
+/** Réponse donnée au moteur, gardée pour le replay. */
+function respond(g: Game, response: DuelResponse) {
+  g.record.push(response);
+  g.session.respond(response);
 }
 
 function onMessage(g: Game, raw: DuelMessage, view: DuelView) {
@@ -269,9 +291,21 @@ function onMessage(g: Game, raw: DuelMessage, view: DuelView) {
  * (sauf pendant la reprise : ils viennent justement du serveur).
  */
 function play(g: Game, response: DuelResponse, mine: boolean) {
-  g.session.respond(response);
+  respond(g, response);
   const index = g.moves++;
   if (g.online && mine && !g.resuming) post({ type: "move", index, response });
+}
+
+/** Contre l'IA : temps écoulé, l'humain perd. Le duel s'arrête là (le replay s'arrête au dernier coup joué). */
+function timeoutGame() {
+  const g = game;
+  if (!g || g.online || !g.session.request) return;
+  game = null;
+  endResume(g);
+  const f = flush(g);
+  const lp: [number, number] = [f.board.players[0].lp, f.board.players[1].lp];
+  post({ type: "end", ...f, result: { winner: (1 - g.me) as 0 | 1, reason: null, turnLimitReached: false, turns: f.board.turn, lp, decisions: 0, retries: 0 }, moves: g.record });
+  g.session.close();
 }
 
 /** Fait avancer le duel : l'IA joue (avec une pause par action), puis on rend la main à l'humain. */
@@ -280,7 +314,7 @@ async function run(g: Game) {
     const step = g.session.advance();
     if (step.kind === "end") {
       endResume(g);
-      post({ type: "end", ...flush(g), result: step.result });
+      post({ type: "end", ...flush(g), result: step.result, moves: g.record });
       g.session.close();
       return;
     }
@@ -310,7 +344,7 @@ async function run(g: Game) {
     }
     if (req.player !== g.me) {
       g.ai.observe?.(req, g.session.view);
-      g.session.respond(g.ai.respond(req, g.session.view));
+      respond(g, g.ai.respond(req, g.session.view));
       // Pause seulement si l'action de l'IA a produit quelque chose de visible.
       if (!g.resuming && (g.log.length || g.fx.length) && g.options.aiDelay > 0 && !isSilent(req)) {
         post({ type: "update", ...flush(g), request: null, hint: null, retry: false });
@@ -319,21 +353,127 @@ async function run(g: Game) {
       continue;
     }
     if (isAutoPass(req)) {
-      g.session.respond({ type: ocg.OcgResponseType.SELECT_CHAIN, index: null });
+      respond(g, { type: ocg.OcgResponseType.SELECT_CHAIN, index: null });
       continue;
     }
     if (!HUMAN_REQUEST_TYPES.has(req.type)) {
-      g.session.respond(g.autopilot.respond(req, g.session.view));
+      respond(g, g.autopilot.respond(req, g.session.view));
       g.log.push({ kind: "info", text: "(choix automatique : demande pas encore gérée par l'interface)" });
       continue;
     }
     const replayed = g.replay.shift();
-    if (replayed) { g.session.respond(replayed); continue; }
+    if (replayed) { respond(g, replayed); continue; }
     endResume(g);
     const choices = req.type === OcgMessageType.ANNOUNCE_CARD ? announceChoices(req.opcodes) : undefined;
     post({ type: "update", ...flush(g), request: req, hint: g.session.view.lastSelectHint(g.me), retry: step.retry, choices });
     return;
   }
+}
+
+// --- Replay : le duel est rejoué avec les réponses enregistrées, étape par étape ---
+
+/**
+ * Une étape = tout ce qui se passe de visible entre deux décisions (une invocation, une attaque, une chaîne…).
+ * Les réponses sans effet visible (passer son tour de chaîne…) sont enchaînées dans la même étape.
+ */
+interface ReplayGame { g: Game; moves: DuelResponse[]; cursor: number; pos: number }
+let replay: { options: StartOptions; moves: DuelResponse[]; reveal: boolean; steps: number; game: ReplayGame | null } | null = null;
+
+type StepEnd = "step" | "end" | "out" | "desync";
+
+function replayStep(r: ReplayGame): StepEnd {
+  const g = r.g;
+  while (true) {
+    const step = g.session.advance();
+    if (step.kind === "end") return "end";
+    // Une réponse refusée (RETRY) a aussi été refusée pendant la partie : la suivante est la bonne. Si le moteur ou
+    // les scripts des cartes ont changé depuis, les refus s'enchaînent et la session abandonne (exception : « desync »).
+    if (g.log.length || g.fx.length) return "step";
+    const move = r.moves[r.cursor++];
+    // Plus de réponses : la partie s'est arrêtée là (abandon, temps écoulé, déconnexion).
+    if (!move) return "out";
+    g.session.respond(move);
+  }
+}
+
+function newReplayGame(): ReplayGame {
+  const rp = replay!;
+  try { rp.game?.g.session.close(); } catch { /* moteur déjà libéré (replay décalé) */ }
+  const g = createGame(rp.options, []);
+  g.reveal = rp.reveal;
+  rp.game = { g, moves: rp.moves, cursor: 0, pos: -1 };
+  return rp.game;
+}
+
+async function loadReplay(options: StartOptions, moves: DuelResponse[]) {
+  await ensureScripts([...options.myDeck.main, ...options.myDeck.extra, ...options.oppDeck.main, ...options.oppDeck.extra]);
+  try { replay?.game?.g.session.close(); } catch { /* déjà libéré */ }
+  replay = { options, moves, reveal: true, steps: 0, game: null };
+  // Premier passage, sans rien afficher : la liste des étapes (tour, journal) pour la frise et le journal complet.
+  const r = newReplayGame();
+  const steps: { turn: number; log: number }[] = [];
+  const log: LogEntry[] = [];
+  let error: string | null = null;
+  for (let guard = 0; guard < 100_000; guard++) {
+    let end: StepEnd;
+    try { end = replayStep(r); } catch { end = "desync"; }
+    // Plus de réponses alors que le duel continue : partie arrêtée (abandon…) ou réponses décalées après une mise à jour.
+    log.push(...r.g.log);
+    r.g.log = [];
+    r.g.fx = [];
+    // Étape décalée : le moteur est déjà libéré, la lecture s'arrête à l'étape d'avant (sans ses lignes de journal).
+    if (end === "desync") {
+      log.length = steps.at(-1)?.log ?? 0;
+      error = "Ce replay ne peut plus être lu jusqu'au bout : le jeu a été mis à jour depuis la partie.";
+    } else steps.push({ turn: r.g.session.view.turn, log: log.length });
+    if (end !== "step") break;
+  }
+  replay.steps = steps.length;
+  // Ce premier passage est allé au bout : la lecture repart d'un duel neuf.
+  try { r.g.session.close(); } catch { /* déjà libéré */ }
+  replay.game = null;
+  post({ type: "replayInfo", steps, log, error });
+  seekReplay(0, false);
+}
+
+/** Va à l'étape pos : en avançant d'une étape (avec ses animations) ou en rejouant le duel depuis le début, sans rien montrer. */
+function seekReplay(pos: number, animate: boolean) {
+  const rp = replay;
+  if (!rp || rp.steps === 0) return;
+  pos = Math.max(0, Math.min(rp.steps - 1, pos));
+  let r = rp.game;
+  try {
+    if (r && animate && r.pos === pos - 1) {
+      replayStep(r);
+      r.pos = pos;
+    } else {
+      if (!r || pos <= r.pos) r = newReplayGame();
+      while (r.pos < pos) {
+        if (replayStep(r) !== "step" && r.pos + 1 < pos) break;
+        r.pos++;
+        r.g.log = [];
+        r.g.fx = [];
+      }
+      r.pos = pos;
+      endResume(r.g);
+    }
+  } catch (err) {
+    // Moteur libéré : on garde le dernier plateau affiché, le prochain déplacement repart d'un duel neuf.
+    console.warn("replay interrompu", err);
+    rp.game = null;
+    return;
+  }
+  post({ type: "update", ...flush(r!.g), log: [], request: null, hint: null, retry: false, replayPos: pos });
+}
+
+function revealReplay(on: boolean) {
+  if (!replay) return;
+  replay.reveal = on;
+  const r = replay.game;
+  if (!r) return;
+  r.g.reveal = on;
+  r.g.fx = [];
+  post({ type: "update", ...flush(r.g), log: [], request: null, hint: null, retry: false, replayPos: r.pos });
 }
 
 /** Fenêtre de chaîne sans aucune carte activable : on passe sans demander. */
@@ -390,7 +530,8 @@ function collectCodes(value: unknown, out: Set<number>) {
 function snapshot(g: Game): BoardState {
   const view = g.session.view;
   const side = (p: 0 | 1): SideState => {
-    const seen = (loc: number) => view.cards(g.me, p, loc);
+    // Replay : on peut regarder les cartes cachées de l'adversaire (vues comme lui les voit).
+    const seen = (loc: number) => view.cards(g.reveal ? p : g.me, p, loc);
     const toSeen = (c: VisibleCard): SeenCard => {
       const s: SeenCard = { code: c.known ? c.code : 0, position: c.position, attack: c.attack, defense: c.defense, level: c.level };
       if (c.materials.length) s.materials = c.materials;

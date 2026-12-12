@@ -18,8 +18,10 @@ import { openLogin, setAccountPseudo, useAccount } from "./account.ts";
 import { DeckFan, DeckPicker, Segmented, type OnlineDuel } from "./App.tsx";
 import { ICON } from "./icons.tsx";
 import type { useDuel } from "./useDuel.ts";
+import { useTurnClock } from "./turnClock.ts";
 
 type DuelApi = ReturnType<typeof useDuel>;
+
 
 const FIRST_LABEL: Record<FirstRule, string> = { random: "Pile ou face", host: "L'hôte commence", guest: "L'invité commence" };
 const timerLabel = (t: number) => (t ? `${TIMERS.find((x) => x.value === t)?.label ?? `${t} s`} par tour` : "Sans chrono");
@@ -414,7 +416,9 @@ function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActiv
           conn.send({ type: "move", i, r: text });
         },
         onEnd: (result: DuelResult) => {
-          conn.send({ type: "result", winner: result.winner === null ? null : seatOfEngine(result.winner) });
+          // Tour et LP de la fin (le coup final n'est passé par aucune mise à jour « stats »).
+          const lp = [0, 1].map((seat) => result.lp[engineOf(seat as 0 | 1)]);
+          conn.send({ type: "result", winner: result.winner === null ? null : seatOfEngine(result.winner), turn: result.turns, lp });
         },
       });
     } else if (e.type === "move") {
@@ -429,6 +433,15 @@ function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActiv
       setBubbles((b) => ({ ...b, opp: { text, key: Date.now() } }));
     }
   }), [conn]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tour et LP transmis à la salle quand ils changent : ils iront dans l'historique des parties (abandon compris).
+  const board = duel.state.online && duel.state.status === "playing" ? duel.state.board : null;
+  const statsKey = board && startRef.current ? `${board.turn}:${board.players[0].lp}:${board.players[1].lp}` : null;
+  useEffect(() => {
+    if (!board || !startRef.current || board.turn === 0) return;
+    const lp = [0, 1].map((seat) => board.players[engineOf(seat as 0 | 1)].lp);
+    conn.send({ type: "stats", turn: board.turn, lp });
+  }, [statsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fin connue par la salle (au retour après une coupure, par exemple).
   useEffect(() => {
@@ -507,11 +520,6 @@ function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActiv
   return <WaitingRoom code={code} party={party} seat={seat} builtIn={builtIn} conn={conn} connecting={cs.status === "connecting"} onLeave={leave} />;
 }
 
-/**
- * Temps de réflexion par tour : chaque joueur dispose de `timer` secondes à chaque tour (remis à neuf au tour
- * suivant), décomptées seulement quand c'est à lui de répondre. À zéro : on prévient la salle (une fois).
- * L'adversaire a 10 s de marge (délai du réseau) avant qu'on réclame la victoire.
- */
 /** Pile ou face déjà montré pour cette partie (un rechargement de la page avant le premier coup ne le rejoue pas). */
 function coinSeen(code: string, game: number): boolean {
   const key = `ygo.coin.${code}.${game}`;
@@ -520,35 +528,6 @@ function coinSeen(code: string, game: number): boolean {
     sessionStorage.setItem(key, "1");
   } catch { /* stockage indisponible */ }
   return false;
-}
-
-function useTurnClock(timer: number, state: DuelApi["state"] | null, expired: { mine(): void; opp(): void }) {
-  const [left, setLeft] = useState<[number, number]>([timer, timer]);
-  const turn = state?.board?.turn ?? 0;
-  const running = !state || state.status !== "playing" ? null : state.request ? 0 : state.waiting ? 1 : null;
-  const sent = useRef<[boolean, boolean]>([false, false]);
-  const cb = useRef(expired);
-  cb.current = expired;
-  useEffect(() => { setLeft([timer, timer]); sent.current = [false, false]; }, [turn, timer]);
-  useEffect(() => {
-    if (!timer || running === null) return;
-    let last = performance.now();
-    const t = setInterval(() => {
-      const now = performance.now();
-      const dt = (now - last) / 1000;
-      last = now;
-      setLeft((l) => {
-        const next: [number, number] = [...l];
-        next[running] -= dt;
-        if (running === 0 && next[0] <= 0 && !sent.current[0]) { sent.current[0] = true; cb.current.mine(); }
-        if (running === 1 && next[1] <= -10 && !sent.current[1]) { sent.current[1] = true; cb.current.opp(); }
-        return next;
-      });
-    }, 250);
-    return () => clearInterval(t);
-  }, [timer, running]);
-  if (!timer) return { me: null, opp: null };
-  return { me: Math.max(0, left[0]), opp: Math.max(0, left[1]) };
 }
 
 function WaitingRoom({ code, party, seat, builtIn, conn, connecting, onLeave }: {
