@@ -1055,7 +1055,7 @@ function LpBox({ label, lp, active, hand, player, turn, clock = null, clockTotal
       </span>
       {bubble && <span key={bubble.key} className="lp__bubble">{bubble.text}</span>}
       <div className="lp__main">
-        <span className="lp__value">{shown}</span>
+        <span className="lp__value"><span className="lp__ghost" aria-hidden>{"8".repeat(Math.max(4, String(shown).length))}</span><span className="lp__digits">{shown}</span></span>
         {clock !== null && <ClockRing left={clock} total={clockTotal || clock} running={thinking} />}
       </div>
       {delta && <span key={delta.id} className="lp__delta">{delta.value > 0 ? "+" : "−"}{Math.abs(delta.value)}</span>}
