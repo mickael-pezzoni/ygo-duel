@@ -159,6 +159,7 @@ export class OcgcoreEngine implements DuelEngine {
             defense: c.defense ?? 0,
             materials: c.overlayCards ?? [],
             counters: Object.values(c.counters ?? {}).reduce((s, n) => s + n, 0),
+            ...(hasCounters(c.counters) ? { counterTypes: { ...c.counters } } : {}),
           })
         : null,
     );
@@ -203,6 +204,10 @@ export class OcgcoreEngine implements DuelEngine {
 }
 
 /** Liens d'équipement et cibles continues (seulement s'il y en a, pour garder les objets légers). */
+function hasCounters(c: Record<number, number> | undefined): c is Record<number, number> {
+  return !!c && Object.values(c).some((n) => n > 0);
+}
+
 function withLinks(
   c: { equipCard?: { controller: number; location: number; sequence: number } | null; targetCards?: { controller: number; location: number; sequence: number }[] },
   state: CardState,

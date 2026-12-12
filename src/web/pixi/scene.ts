@@ -9,6 +9,7 @@ import { OcgLocation, OcgPosition } from "@n1xx1/ocgcore-wasm";
 import type { BoardState, CardMeta, SeenCard, SideState } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "../ui/pictures.ts";
 import { cardKind, isMonster, type CardIndex, type CardKind } from "../ui/text.ts";
+import { counterColor } from "../ui/counters.ts";
 import { livingMat, THEME_VEC3, type LivingMat } from "./matShader.ts";
 import { onQuality, quality } from "./quality.ts";
 import { averageColor, matTheme, onMatTheme, themeFromColor, type MatTheme } from "./themes.ts";
@@ -421,8 +422,8 @@ export class CardNode extends Container {
 
   private refreshBadges(seen?: SeenCard) {
     const mats = seen?.materials?.length ?? 0;
-    const counters = seen?.counters ?? 0;
-    const key = `${mats}/${counters}`;
+    const counters = seen?.counters ?? [];
+    const key = `${mats}/${counters.map((c) => `${c.type}:${c.count}`).join(",")}`;
     if (key === this.badgeKey) return;
     this.badgeKey = key;
     for (const c of this.badges.removeChildren()) c.destroy();
@@ -440,7 +441,22 @@ export class CardNode extends Container {
       this.badges.addChild(c);
     };
     if (mats) badge(`◈${mats}`, 0x6b4a10);
-    if (counters) badge(`●${counters}`, 0x1d4f7a);
+    // Compteurs : pastille sombre et discrète, un point de la couleur du type puis le nombre.
+    for (const c of counters) {
+      const t = new Text({ text: String(c.count), style: statStyle(size, 0xffffff) });
+      t.anchor.set(1, 0);
+      const r = size * 0.26;
+      const w = t.width + r * 2 + 9;
+      const g = new Graphics()
+        .roundRect(-w, -1, w + 2, t.height + 2, (t.height + 2) / 2).fill({ color: 0x000000, alpha: 0.7 })
+        .roundRect(-w, -1, w + 2, t.height + 2, (t.height + 2) / 2).stroke({ width: 1, color: counterColor(c.type), alpha: 0.55 })
+        .circle(-w + r + 4, t.height / 2, r).fill({ color: counterColor(c.type) });
+      const box = new Container();
+      box.addChild(g, t);
+      box.position.set(this.cw / 2 - 3, y);
+      y += t.height + 3;
+      this.badges.addChild(box);
+    }
   }
 
   /** Surbrillance : carte jouable (vert), à choisir (jaune), choisie (bleu). */

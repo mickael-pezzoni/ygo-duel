@@ -20,6 +20,8 @@ export interface VisibleCard {
   defense: number;
   materials: number[];
   counters: number;
+  /** Détail des compteurs par type (identifiant ocgcore → nombre). */
+  counterTypes?: Record<number, number>;
   /** Carte à laquelle celle-ci est équipée. */
   equipTarget?: CardPlace;
   /** Cartes ciblées en continu par celle-ci (ex. Appel de l'Être Hanté). */

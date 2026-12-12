@@ -30,6 +30,8 @@ export interface BoardProps {
   onDrop?(action: Action, place: CardRef, position?: number | null): void;
   onPile(player: 0 | 1, pile: PileKind): void;
   onHover(code: number | null): void;
+  /** Compteurs de la carte du terrain survolée (pour la fiche de survol). */
+  onHoverCounters?(counters: SeenCard["counters"] | null): void;
   /** Barre affichée entre le terrain et notre main (phases). */
   phaseBar?: ReactNode;
 }

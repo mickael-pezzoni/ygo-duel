@@ -42,6 +42,8 @@ export interface CardState {
   materials: number[];
   /** Nombre total de compteurs posés sur la carte. */
   counters: number;
+  /** Détail des compteurs par type (identifiant ocgcore, ex. 0x1 = Compteur Magie → nombre). */
+  counterTypes?: Record<number, number>;
   /** Carte à laquelle celle-ci est équipée (Magie d'Équipement, monstre Union…). */
   equipTarget?: CardPlace;
   /** Cartes ciblées en continu par celle-ci (Appel de l'Être Hanté, Piège Continu qui « équipe »…). */
