@@ -88,7 +88,7 @@ export function App() {
     const options = currentOptions(), moves = finishedMoves();
     if (!options || !moves || recorded.current === options) return;
     recorded.current = options;
-    void recordAiMatch(options, state.result, moves, undefined, timedOut);
+    void recordAiMatch(options, state.result, moves, options.format, timedOut);
   }, [state.status]); // eslint-disable-line react-hooks/exhaustive-deps
   // Chrono contre l'IA (si choisi) : à zéro, le duel est perdu.
   const aiTimer = !state.online ? currentOptions()?.timer ?? 0 : 0;
@@ -385,6 +385,7 @@ export function startOptions(all: DeckInfo[], p: SetupPrefs): Omit<StartOptions,
   return {
     myDeck: toChoice(p.myDeck), oppDeck: toChoice(p.oppDeck), ai: p.ai,
     rules: formatInfo(all.find((x) => x.id === p.myDeck)?.format).rules,
+    format: formatInfo(all.find((x) => x.id === p.myDeck)?.format).id,
     goFirst: p.first === "random" ? Math.random() < 0.5 : p.first === "yes", coinToss: p.first === "random",
     ...(p.timer ? { timer: p.timer } : {}),
   };

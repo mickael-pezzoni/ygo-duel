@@ -16,7 +16,6 @@
  */
 import type { Accounts } from "./accounts.ts";
 import type { App, Db } from "./platform.ts";
-import { displayName } from "./accounts.ts";
 import { hourlyLimit, json, readJson, token } from "./util.ts";
 
 export const MATCH_SCHEMA = [
@@ -189,12 +188,13 @@ export function matchesService(acc: Accounts): App {
       // Replay partagé : public (le jeton du lien suffit).
       if (shared) {
         if (req.method !== "GET") return json(405, { error: "Méthode non permise" });
-        const row = await (await db()).get<MatchRow & { replay: string | null; email: string; name: string | null }>(
-          `SELECT ${COLUMNS}, m.replay, u.email, u.name
+        const row = await (await db()).get<MatchRow & { replay: string | null; name: string | null }>(
+          `SELECT ${COLUMNS}, m.replay, u.name
            FROM matches m JOIN users u ON u.id = m.user_id WHERE m.share_token = ?`, shared[1]!);
         if (!row?.replay) return json(404, { error: "Ce replay n'existe pas ou n'est plus partagé" });
         const { shared: _token, ...match } = summary(row);
-        return json(200, { match, owner: displayName(row), replay: JSON.parse(row.replay) as unknown });
+        // Lien public : le pseudo seulement, jamais une partie de l'adresse e-mail.
+        return json(200, { match, owner: row.name || "Un joueur", replay: JSON.parse(row.replay) as unknown });
       }
       const user = await acc.userOf(req);
       if (!user) return json(401, { error: "Connectez-vous pour garder l'historique de vos parties" });
@@ -217,9 +217,10 @@ export function matchesService(acc: Accounts): App {
         if (!row) return json(404, { error: "Partie introuvable" });
         if (!row.ok) return json(400, { error: "Pas de replay pour cette partie" });
         if (row.share_token) return json(200, { token: row.share_token });
-        const t = token();
-        await d.run("UPDATE matches SET share_token = ? WHERE id = ? AND user_id = ?", t, Number(sh[1]), user.id);
-        return json(200, { token: t });
+        // Deux demandes en même temps : la première écrite gagne, les deux renvoient le même jeton.
+        await d.run("UPDATE matches SET share_token = ? WHERE id = ? AND user_id = ? AND share_token IS NULL", token(), Number(sh[1]), user.id);
+        const saved = await d.get<{ share_token: string }>("SELECT share_token FROM matches WHERE id = ? AND user_id = ?", Number(sh[1]), user.id);
+        return json(200, { token: saved!.share_token });
       }
       if (path === "/api/matches" && req.method === "POST") {
         if (!postLimit(String(user.id))) return json(429, { error: "Trop de parties enregistrées : réessayez plus tard" });

@@ -421,8 +421,11 @@ async function loadReplay(options: StartOptions, moves: DuelResponse[]) {
     log.push(...r.g.log);
     r.g.log = [];
     r.g.fx = [];
-    if (end !== "desync" || log.length > (steps.at(-1)?.log ?? 0)) steps.push({ turn: r.g.session.view.turn, log: log.length });
-    if (end === "desync") error = "Ce replay ne peut plus être lu jusqu'au bout : le jeu a été mis à jour depuis la partie.";
+    // Étape décalée : le moteur est déjà libéré, la lecture s'arrête à l'étape d'avant (sans ses lignes de journal).
+    if (end === "desync") {
+      log.length = steps.at(-1)?.log ?? 0;
+      error = "Ce replay ne peut plus être lu jusqu'au bout : le jeu a été mis à jour depuis la partie.";
+    } else steps.push({ turn: r.g.session.view.turn, log: log.length });
     if (end !== "step") break;
   }
   replay.steps = steps.length;
@@ -455,7 +458,10 @@ function seekReplay(pos: number, animate: boolean) {
       endResume(r.g);
     }
   } catch (err) {
+    // Moteur libéré : on garde le dernier plateau affiché, le prochain déplacement repart d'un duel neuf.
     console.warn("replay interrompu", err);
+    rp.game = null;
+    return;
   }
   post({ type: "update", ...flush(r!.g), log: [], request: null, hint: null, retry: false, replayPos: pos });
 }

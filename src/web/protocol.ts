@@ -178,6 +178,8 @@ export interface StartOptions {
   ai: PlayerKind;
   /** Règles du moteur (format du deck de l'humain). Absent : Master Rule 5. */
   rules?: RulesId;
+  /** Format du deck de l'humain (pour l'historique). */
+  format?: FormatId;
   seed: number;
   /** Pause (ms) après chaque action de l'IA, pour suivre la partie. */
   aiDelay: number;

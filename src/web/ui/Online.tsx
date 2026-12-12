@@ -416,7 +416,9 @@ function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActiv
           conn.send({ type: "move", i, r: text });
         },
         onEnd: (result: DuelResult) => {
-          conn.send({ type: "result", winner: result.winner === null ? null : seatOfEngine(result.winner) });
+          // Tour et LP de la fin (le coup final n'est passé par aucune mise à jour « stats »).
+          const lp = [0, 1].map((seat) => result.lp[engineOf(seat as 0 | 1)]);
+          conn.send({ type: "result", winner: result.winner === null ? null : seatOfEngine(result.winner), turn: result.turns, lp });
         },
       });
     } else if (e.type === "move") {

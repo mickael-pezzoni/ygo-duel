@@ -331,6 +331,7 @@ export class PartyRoom {
       case "result": {
         if (s.status !== "playing") return;
         const w = msg.winner;
+        this.setStats(s, msg.turn, msg.lp);
         return this.end(s, w === 0 || w === 1 ? w : null, "duel");
       }
       case "forfeit":
@@ -349,11 +350,9 @@ export class PartyRoom {
         return;
       }
       case "stats": {
-        if (s.status !== "playing") return;
-        const lp = msg.lp, turn = msg.turn;
-        const n = (v: unknown, max: number) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
-        if (!n(turn, 10_000) || !Array.isArray(lp) || lp.length !== 2 || !lp.every((v) => n(v, 10_000_000))) return;
-        s.stats = { turn: turn as number, lp: [lp[0] as number, lp[1] as number] };
+        if (s.status !== "playing" || !this.setStats(s, msg.turn, msg.lp)) return;
+        // Gardé avec l'état de la salle (au plus une écriture par tour), pour survivre à un redémarrage de la salle.
+        if (s.stats!.turn !== this.savedStatsTurn) { this.savedStatsTurn = s.stats!.turn; await this.save(s); }
         return;
       }
       case "emote": {
@@ -419,6 +418,16 @@ export class PartyRoom {
     await this.save(s);
     this.broadcast(this.startMessage(s));
     this.broadcastParty(s);
+  }
+
+  private savedStatsTurn = -1;
+
+  /** Tour et LP (par place) vus par un navigateur ; faux si le message est invalide. */
+  private setStats(s: RoomState, turn: unknown, lp: unknown): boolean {
+    const n = (v: unknown, max: number) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
+    if (!n(turn, 10_000) || !Array.isArray(lp) || lp.length !== 2 || !lp.every((v) => n(v, 10_000_000))) return false;
+    s.stats = { turn: turn as number, lp: [lp[0] as number, lp[1] as number] };
+    return true;
   }
 
   private async end(s: RoomState, winner: 0 | 1 | null, reason: EndReason) {
