@@ -395,7 +395,7 @@ function newReplayGame(): ReplayGame {
 async function loadReplay(options: StartOptions, moves: DuelResponse[]) {
   await ensureScripts([...options.myDeck.main, ...options.myDeck.extra, ...options.oppDeck.main, ...options.oppDeck.extra]);
   try { replay?.game?.g.session.close(); } catch { /* déjà libéré */ }
-  replay = { options, moves, reveal: false, steps: 0, game: null };
+  replay = { options, moves, reveal: true, steps: 0, game: null };
   // Premier passage, sans rien afficher : la liste des étapes (tour, journal) pour la frise et le journal complet.
   const r = newReplayGame();
   const steps: { turn: number; log: number }[] = [];

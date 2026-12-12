@@ -24,7 +24,7 @@ export function ReplayScreen({ id, token, navigate }: { id: number | null; token
   const [error, setError] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeedState] = useState(1);
-  const [reveal, setReveal] = useState(false);
+  const [reveal, setReveal] = useState(true);
   const [shared, setShared] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -126,7 +126,7 @@ export function ReplayScreen({ id, token, navigate }: { id: number | null; token
           <b>Replay · {title}</b>
           <span><i className="hdot hdot--me" />{m.myDeck} contre <i className="hdot hdot--opp" />{m.oppDeck} · {date}</span>
         </div>
-        <label className="replay__reveal" title="Montrer la main de l'adversaire et ses cartes posées face verso">
+        <label className="replay__reveal" title="Main de l'adversaire visible ; ses cartes posées restent face verso, mais leur fiche s'affiche au survol">
           <input type="checkbox" checked={reveal} onChange={(e) => { setReveal(e.target.checked); revealReplay(e.target.checked); }} />
           <Eye {...ICON} />Cartes de l'adversaire
         </label>
