@@ -430,6 +430,15 @@ function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActiv
     }
   }), [conn]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Tour et LP transmis à la salle quand ils changent : ils iront dans l'historique des parties (abandon compris).
+  const board = duel.state.online && duel.state.status === "playing" ? duel.state.board : null;
+  const statsKey = board && startRef.current ? `${board.turn}:${board.players[0].lp}:${board.players[1].lp}` : null;
+  useEffect(() => {
+    if (!board || !startRef.current || board.turn === 0) return;
+    const lp = [0, 1].map((seat) => board.players[engineOf(seat as 0 | 1)].lp);
+    conn.send({ type: "stats", turn: board.turn, lp });
+  }, [statsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Fin connue par la salle (au retour après une coupure, par exemple).
   useEffect(() => {
     if (party?.result && party.status === "ended") setEndReason(party.result.reason);

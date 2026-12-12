@@ -1,12 +1,12 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, House, ChevronRight, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
+import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
-import { LogPanel } from "./LogPanel.tsx";
+import { LogPanel, type LogPick } from "./LogPanel.tsx";
 import type { PileKind } from "./Board.tsx";
 import { PixiBoard } from "../pixi/PixiBoard.tsx";
 import { matTheme, setMatTheme, THEMES } from "../pixi/themes.ts";
@@ -26,6 +26,9 @@ import { AccountButton, AccountPill } from "./AccountPanel.tsx";
 import { DeckBuilder } from "./DeckBuilder.tsx";
 import { OnlineLobby, PartyScreen, useInviteCount } from "./Online.tsx";
 import { Home } from "./Home.tsx";
+import { HistoryPage } from "./History.tsx";
+import { ReplayScreen } from "./Replay.tsx";
+import { recordAiMatch } from "./history.ts";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import { CardZoom } from "./CardZoom.tsx";
@@ -50,7 +53,8 @@ installTouch();
 
 export function App() {
   const duel = useDuel();
-  const { state, start, endCoin, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards } = duel;
+  const { state, start, endCoin, resume, currentOptions, finishedMoves, respond, setDelay, backToSetup, requestCatalog, requestCards } = duel;
+  const account = useAccount();
   /** Partie en ligne ouverte (pour y revenir depuis les autres onglets pendant un duel). */
   const [partyCode, setPartyCode] = useState<string | null>(null);
   const invites = useInviteCount();
@@ -58,11 +62,12 @@ export function App() {
   const [terrain, setTerrain] = useState(() => matTheme().id);
   const [gfx, setGfx] = useState(() => quality().id);
   const [route, navigate] = useRoute();
-  const view = route.page === "home" ? "home" : route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" ? "online" : "play";
+  const view = route.page === "home" ? "home" : route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" ? "online"
+    : route.page === "history" || route.page === "replay" ? "history" : "play";
   const inDuel = state.status === "playing" || state.status === "ended";
   const onlineDuel = state.online && inDuel;
   /** Le plateau est affiché (contre l'IA, ou en ligne dans la page de la partie). */
-  const onBoard = inDuel && (state.online ? route.page === "party" : view === "play");
+  const onBoard = (inDuel && (state.online ? route.page === "party" : view === "play")) || route.page === "replay";
   // Adresse et état du duel accordés : /duel reprend le duel sauvegardé (ou renvoie à la préparation),
   // /ia pendant un duel mène au duel (/ reste l'accueil).
   useEffect(() => {
@@ -73,6 +78,15 @@ export function App() {
     if ((route.page === "setup" || route.page === "duel") && state.status === "playing" && state.online && partyCode) navigate({ page: "party", code: partyCode }, { replace: true });
   }, [route.page, state.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const toSetup = () => { backToSetup(); navigate({ page: "setup" }); };
+  // Duel contre l'IA terminé : ajouté à l'historique du compte (une fois par duel), avec de quoi le revoir.
+  const recorded = useRef<StartOptions | null>(null);
+  useEffect(() => {
+    if (state.status !== "ended" || state.online || !state.result || account.status !== "user") return;
+    const options = currentOptions(), moves = finishedMoves();
+    if (!options || !moves || recorded.current === options) return;
+    recorded.current = options;
+    void recordAiMatch(options, state.result, moves, undefined);
+  }, [state.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const [speed, setSpeed] = useState(1);
   const [manualZones, setManualZones] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -105,10 +119,13 @@ export function App() {
                 {invites > 0 && <span className="account__badge tabs__badge">{invites}</span>}
               </button>
               <button className={view === "decks" ? "is-current" : ""} title="Mes decks" onClick={() => navigate({ page: "decks", deckId: null })}><Layers {...ICON} />Mes decks</button>
+              {account.status === "user" && (
+                <button className={view === "history" ? "is-current" : ""} title="Historique des parties" onClick={() => navigate({ page: "history" })}><HistoryIcon {...ICON} />Historique</button>
+              )}
             </nav>
           )}
         </div>
-        {onBoard && (
+        {onBoard && route.page !== "replay" && (
           <div className="topbar__right">
             <button className={`toggle topbar__more ${toolsOpen ? "is-on" : ""}`} aria-expanded={toolsOpen} title="Réglages du duel"
               onClick={() => setToolsOpen(!toolsOpen)}><SlidersHorizontal {...ICON} />Réglages</button>
@@ -146,8 +163,8 @@ export function App() {
         <AccountButton compact={onBoard} />
       </header>
 
-      {state.status === "loading" && <div className="center"><span className="spinner" /> Chargement du moteur et des cartes…</div>}
-      {state.status === "error" && <div className="center error"><TriangleAlert {...ICON} /> {state.error}</div>}
+      {state.status === "loading" && route.page !== "replay" && <div className="center"><span className="spinner" /> Chargement du moteur et des cartes…</div>}
+      {state.status === "error" && route.page !== "replay" && <div className="center error"><TriangleAlert {...ICON} /> {state.error}</div>}
       {view === "decks" && state.status !== "loading" && state.status !== "error" && (
         <DeckBuilder builtIn={state.decks} catalog={state.catalog} cards={state.cards}
           requestCatalog={requestCatalog} requestCards={requestCards}
@@ -186,7 +203,9 @@ export function App() {
           onSetup={toSetup}
         />
       )}
-      {view !== "decks" && <CardZoom cards={state.cards} />}
+      {route.page === "history" && state.status !== "loading" && <HistoryPage navigate={navigate} />}
+      {route.page === "replay" && <ReplayScreen key={route.token ?? route.id} id={route.id} token={route.token} navigate={navigate} />}
+      {view !== "decks" && route.page !== "replay" && <CardZoom cards={state.cards} />}
     </div>
     </PicturesContext.Provider>
   );
@@ -474,8 +493,10 @@ export interface OnlineDuel {
   onLeave(): void;
 }
 
-export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZones, online }: {
+export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZones, online, replay }: {
   online?: OnlineDuel;
+  /** Replay : noms affichés, journal complet de la partie (lignes cliquables pour y aller). */
+  replay?: { me: string; opp: string; log: LogEntry[]; pick: LogPick };
   /** Fin de l'animation du pile ou face du début. */
   onCoinDone(): void;
   manualZones: boolean;
@@ -788,12 +809,12 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
       }}>
       <main className="duel__board" ref={boardRef}>
         <div className="lpcorner lpcorner--opp">
-          <LpBox player={opp} label={online ? online.oppName : "IA"} lp={board.players[opp].lp} active={board.turn > 0 && !myTurn} hand={board.players[opp].hand.length}
-            turn={`Tour ${board.turn} · ${online ? `${online.oppName} joue` : "l'IA joue"}`}
+          <LpBox player={opp} label={replay ? replay.opp : online ? online.oppName : "IA"} lp={board.players[opp].lp} active={board.turn > 0 && !myTurn} hand={board.players[opp].hand.length}
+            turn={`Tour ${board.turn} · ${replay ? `${replay.opp} joue` : online ? `${online.oppName} joue` : "l'IA joue"}`}
             clock={online?.clock.opp ?? null} thinking={!!online && state.waiting} bubble={online?.bubbles.opp ?? null} offline={!!online && !online.oppOnline} />
         </div>
         <div className="lpcorner lpcorner--me">
-          <LpBox player={me} label="Vous" lp={board.players[me].lp} active={myTurn} turn={`Tour ${board.turn} · à vous`}
+          <LpBox player={me} label={replay?.me ?? "Vous"} lp={board.players[me].lp} active={myTurn} turn={`Tour ${board.turn} · ${replay ? `${replay.me} joue` : "à vous"}`}
             clock={online?.clock.me ?? null} thinking={!!online && !!request} bubble={online?.bubbles.me ?? null} />
           {online && state.status === "playing" && <OnlineBar online={online} />}
         </div>
@@ -877,7 +898,8 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
           <div className="hovercard__hint">Clic droit : épingler, monstres liés…</div>
         </FloatingCard>
       )}
-      <LogPanel entries={state.log} onHover={setHover} onOpenChange={setLogOpen} oppName={online?.oppName} />
+      <LogPanel entries={replay ? replay.log : state.log} onHover={setHover} onOpenChange={setLogOpen} oppName={replay?.opp ?? online?.oppName}
+        pick={replay?.pick} defaultOpen={!!replay && window.innerWidth > 1100} />
       {ctxMenu && (() => {
         const meta = cards.get(ctxMenu.code)!;
         const extraCard = isExtraType(meta.type);

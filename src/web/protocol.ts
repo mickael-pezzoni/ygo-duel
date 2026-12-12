@@ -193,6 +193,12 @@ export type ToWorker =
   /** Partie en ligne : coup de l'adversaire (numéro dans l'ordre du duel). */
   | { type: "remoteMove"; index: number; response: DuelResponse }
   | { type: "setDelay"; aiDelay: number }
+  /** Replay : charge une partie enregistrée (options de départ, toutes les réponses données au moteur). */
+  | { type: "replayLoad"; options: StartOptions; moves: DuelResponse[] }
+  /** Replay : va à l'étape pos (animate : étape suivante, avec ses animations). */
+  | { type: "replaySeek"; pos: number; animate: boolean }
+  /** Replay : montre ou cache les cartes cachées de l'adversaire. */
+  | { type: "replayReveal"; on: boolean }
   | { type: "catalog" }
   | { type: "cardInfo"; codes: number[] };
 
@@ -214,10 +220,15 @@ export type FromWorker =
       choices?: { code: number; name: string }[];
       /** Partie en ligne : on attend la réponse de l'adversaire. */
       waiting?: boolean;
+      /** Replay : étape affichée. */
+      replayPos?: number;
     }
+  /** Replay chargé : étapes (tour, nombre de lignes du journal à la fin de l'étape), journal complet, problème éventuel. */
+  | { type: "replayInfo"; steps: { turn: number; log: number }[]; log: LogEntry[]; error: string | null }
   /** Partie en ligne : coup du joueur, à transmettre à l'adversaire. */
   | { type: "move"; index: number; response: DuelResponse }
-  | { type: "end"; cards: CardMeta[]; board: BoardState; log: LogEntry[]; fx: FxEvent[]; result: DuelResult }
+  /** moves : toutes les réponses données au moteur (de quoi revoir le duel). */
+  | { type: "end"; cards: CardMeta[]; board: BoardState; log: LogEntry[]; fx: FxEvent[]; result: DuelResult; moves: DuelResponse[] }
   | { type: "catalog"; cards: CatalogCard[] }
   | { type: "cards"; cards: CardMeta[] }
   | { type: "error"; message: string }

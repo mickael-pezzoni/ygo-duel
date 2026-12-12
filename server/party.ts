@@ -14,6 +14,7 @@
  *   forfeit                  abandon
  *   timeout                  mon temps est écoulé
  *   claim { reason }         victoire réclamée : adversaire hors délai (« timeout ») ou parti (« disconnect »)
+ *   stats { turn, lp }       tour en cours et LP des deux places (pour l'historique des parties)
  *   emote { id }             petite réaction
  *   rematch                  revanche (après la fin)
  *   leave                    quitter la salle
@@ -27,6 +28,7 @@
  *   closed                   la salle est fermée par l'hôte
  *   error { message }
  */
+import { insertMatch, type MatchReason } from "./matches.ts";
 import type { Db } from "./platform.ts";
 import { same, sha256 } from "./util.ts";
 
@@ -69,6 +71,8 @@ export interface RoomState {
   result: { winner: 0 | 1 | null; reason: EndReason } | null;
   rematch: [boolean, boolean];
   createdAt: number;
+  /** Tour et LP (par place) du duel en cours, tels que les navigateurs les voient : pour l'historique. */
+  stats?: { turn: number; lp: [number, number] } | null;
 }
 
 export interface Identity { token: string; name: string; userId: number | null }
@@ -342,6 +346,14 @@ export class PartyRoom {
         }
         return;
       }
+      case "stats": {
+        if (s.status !== "playing") return;
+        const lp = msg.lp, turn = msg.turn;
+        const n = (v: unknown, max: number) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= max;
+        if (!n(turn, 10_000) || !Array.isArray(lp) || lp.length !== 2 || !lp.every((v) => n(v, 10_000_000))) return;
+        s.stats = { turn: turn as number, lp: [lp[0] as number, lp[1] as number] };
+        return;
+      }
       case "emote": {
         if (typeof msg.id !== "string" || !EMOTES.includes(msg.id)) return;
         const now = Date.now();
@@ -396,6 +408,7 @@ export class PartyRoom {
     };
     s.status = "playing";
     s.result = null;
+    s.stats = null;
     s.rematch = [false, false];
     for (const x of s.seats) if (x) x.ready = false;
     await this.env.store.clearMoves();
@@ -412,6 +425,30 @@ export class PartyRoom {
     await this.save(s);
     this.broadcast({ type: "end", winner, reason });
     this.broadcastParty(s);
+    await this.record(s, winner, reason).catch((err) => console.error(`[partie ${this.code}] historique :`, err));
+  }
+
+  /** Historique : la partie est ajoutée à celui de chaque joueur qui a un compte, avec de quoi la revoir. */
+  private async record(s: RoomState, winner: 0 | 1 | null, reason: EndReason) {
+    const g = s.game, guest = s.seats[1];
+    if (!g || !guest || !s.seats[0].deck || !guest.deck || (s.seats[0].userId === null && guest.userId === null)) return;
+    const moves = await this.env.store.moves();
+    const db = await this.env.db();
+    for (const seat of [0, 1] as const) {
+      const me = s.seats[seat]!, opp = s.seats[1 - seat]!;
+      if (me.userId === null) continue;
+      const deck = (d: WireDeck) => ({ name: d.name, main: d.main, extra: d.extra });
+      await insertMatch(db, {
+        userId: me.userId, kind: "online", opponent: opp.name, opponentUser: opp.userId,
+        result: winner === null ? "draw" : winner === seat ? "win" : "loss", reason: reason as MatchReason,
+        myDeck: me.deck!.name, oppDeck: opp.deck!.name, format: s.settings.format, wentFirst: g.first === seat,
+        turns: s.stats?.turn ?? null, myLp: s.stats?.lp[seat] ?? null, oppLp: s.stats?.lp[1 - seat] ?? null,
+        replay: {
+          v: 1, seed: g.seed, goFirst: g.first === seat, format: s.settings.format,
+          myDeck: deck(me.deck!), oppDeck: deck(opp.deck!), oppName: opp.name, moves,
+        },
+      });
+    }
   }
 }
 

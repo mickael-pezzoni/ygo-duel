@@ -112,6 +112,19 @@ rejoue tous les coups. Le serveur ne vérifie pas les coups : un tricheur pourra
 Sous Node, WebSocket maison sans dépendance (`server/nodeWs.ts`) et salles en SQLite ; sous Cloudflare, un
 Durable Object par partie (API d'hibernation). Routes : `server/parties.ts`.
 
+### Historique des parties et replays
+
+Avec un compte : page « Historique » (`/historique`) avec les parties terminées (contre l'IA et en ligne), filtres
+(type d'adversaire, période, deck), bilan et statistiques. Chaque partie se revoit sur le vrai plateau (`/replay/<id>` :
+lecture, pause, étape par étape, tour par tour, vitesse, cartes cachées de l'adversaire) et se partage par un lien
+(`/r/<jeton>`, lisible sans compte).
+
+Le moteur étant déterministe, un replay n'est que la graine, les decks et toutes les réponses données au moteur
+(des deux joueurs). Les duels contre l'IA sont envoyés par le navigateur à la fin ; les parties en ligne sont
+enregistrées par la salle (abandon, temps écoulé, déconnexion compris). Le lecteur rejoue la partie dans son propre
+worker. Une mise à jour du moteur ou des scripts des cartes peut décaler un vieux replay : il le signale.
+Serveur : `server/matches.ts` ; interface : `ui/History.tsx`, `ui/Replay.tsx`. 500 parties gardées par compte.
+
 ## Interface web (phase 2)
 
 `npm run dev` lance Vite. `npm run build-web-data` (appelé automatiquement) copie

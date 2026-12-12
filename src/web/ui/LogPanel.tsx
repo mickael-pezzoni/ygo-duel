@@ -21,6 +21,9 @@ const ICONS: Record<LogIcon, LucideIcon> = {
 
 type OnHover = (code: number | null) => void;
 
+/** Replay : le journal contient toute la partie ; les lignes déjà jouées (past) sont pleines, on clique pour y aller. */
+export interface LogPick { past: number; onPick(index: number): void }
+
 /** Texte d'une ligne : les « noms de cartes » deviennent survolables. */
 function LineText({ entry, onHover }: { entry: LogEntry; onHover: OnHover }) {
   const parts = entry.text.split(/« ([^»]*) »/);
@@ -40,17 +43,20 @@ function LineText({ entry, onHover }: { entry: LogEntry; onHover: OnHover }) {
   );
 }
 
-function Line({ entry, onHover }: { entry: LogEntry; onHover: OnHover }) {
+function Line({ entry, onHover, index, pick }: { entry: LogEntry; onHover: OnHover; index: number; pick?: LogPick }) {
   const Icon = entry.icon ? ICONS[entry.icon] : null;
   const tone = entry.kind === "damage" ? "damage" : entry.kind === "heal" ? "heal" : entry.kind === "win" ? "win" : entry.actor ?? "neutral";
+  const when = !pick ? "" : index === pick.past - 1 ? "jl__line--now" : index >= pick.past ? "jl__line--future" : "";
+  const Tag = pick ? "button" : "div";
   return (
-    <div className={`jl__line jl__line--${tone} ${entry.nested ? "jl__line--nested" : ""} ${entry.icon === "chain" ? "jl__line--solve" : ""}`}>
+    <Tag className={`jl__line jl__line--${tone} ${entry.nested ? "jl__line--nested" : ""} ${entry.icon === "chain" ? "jl__line--solve" : ""} ${pick ? "jl__line--pick" : ""} ${when}`}
+      onClick={pick ? () => pick.onPick(index) : undefined} title={pick ? "Revoir à partir d'ici" : undefined}>
       <span className="jl__icon">{Icon ? <Icon size={13} aria-hidden /> : null}</span>
       <span className="jl__text">
         {entry.chain !== undefined && <span className="jl__chain" title={`Maillon ${entry.chain} de la chaîne`}>M{entry.chain}</span>}
         <LineText entry={entry} onHover={onHover} />
       </span>
-    </div>
+    </Tag>
   );
 }
 
@@ -71,13 +77,24 @@ function group(entries: LogEntry[]): Turn[] {
   return turns;
 }
 
-function History({ entries, onHover, oppName }: { entries: LogEntry[]; onHover: OnHover; oppName: string }) {
+function History({ entries, onHover, oppName, pick }: { entries: LogEntry[]; onHover: OnHover; oppName: string; pick?: LogPick }) {
   const ref = useRef<HTMLDivElement>(null);
   const turns = useMemo(() => group(entries), [entries]);
+  const indexOf = useMemo(() => new Map(entries.map((e, i) => [e, i])), [entries]);
+  // Replay : on suit la ligne en cours (et son tour est ouvert), pas la fin du journal.
+  const focus = useMemo(() => {
+    if (!pick) return turns.length - 1;
+    const now = entries[pick.past - 1];
+    const i = now ? turns.findIndex((t) => t.head === now || t.phases.some((p) => p.items.includes(now))) : 0;
+    return i < 0 ? 0 : i;
+  }, [pick?.past, turns, entries]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (pick) ref.current?.querySelector(".jl__line--now")?.scrollIntoView({ block: "center" });
+  }, [pick?.past]); // eslint-disable-line react-hooks/exhaustive-deps
   // Tours repliés/dépliés à la main ; par défaut, seuls les deux derniers sont ouverts.
   const [toggled, setToggled] = useState<Set<number>>(new Set());
   const stick = useRef(true);
-  useEffect(() => { if (stick.current) ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [entries]);
+  useEffect(() => { if (stick.current && !pick) ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [entries]); // eslint-disable-line react-hooks/exhaustive-deps
   const onScroll = () => {
     const el = ref.current!;
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -86,7 +103,7 @@ function History({ entries, onHover, oppName }: { entries: LogEntry[]; onHover: 
   return (
     <div className="jl__scroll" ref={ref} onScroll={onScroll}>
       {turns.map((t, i) => {
-        const recent = i >= turns.length - 2;
+        const recent = i >= focus - 1 && i <= focus;
         const open = recent !== toggled.has(i);
         const toggle = () => setToggled((o) => { const s = new Set(o); if (s.has(i)) s.delete(i); else s.add(i); return s; });
         return (
@@ -102,7 +119,7 @@ function History({ entries, onHover, oppName }: { entries: LogEntry[]; onHover: 
             {open && t.phases.map((p, k) => (
               <div key={k} className="jl__phase">
                 {p.name && <div className="jl__phasename">{p.name}</div>}
-                {p.items.map((e, j) => <Line key={j} entry={e} onHover={onHover} />)}
+                {p.items.map((e, j) => <Line key={j} entry={e} onHover={onHover} index={indexOf.get(e) ?? -1} pick={pick} />)}
               </div>
             ))}
           </section>
@@ -113,13 +130,17 @@ function History({ entries, onHover, oppName }: { entries: LogEntry[]; onHover: 
 }
 
 /** Barre repliée (dernière action) ; l'historique s'ouvre au clic. */
-export function LogPanel({ entries, onHover, onOpenChange, oppName = "L'IA" }: {
+export function LogPanel({ entries, onHover, onOpenChange, oppName = "L'IA", pick, defaultOpen = false }: {
   entries: LogEntry[]; onHover: OnHover; onOpenChange?(open: boolean): void; oppName?: string;
+  /** Replay : journal de toute la partie, lignes cliquables. */
+  pick?: LogPick;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   useEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
-  const last = [...entries].reverse().find((e) => e.kind !== "turn" && e.kind !== "phase");
-  const turn = [...entries].reverse().find((e) => e.kind === "turn");
+  const seen = pick ? entries.slice(0, pick.past) : entries;
+  const last = [...seen].reverse().find((e) => e.kind !== "turn" && e.kind !== "phase");
+  const turn = [...seen].reverse().find((e) => e.kind === "turn");
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
@@ -135,7 +156,7 @@ export function LogPanel({ entries, onHover, onOpenChange, oppName = "L'IA" }: {
             <span><ScrollText size={15} aria-hidden />Journal du duel</span>
             <button className="jl__close" onClick={() => { setOpen(false); onHover(null); }} title="Fermer (Échap)"><X size={16} aria-hidden /></button>
           </header>
-          <History oppName={oppName} entries={entries} onHover={onHover} />
+          <History oppName={oppName} entries={entries} onHover={onHover} pick={pick} />
         </aside>
       )}
       <button className={`jl__bar ${open ? "is-open" : ""}`} onClick={() => setOpen((o) => !o)} title={open ? "Fermer le journal" : "Voir l'historique du duel"}>

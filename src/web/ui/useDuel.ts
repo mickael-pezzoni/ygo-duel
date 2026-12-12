@@ -39,11 +39,25 @@ export interface DuelState {
   online: boolean;
   /** Pile ou face du début de duel à montrer (le duel attend la fin de l'animation). */
   coin: { id: number; meFirst: boolean; board: BoardState } | null;
+  /** Replay en cours de lecture (voir loadReplay). */
+  replay: ReplayState | null;
+}
+
+export interface ReplayState {
+  /** Étapes : tour, et nombre de lignes du journal complet à la fin de chacune. */
+  steps: { turn: number; log: number }[];
+  /** Journal complet de la partie. */
+  log: LogEntry[];
+  error: string | null;
+  /** Étape affichée (-1 : chargement). */
+  pos: number;
+  /** Étape affichée et animations terminées : on peut passer à la suivante. */
+  settled: boolean;
 }
 
 const initial: DuelState = {
   status: "loading", error: null, setupError: null, loadMs: 0, decks: [], cards: new Map(), board: null, log: [],
-  request: null, hint: null, retry: false, choices: [], result: null, requestId: 0, catalog: null, waiting: false, online: false, coin: null,
+  request: null, hint: null, retry: false, choices: [], result: null, requestId: 0, catalog: null, waiting: false, online: false, coin: null, replay: null,
 };
 
 const LOG_LIMIT = 400;
@@ -58,7 +72,7 @@ export function useDuel() {
     worker.onmessage = (event: MessageEvent<FromWorker>) => {
       const msg = event.data;
       if (msg.type === "move") { onMove.current?.(msg.index, msg.response); return; }
-      if (msg.type === "end") { if (!saved.current?.options.online) clearSavedDuel(); onEnd.current?.(msg.result); }
+      if (msg.type === "end") { if (!saved.current?.options.online) clearSavedDuel(); endMoves.current = msg.moves; onEnd.current?.(msg.result); }
       if (msg.type === "update" || msg.type === "end") {
         // Mis en file : joués dans l'ordre, animations comprises (voir pump).
         queue.current.push(msg);
@@ -71,6 +85,8 @@ export function useDuel() {
             return { ...s, status: "setup", decks: msg.decks, loadMs: msg.loadMs };
           case "error":
             return { ...s, status: "error", error: msg.message };
+          case "replayInfo":
+            return { ...s, replay: { steps: msg.steps, log: msg.log, error: msg.error, pos: -1, settled: false } };
           case "catalog":
             return { ...s, catalog: msg.cards };
           case "cards": {
@@ -104,7 +120,11 @@ export function useDuel() {
   /** Partie en ligne : coups du joueur à transmettre, et fin du duel vue par le moteur. */
   const onMove = useRef<((index: number, response: DuelResponse) => void) | null>(null);
   const onEnd = useRef<((result: DuelResult) => void) | null>(null);
+  /** Toutes les réponses données au moteur pendant le dernier duel terminé (de quoi le revoir). */
+  const endMoves = useRef<DuelResponse[] | null>(null);
   const busy = useRef(false);
+  /** Vitesse des animations (replay : ×0,5 à ×4). */
+  const speed = useRef(1);
   const generation = useRef(0);
   const cardsRef = useRef<Map<number, CardMeta>>(new Map());
   /** Duel en cours tel qu'il est sauvegardé : options de départ et réponses de l'humain. */
@@ -137,16 +157,20 @@ export function useDuel() {
     for (const c of msg.cards) cardsRef.current.set(c.code, c);
     // Animations des actions : toutes, sauf en qualité Essentiel.
     const playing = !quality().still && msg.fx.length > 0;
+    const replayPos = msg.type === "update" ? msg.replayPos : undefined;
     const apply = (s: DuelState): DuelState => {
       const cards = msg.cards.length ? new Map(s.cards) : s.cards;
       for (const c of msg.cards) (cards as Map<number, CardMeta>).set(c.code, c);
-      const log = [...s.log, ...msg.log].slice(-LOG_LIMIT);
+      // Replay : le journal est celui de la partie entière, jusqu'à l'étape affichée.
+      const rp = replayPos !== undefined && s.replay ? s.replay : null;
+      const log = rp ? rp.log.slice(0, rp.steps[replayPos!]?.log ?? 0) : [...s.log, ...msg.log].slice(-LOG_LIMIT);
+      const replay = rp ? { ...rp, pos: replayPos!, settled: false } : s.replay;
       // Pendant les animations, les LP restent ceux d'avant : chaque dégât est montré au bon moment.
       let board = msg.board;
       if (playing && s.board) {
         board = withLp(msg.board, [s.board.players[0].lp, s.board.players[1].lp]);
       }
-      return { ...s, cards, log, board, request: null };
+      return { ...s, cards, log, board, request: null, replay };
     };
     // Avec animations : plateau appliqué tout de suite, pour que playFx cache les cartes
     // qui arrivent avant le prochain affichage (sinon on les voit avant leur animation).
@@ -160,7 +184,9 @@ export function useDuel() {
           cards: cardsRef.current,
           me: msg.board.me,
           oppName: saved.current?.options.online?.oppName ?? null,
-          speed: 1,
+          // Durées multipliées par speed (replay : ×4 → 1/4). Mise à jour périmée (replay : on est allé ailleurs) :
+          // ses animations finissent aussitôt, sans couper celles en cours (le plateau serait abîmé).
+          get speed() { return generation.current !== gen ? 0 : 1 / speed.current; },
           onLp: (player, delta) => {
             if (generation.current !== gen) return;
             setState((s) => {
@@ -181,6 +207,7 @@ export function useDuel() {
         return {
           ...s, board: msg.board, request: msg.request, hint: msg.hint, retry: msg.retry, choices: msg.choices ?? [],
           requestId: msg.request ? s.requestId + 1 : s.requestId, waiting: !!msg.waiting,
+          replay: s.replay && msg.replayPos !== undefined ? { ...s.replay, settled: true } : s.replay,
         };
       });
     }
@@ -271,8 +298,33 @@ export function useDuel() {
 
   /** Options du duel en cours ou qui vient de finir (aussi après une reprise sur rechargement de la page). */
   const currentOptions = useCallback((): StartOptions | null => saved.current?.options ?? null, []);
+  /** Réponses données au moteur pendant le duel qui vient de finir. */
+  const finishedMoves = useCallback((): DuelResponse[] | null => endMoves.current, []);
 
-  return { state, start, startOnline, endCoin, remoteMove, forceEnd, resume, currentOptions, respond, setDelay, backToSetup, requestCatalog, requestCards };
+  /**
+   * Replay : charge une partie enregistrée. Le plateau suit ensuite les étapes demandées par seekReplay ;
+   * l'IA ne joue pas (ses réponses font partie de l'enregistrement).
+   */
+  const loadReplay = useCallback((options: StartOptions, moves: DuelResponse[]) => {
+    saved.current = { options, responses: [] };
+    generation.current++;
+    queue.current = [];
+    clearFx();
+    setState((s) => ({ ...s, status: "playing", board: null, log: [], request: null, result: null, online: false, coin: null, replay: null }));
+    send({ type: "replayLoad", options, moves });
+  }, []);
+  /** Replay : va à l'étape pos ; animate : étape suivante, jouée avec ses animations. */
+  const seekReplay = useCallback((pos: number, animate: boolean) => {
+    if (!animate) { generation.current++; queue.current = []; }
+    send({ type: "replaySeek", pos, animate });
+  }, []);
+  const revealReplay = useCallback((on: boolean) => send({ type: "replayReveal", on }), []);
+  const setSpeed = useCallback((v: number) => { speed.current = v; }, []);
+
+  return {
+    state, start, startOnline, endCoin, remoteMove, forceEnd, resume, currentOptions, finishedMoves, respond, setDelay, backToSetup,
+    requestCatalog, requestCards, loadReplay, seekReplay, revealReplay, setSpeed,
+  };
 }
 
 
