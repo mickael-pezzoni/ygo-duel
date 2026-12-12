@@ -3,7 +3,7 @@
  * jamais toucher au duel en cours), avec lecture, pause, étape par étape, tour par tour et vitesse.
  */
 import { ChevronLeft, ChevronRight, Check, Eye, Link2, Pause, Play, SkipBack, SkipForward, TriangleAlert } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ICON } from "./icons.tsx";
 import { Duel } from "./App.tsx";
 import { CardZoom } from "./CardZoom.tsx";
@@ -27,6 +27,11 @@ export function ReplayScreen({ id, token, navigate }: { id: number | null; token
   const [reveal, setReveal] = useState(true);
   const [shared, setShared] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  /** Dernier lien copié (tout le replay ou à partir d'un tour). */
+  const [link, setLink] = useState<string | null>(null);
+  /** Tour de départ demandé par le lien (?tour=N), appliqué une fois le replay prêt. */
+  const startTurn = useRef(Number(new URLSearchParams(location.search).get("tour")) || 0);
 
   useEffect(() => {
     let live = true;
@@ -89,12 +94,24 @@ export function ReplayScreen({ id, token, navigate }: { id: number | null; token
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const share = async () => {
-    if (!data || token) return;
+  // Lien avec ?tour=N : on démarre au début de ce tour.
+  useEffect(() => {
+    if (!rp || rp.pos < 0 || !startTurn.current) return;
+    const t = turnStarts.find((x) => x.turn >= startTurn.current);
+    startTurn.current = 0;
+    if (t && t.step > 0) go(t.step);
+  }, [rp?.pos]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Copie le lien de partage : tout le replay, ou à partir du tour affiché (fromTurn). */
+  const share = async (fromTurn: boolean) => {
+    if (!data) return;
+    setShareOpen(false);
     try {
-      const t = shared ?? await shareMatch(data.match.id);
-      setShared(t);
-      await navigator.clipboard?.writeText(shareUrl(t)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); }, () => {});
+      const t = token ?? shared ?? await shareMatch(data.match.id);
+      if (!token) setShared(t);
+      const url = shareUrl(t, fromTurn ? turn : undefined);
+      setLink(url);
+      await navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); }, () => {});
     } catch (e) {
       setError((e as Error).message);
     }
@@ -130,16 +147,23 @@ export function ReplayScreen({ id, token, navigate }: { id: number | null; token
           <input type="checkbox" checked={reveal} onChange={(e) => { setReveal(e.target.checked); revealReplay(e.target.checked); }} />
           <Eye {...ICON} />Cartes de l'adversaire
         </label>
-        {!token && (
-          <button className="btn btn--small" onClick={share} title="Copier un lien : la personne qui l'ouvre peut revoir cette partie, sans compte">
+        <div className="replay__sharewrap">
+          <button className="btn btn--small" onClick={() => setShareOpen((o) => !o)} aria-expanded={shareOpen}
+            title="Copier un lien : la personne qui l'ouvre peut revoir cette partie, sans compte">
             {copied ? <><Check {...ICON} />Lien copié</> : <><Link2 {...ICON} />Partager</>}
           </button>
-        )}
+          {shareOpen && (
+            <div className="replay__sharemenu" role="menu">
+              <button role="menuitem" onClick={() => void share(false)}>Partager le replay</button>
+              <button role="menuitem" disabled={turn <= 1} onClick={() => void share(true)}>Partager à partir du tour {turn || 1}</button>
+            </div>
+          )}
+        </div>
       </div>
-      {shared && !token && (
+      {link && (
         <div className="replay__share">
-          <span>Lien de partage :</span>
-          <input readOnly value={shareUrl(shared)} onFocus={(e) => e.currentTarget.select()} aria-label="Lien de partage du replay" />
+          <span>Lien copié :</span>
+          <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Lien de partage du replay" />
         </div>
       )}
       {rp?.error && <p className="replay__warn"><TriangleAlert {...ICON} /> {rp.error}</p>}

@@ -61,7 +61,9 @@ export const fetchMatches = () => api<{ matches: MatchSummary[] }>("/api/matches
 export const fetchReplay = (id: number) => api<{ match: MatchSummary; replay: ReplayData }>(`/api/matches/${id}/replay`);
 export const fetchShared = (token: string) => api<{ match: MatchSummary; owner: string; replay: ReplayData }>(`/api/replays/${encodeURIComponent(token)}`);
 export const shareMatch = (id: number) => api<{ token: string }>(`/api/matches/${id}/share`, { method: "POST", json: {} }).then((r) => r.token);
-export const shareUrl = (token: string) => `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/r/${token}`;
+/** Lien de partage ; turn : la lecture démarre au début de ce tour (?tour=N). */
+export const shareUrl = (token: string, turn?: number) =>
+  `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/r/${token}${turn && turn > 1 ? `?tour=${turn}` : ""}`;
 
 /** Duel contre l'IA terminé : ajouté à l'historique du compte (échec silencieux : l'historique n'est pas vital). */
 export function recordAiMatch(options: StartOptions, result: DuelResult, moves: DuelResponse[], format: FormatId | undefined) {
