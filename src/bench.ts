@@ -50,7 +50,7 @@ const stats = {
   winsA: { J1: 0, J2: 0 }, winsB: { J1: 0, J2: 0 }, games: { J1: 0, J2: 0 },
   draws: 0, turns: [] as number[], errors: 0, retries: 0, drawSeeds: [] as number[],
 };
-const simStats = { decisions: 0, searched: 0, rollouts: 0, ms: 0, maxMs: 0 };
+const simStats = { decisions: 0, searched: 0, rollouts: 0, ms: 0, maxMs: 0, failures: 0 };
 const t0 = performance.now();
 
 for (let g = 0; g < games; g++) {
@@ -74,7 +74,7 @@ for (let g = 0; g < games; g++) {
   }
   for (const p of simPlayers) {
     simStats.decisions += p.stats.decisions; simStats.searched += p.stats.searched;
-    simStats.rollouts += p.stats.rollouts; simStats.ms += p.stats.ms; simStats.maxMs = Math.max(simStats.maxMs, p.stats.maxMs);
+    simStats.rollouts += p.stats.rollouts; simStats.failures += p.stats.failures; simStats.ms += p.stats.ms; simStats.maxMs = Math.max(simStats.maxMs, p.stats.maxMs);
   }
   stats.games[aSeat]++;
   stats.turns.push(result.turns);
@@ -108,5 +108,5 @@ if (stats.errors) console.log(`  erreurs : ${stats.errors}`);
 console.log(`  erreurs moteur/Lua : ${engineErrors}`);
 if (simStats.decisions) {
   console.log(`  IA simulation : ${simStats.searched} décisions simulées sur ${simStats.decisions}, ${simStats.rollouts} simulations, `
-    + `${(simStats.ms / Math.max(1, simStats.searched)).toFixed(0)} ms par décision simulée en moyenne (max ${simStats.maxMs.toFixed(0)} ms)`);
+    + `${(simStats.ms / Math.max(1, simStats.searched)).toFixed(0)} ms par décision simulée en moyenne (max ${simStats.maxMs.toFixed(0)} ms), ${simStats.failures} recherche(s) abandonnée(s)`);
 }

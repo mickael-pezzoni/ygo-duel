@@ -95,6 +95,8 @@ export interface DuelEngine {
    * l'implémentation le permet. Renvoie false si le script a échoué.
    */
   runScript?(name: string, source: string): boolean;
+  /** Coupe (true) ou rétablit les journaux du moteur (onLog), par ex. pendant des simulations. */
+  setQuiet?(quiet: boolean): void;
   /** Libère la mémoire du duel. */
   destroy(): void;
 }

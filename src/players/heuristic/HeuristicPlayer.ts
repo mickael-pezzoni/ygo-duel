@@ -69,6 +69,11 @@ export class HeuristicPlayer implements Player {
     this.fallback = new RandomPlayer({ name: `${options.name} (repli)`, rng: options.rng, catalog: () => options.knowledge.catalog() });
   }
 
+  /** Oublie la cible d'attaque prévue (quand un autre joueur a choisi l'attaquant à sa place). */
+  forgetPlan(): void {
+    this.plannedTarget = null;
+  }
+
   observe(msg: DuelMessage, view: DuelView): void {
     switch (msg.type) {
       case OcgMessageType.ATTACK: {
@@ -155,7 +160,8 @@ export class HeuristicPlayer implements Player {
     // Effet de monstre : en général bénéfique, sauf une destruction sans cible adverse
     // (Breaker sans Magie/Piège adverse détruirait une de nos cartes).
     if (c.location === OcgLocation.MZONE) {
-      if (!has(Category.DESTROY)) return 30;
+      // (Catégories de toute la carte : un monstre qui pioche, cherche ou invoque garde son 30.)
+      if (!has(Category.DESTROY) || has(Category.DRAW | Category.SEARCH | Category.TOHAND | Category.SPECIAL_SUMMON)) return 30;
       const targets = this.cards.targetsSpellTrapsOnly(c.code) ? b.cardsOf(b.opp, OcgLocation.SZONE) : b.oppField;
       return targets.length > 0 ? 30 : -1;
     }

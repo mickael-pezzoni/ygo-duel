@@ -15,6 +15,7 @@ import type { DuelEngine, DuelMessage, DuelResponse } from "../../engine/DuelEng
 import type { DuelView } from "../../game/DuelView.ts";
 import { isSelectRequest, type Player, type SelectRequest } from "../Player.ts";
 import { HeuristicPlayer } from "../heuristic/HeuristicPlayer.ts";
+import { RandomPlayer } from "../RandomPlayer.ts";
 import type { CardKnowledge } from "../heuristic/CardKnowledge.ts";
 import { createRng, shuffle, type Rng } from "../rng.ts";
 import { OcgLocation, OcgPosition, OcgType } from "@n1xx1/ocgcore-wasm";
@@ -49,6 +50,8 @@ export interface SimulationStats {
   ms: number;
   /** Décision simulée la plus longue. */
   maxMs: number;
+  /** Recherches abandonnées sur erreur (choix de l'heuristique joué). */
+  failures: number;
 }
 
 const MAX_ROLLOUT_STEPS = 2000;
@@ -56,7 +59,7 @@ const MAX_ROLLOUT_RETRIES = 20;
 
 export class SimulationPlayer implements Player {
   readonly name: string;
-  readonly stats: SimulationStats = { decisions: 0, searched: 0, rollouts: 0, ms: 0, maxMs: 0 };
+  readonly stats: SimulationStats = { decisions: 0, searched: 0, rollouts: 0, ms: 0, maxMs: 0, failures: 0 };
   private readonly engine: DuelEngine;
   private readonly knowledge: CardKnowledge;
   private readonly rng: Rng;
@@ -98,6 +101,7 @@ export class SimulationPlayer implements Player {
     const t0 = performance.now();
     const snapshot = this.engine.snapshot!();
     const totals = options.map(() => 0);
+    this.engine.setQuiet?.(true);
     try {
       for (let w = 0; w < this.worlds; w++) {
         // Même tirage des cartes cachées et même hasard des joueurs simulés pour toutes les
@@ -111,8 +115,16 @@ export class SimulationPlayer implements Player {
           this.stats.rollouts++;
         });
       }
+    } catch (err) {
+      // Une simulation qui échoue ne doit pas arrêter le vrai duel : on joue le choix de l'heuristique.
+      this.stats.failures++;
+      this.engine.restore!(snapshot);
+      this.engine.setQuiet?.(false);
+      console.warn(`IA par simulation : simulation impossible (${(err as Error).message}), choix de l'heuristique`);
+      return fallback;
     } finally {
       this.engine.restore!(snapshot);
+      this.engine.setQuiet?.(false);
     }
     // On ne s'écarte du choix de l'heuristique (options[0]) que pour un gain net : une seule
     // partie simulée est bruitée, un petit écart ne prouve rien.
@@ -125,6 +137,8 @@ export class SimulationPlayer implements Player {
     const ms = performance.now() - t0;
     this.stats.ms += ms;
     this.stats.maxMs = Math.max(this.stats.maxMs, ms);
+    // L'heuristique a pu préparer une cible d'attaque pour SON attaquant : à oublier si on en joue un autre.
+    if (best.response !== fallback) this.heuristic.forgetPlan();
     return best.response;
   }
 
@@ -152,7 +166,11 @@ export class SimulationPlayer implements Player {
     // Les cartes posées d'abord ; sans carte du bon genre dans le tas, la carte garde son identité.
     const setCodes = set.map((c) => {
       const i = pool.findIndex((code) => c.fits(code));
-      return take(i >= 0 ? i : pool.indexOf(c.code));
+      if (i >= 0) return take(i);
+      // Aucune carte du bon genre : la carte garde son identité (retirée du tas si elle y est encore).
+      const own = pool.indexOf(c.code);
+      if (own >= 0) take(own);
+      return c.code;
     });
     const myDeck = shuffle(rng, cards(me, OcgLocation.DECK).map((c) => c.code));
 
@@ -183,21 +201,25 @@ end
   private rollout(me: 0 | 1, first: DuelResponse, realView: DuelView, seed: number): number {
     const view = realView.fork();
     const players = [0, 1].map((p) => new HeuristicPlayer({ name: `sim${p}`, knowledge: this.knowledge, rng: createRng(seed + p) }));
+    // Réponse refusée en cours de simulation : on retente au hasard (le moteur ne renvoie pas la demande).
+    const retryPlayer = new RandomPlayer({ name: "sim-retry", rng: createRng(seed + 2), catalog: () => this.knowledge.catalog() });
     const stopAtTurn = view.turn + this.horizon;
     let winner: 0 | 1 | null = null;
     let retries = 0;
+    let pending: SelectRequest | null = null;
 
     this.engine.respond(first);
     for (let steps = 0; steps < MAX_ROLLOUT_STEPS; steps++) {
       const status = this.engine.process();
-      let pending: SelectRequest | null = null;
+      let retry = false;
       for (const msg of this.engine.messages()) {
         if (msg.type === OcgMessageType.NEW_TURN && view.turn + 1 > stopAtTurn) return evaluate(this.engine, view, me, null);
         view.observe(msg);
         if (msg.type === OcgMessageType.WIN) winner = msg.player as 0 | 1;
         if (msg.type === OcgMessageType.RETRY) {
           // Réponse refusée dès le premier coup : l'option n'est pas jouable.
-          if (steps === 0 || ++retries > MAX_ROLLOUT_RETRIES) return -Infinity;
+          if (steps === 0) return -Infinity;
+          retry = true;
           continue;
         }
         if (isSelectRequest(msg)) pending = msg;
@@ -206,11 +228,13 @@ end
       if (status === "end" || winner !== null) return evaluate(this.engine, view, me, winner, view.turn - realView.turn);
       if (status === "waiting") {
         if (!pending) break;
-        this.engine.respond(players[pending.player]!.respond(pending, view));
+        if (retry && ++retries > MAX_ROLLOUT_RETRIES) break;
+        this.engine.respond(retry ? retryPlayer.respond(pending) : players[pending.player]!.respond(pending, view));
       }
     }
     return evaluate(this.engine, view, me, null);
   }
+
 }
 
 /** Options légales d'une demande qu'on sait énumérer ; [] = laisser l'heuristique décider. */
@@ -251,7 +275,8 @@ export function candidatesFor(req: SelectRequest): DuelResponse[] {
       return req.options.map((_, index) => ({ type: OcgResponseType.SELECT_OPTION, index }));
     case OcgMessageType.SELECT_CARD:
       // Choix d'une seule carte (cible d'attaque, d'effet…) : chaque carte est une option.
-      return req.min === 1 && req.max === 1 && !req.can_cancel
+      // (Une sélection annulable, comme la cible d'attaque, est essayée sans l'option « annuler ».)
+      return req.min === 1 && req.max === 1
         ? req.selects.map((_, index) => ({ type: OcgResponseType.SELECT_CARD, indicies: [index] }))
         : [];
     default:
