@@ -278,6 +278,8 @@ export class CardNode extends Container {
   target = { x: 0, y: 0, scale: 1, rotation: 0 };
   /** Animations qui la cachent (elle n'est pas encore « arrivée »). */
   hiddenBy = 0;
+  /** Aspect imposé par une animation en cours (pas encore retournée, pas encore en défense…). */
+  fxLook: { faceDown: boolean; defense: boolean } | null = null;
   private statKey = "";
   private badgeKey = "";
   private destroyed_ = false;
@@ -1157,7 +1159,7 @@ export class BoardScene {
       const faceDown = (w.card.position & OcgPosition.FACEDOWN) !== 0;
       // Carte tenue au pointeur : elle garde son aperçu (posée, penchée sur la zone visée).
       const held = this.drag?.key === key ? this.drag : null;
-      const look = held?.look;
+      const look = held?.look ?? n.fxLook;
       n.show(w.card.code, look ? look.faceDown : faceDown, look ? look.defense : w.defense, cards, key.startsWith("pile:") ? undefined : w.card);
       const c = w.at ?? center(w.rect);
       const scale = w.scale * (w.at?.k ?? 1);

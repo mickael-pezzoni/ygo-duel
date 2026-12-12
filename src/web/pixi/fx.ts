@@ -220,6 +220,57 @@ async function materialize(s: BoardScene, node: CardNode | undefined, color: num
 // ---------------------------------------------------------------------------------------------
 // Copies des cartes qui quittent le terrain
 
+type Look = { faceDown: boolean; defense: boolean };
+/** Le retournement que représente cet événement (une Invocation Flip retourne aussi la carte), ou null. */
+function flipOf(e: FxEvent): Extract<FxEvent, { kind: "flip" }> | null {
+  if (e.kind === "flip") return e;
+  if (e.kind === "summon" && e.style === "flip") {
+    return { kind: "flip", code: e.code, at: e.at, fromFaceDown: true, toFaceDown: false, fromDefense: true, toDefense: false };
+  }
+  return null;
+}
+
+/**
+ * Aspect de la carte de cet emplacement au début des animations (avant son premier retournement) : le plateau
+ * montre déjà l'état final, mais un monstre posé ne doit pas apparaître face recto avant qu'on l'attaque.
+ * Ne regarde que les événements entre `start` et `end`.
+ */
+function lookBefore(events: readonly FxEvent[], id: string, start: number, end: number): Look | null {
+  for (let k = start; k < end; k++) {
+    const f = flipOf(events[k]!);
+    if (f && refId(f.at) === id) return { faceDown: f.fromFaceDown, defense: f.fromDefense };
+  }
+  return null;
+}
+
+/** Cartes du plateau montrées dans leur aspect de départ (retournées par l'animation, rétablies à la fin). */
+const looked = new Set<CardNode>();
+function presetLooks(s: BoardScene, events: readonly FxEvent[]) {
+  const done = new Set<string>();
+  events.forEach((e, i) => {
+    const f = flipOf(e);
+    if (!f) return;
+    const id = refId(f.at);
+    if (done.has(id)) return;
+    done.add(id);
+    // La carte part ensuite : c'est sa copie (placeStandIns) qui a cet aspect.
+    if (events.some((m, j) => j > i && m.kind === "move" && refId(m.from) === id && !(m.from.location & OcgLocation.OVERLAY))) return;
+    const n = s.nodes.get(id);
+    if (!n) return;
+    n.fxLook = { faceDown: f.fromFaceDown, defense: f.fromDefense };
+    looked.add(n);
+  });
+  if (looked.size && s.props) s.update(s.props);
+}
+
+function clearLooks() {
+  if (!looked.size) return;
+  for (const n of looked) n.fxLook = null;
+  looked.clear();
+  const s = currentScene();
+  if (s?.props) s.update(s.props);
+}
+
 const standIns = new Map<number, CardNode>();
 const standInAt = new Map<string, CardNode>();
 const standInsAfter = new Map<number, CardNode[]>();
@@ -237,8 +288,15 @@ function placeStandIns(s: BoardScene, events: readonly FxEvent[]) {
     const r = rectOf(s, e.from);
     const shown = s.nodes.get(id);
     if (!r || (shown && shown.hiddenBy === 0)) return;
-    const g = ghost(s, e.code, e.faceDown, s.standLayer);
-    if (e.fromDefense) g.body.rotation = -Math.PI / 2;
+    // Arrivée plus tôt dans ces effets : la recherche de son aspect commence là.
+    let arrival = -1;
+    for (let k = i - 1; k >= 0; k--) {
+      const a = events[k]!;
+      if (a.kind === "move" && refId(a.to) === id && refId(a.from) !== id && !(a.swap && e.swap && k === i - 1)) { arrival = k; break; }
+    }
+    const look = lookBefore(events, id, arrival + 1, i) ?? { faceDown: e.fromFaceDown, defense: e.fromDefense };
+    const g = ghost(s, e.code, look.faceDown, s.standLayer);
+    g.body.rotation = look.defense ? -Math.PI / 2 : 0;
     const d = s.layout!.depth.get(r);
     const c = d ?? boxCenter(r);
     g.position.set(c.x, c.y);
@@ -246,13 +304,9 @@ function placeStandIns(s: BoardScene, events: readonly FxEvent[]) {
     standIns.set(i, g);
     standInAt.set(id, g);
     // La carte n'arrive dans cette zone que pendant ces effets : copie cachée jusque-là.
-    for (let k = i - 1; k >= 0; k--) {
-      const a = events[k]!;
-      if (a.kind === "move" && refId(a.to) === id && refId(a.from) !== id) {
-        g.visible = false;
-        standInsAfter.set(k, [...(standInsAfter.get(k) ?? []), g]);
-        break;
-      }
+    if (arrival >= 0) {
+      g.visible = false;
+      standInsAfter.set(arrival, [...(standInsAfter.get(arrival) ?? []), g]);
     }
   });
 }
@@ -314,11 +368,14 @@ function hideArrivals(s: BoardScene, events: readonly FxEvent[], later: Map<numb
   }
 }
 
-interface FlyOpts { destroyed?: boolean; spent?: boolean; fromDefense?: boolean; toDefense?: boolean; fromScale?: number; toScale?: number; land?: CardNode }
+interface FlyOpts { fromFaceDown?: boolean; destroyed?: boolean; spent?: boolean; fromDefense?: boolean; toDefense?: boolean; fromScale?: number; toScale?: number; land?: CardNode }
 
 /** Une copie de la carte vole d'un point à un autre en arc ; la carte d'arrivée apparaît quand elle se pose. */
 async function fly(s: BoardScene, code: number, faceDown: boolean, a: Pt, b: Pt, ms: number, o: FlyOpts = {}) {
-  const g = ghost(s, code, faceDown);
+  // Face de départ différente (carte cherchée dans le Deck, renvoyée dans la main adverse…) : elle se retourne en vol.
+  const turns = o.fromFaceDown !== undefined && o.fromFaceDown !== faceDown && !!code;
+  const g = ghost(s, code, turns ? o.fromFaceDown! : faceDown);
+  let turned = false;
   const r0 = o.fromDefense ? -Math.PI / 2 : 0;
   const r1 = o.toDefense ? -Math.PI / 2 : 0;
   const s0 = o.fromScale ?? 1, s1 = o.toScale ?? 1;
@@ -342,6 +399,11 @@ async function fly(s: BoardScene, code: number, faceDown: boolean, a: Pt, b: Pt,
     g.x = u * u * a.x + 2 * u * k * mx + k * k * b.x;
     g.y = u * u * a.y + 2 * u * k * my + k * k * b.y;
     g.scale.set((s0 + (s1 - s0) * k) * (1 + 0.14 * Math.sin(Math.PI * k)));
+    if (turns) {
+      const q = Math.min(1, Math.max(0, (k - 0.3) / 0.4));
+      if (q >= 0.5 && !turned) { turned = true; g.show(code, faceDown, false, s.props!.cards); }
+      g.body.scale.x = Math.abs(1 - 2 * q);
+    }
     g.body.rotation = r0 + (r1 - r0) * k;
     if (o.destroyed) g.alpha = 1 - 0.5 * k;
   }, EASE.inOut);
@@ -353,15 +415,25 @@ async function fly(s: BoardScene, code: number, faceDown: boolean, a: Pt, b: Pt,
  * Destruction : la carte encaisse (éclair, tremblement, fissures qui s'étendent), vole en éclats qui retombent
  * en tournoyant, dans un souffle de flammes et de fumée ; quelques braises filent ensuite vers la pile d'arrivée.
  */
-async function shatter(s: BoardScene, code: number, faceDown: boolean, a: Pt, defense: boolean, depth: Proj | undefined, to: Pt, t: T, land?: CardNode) {
+async function shatter(s: BoardScene, code: number, faceDown: boolean, fromFaceDown: boolean, a: Pt, defense: boolean, depth: Proj | undefined, to: Pt, t: T, land?: CardNode) {
   const l = s.layout!;
   const k = depth?.k ?? 1;
   const rot = defense ? -Math.PI / 2 : 0;
-  const g = ghost(s, code, faceDown);
+  const turns = fromFaceDown && !faceDown && !!code;
+  const g = ghost(s, code, turns || faceDown);
   g.position.set(a.x, a.y);
   g.scale.set(k);
   applyTilt(g.tilt, depth);
   g.body.rotation = rot;
+  if (turns) {
+    // Carte posée détruite : elle se retourne d'abord (on découvre ce qui part au Cimetière).
+    sfx("flip");
+    await animate(s, t(150), (q) => { g.body.scale.x = 1 - q; }, EASE.in);
+    g.show(code, false, false, s.props!.cards);
+    g.body.rotation = rot;
+    await animate(s, t(170), (q) => { g.body.scale.x = q; }, EASE.out);
+    g.body.scale.x = 1;
+  }
   const { cw, ch } = l;
 
   // 1. L'impact : éclair blanc puis rouge, tremblement, fissures qui partent d'un point de la carte.
@@ -732,24 +804,26 @@ async function flipFx(s: BoardScene, e: Extract<FxEvent, { kind: "flip" }>, t: T
   if (!node) return;
   const r0 = e.fromDefense ? -Math.PI / 2 : 0;
   const r1 = e.toDefense ? -Math.PI / 2 : 0;
+  // Nouvel aspect : la carte du plateau le garde jusqu'à la fin des animations ; une copie est redessinée.
+  const setLook = (look: Look) => {
+    if (looked.has(node)) { node.fxLook = look; s.update(s.props!); }
+    else if (node.parent !== s.cardLayer) node.show(e.code || node.code, look.faceDown, look.defense, s.props!.cards);
+  };
   if (e.fromFaceDown === e.toFaceDown) {
     sfx("set");
     await animate(s, t(320), (k) => { node.body.rotation = r0 + (r1 - r0) * k; }, EASE.inOut);
+    setLook({ faceDown: e.toFaceDown, defense: e.toDefense });
     return;
   }
-  // Première moitié : l'ancienne face (copie) se referme ; seconde moitié : la nouvelle s'ouvre.
+  // La carte se referme sur la tranche, change de face, puis se rouvre.
   sfx("flip");
-  const g = ghost(s, e.code, e.fromFaceDown);
-  g.position.set(node.x, node.y);
-  g.body.rotation = r0;
-  const back = hide(node);
-  const mid = (r0 + r1) / 2;
-  await animate(s, t(170), (k) => { g.scale.x = 1 - k; g.body.rotation = r0 + (mid - r0) * k; }, EASE.in);
-  g.destroy();
-  back();
-  const base = node.target.scale;
-  await animate(s, t(200), (k) => { node.scale.x = base * k; node.body.rotation = mid + (r1 - mid) * k; }, EASE.out);
-  node.scale.set(base);
+  const half = (r0 + r1) / 2;
+  await animate(s, t(170), (k) => { node.body.scale.x = 1 - k; node.body.rotation = r0 + (half - r0) * k; }, EASE.in);
+  setLook({ faceDown: e.toFaceDown, defense: e.toDefense });
+  node.body.rotation = half;
+  await animate(s, t(200), (k) => { node.body.scale.x = k; node.body.rotation = half + (r1 - half) * k; }, EASE.out);
+  node.body.scale.x = 1;
+  node.body.rotation = r1;
 }
 
 /** Viseur qui se verrouille sur chaque carte ciblée. */
@@ -813,6 +887,35 @@ async function shuffleFx(s: BoardScene, player: number, t: T) {
     }, EASE.inOut);
     g.destroy();
   }));
+}
+
+/**
+ * Cartes qui se regroupent en un point puis regagnent leur place (main mélangée, cartes posées mélangées).
+ * On déplace leur position voulue : la scène les fait glisser, et la remet d'elle-même si le plateau change.
+ */
+async function gather(s: BoardScene, keys: string[], to: Pt | null, t: T) {
+  const nodes = keys.map((k) => s.nodes.get(k)).filter((n): n is CardNode => !!n && n.hiddenBy === 0);
+  if (nodes.length < 2) return;
+  const c = to ?? { x: nodes.reduce((a, n) => a + n.target.x, 0) / nodes.length, y: nodes.reduce((a, n) => a + n.target.y, 0) / nodes.length };
+  sfx("shuffle");
+  const saved = nodes.map((n) => ({ ...n.target }));
+  const moved = nodes.map((n, i) => (n.target = { ...n.target, x: c.x + (i - (nodes.length - 1) / 2) * 3, y: c.y }));
+  await wait(t(260));
+  // Remises à leur place, sauf celles que le plateau a déjà replacées entre-temps.
+  nodes.forEach((n, i) => { if (n.target === moved[i]) n.target = saved[i]!; });
+  await wait(t(240));
+}
+
+/** Deck et Cimetière échangés : une carte de chaque pile part vers l'autre. */
+async function pileSwapFx(s: BoardScene, player: number, graveTop: number, t: T) {
+  const rd = rectOf(s, { controller: player, location: OcgLocation.DECK, sequence: 0 });
+  const rg = rectOf(s, { controller: player, location: OcgLocation.GRAVE, sequence: 0 });
+  if (!rd || !rg) return;
+  sfx("slide");
+  await Promise.all([
+    fly(s, 0, true, mid(rd), mid(rg), t(520), { fromFaceDown: true }),
+    fly(s, graveTop, !graveTop, mid(rg), mid(rd), t(520), { fromFaceDown: !graveTop }),
+  ]);
 }
 
 function counterFx(s: BoardScene, ref: FxRef, delta: number, t: T) {
@@ -1437,6 +1540,37 @@ function lpFloat(s: BoardScene, player: number, delta: number, ms: number): Prom
   });
 }
 
+/** Une carte change de place : elle vole, disparaît dans sa pile, ou vole en éclats si elle est détruite. */
+async function moveFx(s: BoardScene, e: Extract<FxEvent, { kind: "move" }>, index: number, t: T) {
+  if (materializing.has(index)) return; // le monstre apparaîtra dans l'effet de son invocation
+  const stand = standIns.get(index);
+  const ra = rectOf(s, e.from), rb = rectOf(s, e.to);
+  const a = stand && !stand.destroyed ? { x: stand.x, y: stand.y } : ra ? mid(ra) : null;
+  if (stand) { if (!stand.destroyed) stand.destroy(); standIns.delete(index); standInAt.delete(refId(e.from)); }
+  if (!a || !ra || !rb || ra === rb) return;
+  const onField = e.to.location === OcgLocation.MZONE || e.to.location === OcgLocation.SZONE;
+  const toPile = (strip(e.to.location) & PILES) !== 0;
+  const vanish = toPile ? VANISH[e.cause] : undefined;
+  if (vanish) { await vanish(s, e.code, e.faceDown, a, t, e.fromDefense); return; }
+  const destroyed = e.cause === "destroy";
+  if (destroyed) sfx("destroy");
+  else if (!onField) sfx("slide");
+  // Détruite sur le terrain : elle se fissure et vole en éclats ; ses restes rejoignent la pile.
+  const fromField = strip(e.from.location) === OcgLocation.MZONE || strip(e.from.location) === OcgLocation.SZONE;
+  if (destroyed && fromField && toPile) {
+    await shatter(s, e.code, e.faceDown, e.fromFaceDown, a, e.fromDefense, s.layout!.depth.get(ra), mid(rb), t, s.nodes.get(refId(e.to)));
+    return;
+  }
+  await fly(s, e.code, e.faceDown, a, mid(rb), t(destroyed ? 440 : 380), {
+    fromFaceDown: e.fromFaceDown, destroyed, spent: e.cause === "spent", fromDefense: e.fromDefense, toDefense: e.toDefense,
+    fromScale: scaleAt(s, e.from, ra), toScale: scaleAt(s, e.to, rb), land: s.nodes.get(refId(e.to)),
+  });
+  if (destroyed && toPile) emit(s, mid(rb), { color: 0xff6a3d, n: 10, speed: 2, life: 400 });
+  for (const g of standInsAfter.get(index) ?? []) g.visible = true;
+  standInsAfter.delete(index);
+  if (onField && !destroyed) sfx(e.faceDown ? "set" : "place");
+}
+
 // ---------------------------------------------------------------------------------------------
 
 export function clearFx() {
@@ -1444,6 +1578,7 @@ export function clearFx() {
   clearChance();
   revealAll();
   clearStandIns();
+  clearLooks();
   for (const b of chainBadges.values()) if (!b.destroyed) b.destroy({ children: true });
   chainBadges.clear();
   chainClear();
@@ -1463,8 +1598,11 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
   materializing = bigSummonArrivals(events);
   hideArrivals(s, events, later);
   placeStandIns(s, events);
+  presetLooks(s, events);
   try {
+    let skip = -1;
     for (const [index, e] of events.entries()) {
+      if (index === skip) continue;
       switch (e.kind) {
         case "turn":
           sfx(e.player === ctx.me ? "myTurn" : "oppTurn");
@@ -1490,38 +1628,20 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           break;
         }
         case "move": {
-          if (materializing.has(index)) break; // le monstre apparaîtra dans l'effet de son invocation
-          const stand = standIns.get(index);
-          const ra = rectOf(s, e.from), rb = rectOf(s, e.to);
-          const a = stand && !stand.destroyed ? { x: stand.x, y: stand.y } : ra ? mid(ra) : null;
-          if (stand) { if (!stand.destroyed) stand.destroy(); standIns.delete(index); standInAt.delete(refId(e.from)); }
-          if (!a || !ra || !rb || ra === rb) break;
-          const onField = e.to.location === OcgLocation.MZONE || e.to.location === OcgLocation.SZONE;
-          const toPile = (strip(e.to.location) & PILES) !== 0;
-          const vanish = toPile ? VANISH[e.cause] : undefined;
-          if (vanish) { await vanish(s, e.code, e.faceDown, a, t, e.fromDefense); break; }
-          const destroyed = e.cause === "destroy";
-          if (destroyed) sfx("destroy");
-          else if (!onField) sfx("slide");
-          // Détruite sur le terrain : elle se fissure et vole en éclats ; ses restes rejoignent la pile.
-          const fromField = strip(e.from.location) === OcgLocation.MZONE || strip(e.from.location) === OcgLocation.SZONE;
-          if (destroyed && fromField && toPile) {
-            await shatter(s, e.code, e.faceDown, a, e.fromDefense, s.layout!.depth.get(ra), mid(rb), t, s.nodes.get(refId(e.to)));
-            break;
-          }
-          await fly(s, e.code, e.faceDown, a, mid(rb), t(destroyed ? 440 : 380), {
-            destroyed, spent: e.cause === "spent", fromDefense: e.fromDefense, toDefense: e.toDefense,
-            fromScale: scaleAt(s, e.from, ra), toScale: scaleAt(s, e.to, rb), land: s.nodes.get(refId(e.to)),
-          });
-          if (destroyed && toPile) emit(s, mid(rb), { color: 0xff6a3d, n: 10, speed: 2, life: 400 });
-          for (const g of standInsAfter.get(index) ?? []) g.visible = true;
-          standInsAfter.delete(index);
-          if (onField && !destroyed) sfx(e.faceDown ? "set" : "place");
+          const next = events[index + 1];
+          if (e.swap && next?.kind === "move" && next.swap) {
+            // Échange de contrôle : les deux monstres se croisent.
+            skip = index + 1;
+            await Promise.all([moveFx(s, e, index, t), moveFx(s, next, index + 1, t)]);
+          } else await moveFx(s, e, index, t);
           break;
         }
         case "summon": {
           const r = rectOf(s, e.at);
           if (!r) break;
+          // Invocation Flip : la carte posée se retourne d'abord.
+          const turn = flipOf(e);
+          if (turn) await flipFx(s, turn, t);
           const node = s.nodes.get(refId(e.at));
           const big = SUMMON_FX[e.style];
           if (big) await big(s, mid(r), node, t);
@@ -1539,6 +1659,17 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           break;
         case "shuffle":
           await shuffleFx(s, e.player, t);
+          break;
+        case "handShuffle": {
+          const n = s.props!.board.players[e.player as 0 | 1].hand.length;
+          await gather(s, Array.from({ length: n }, (_, i) => slotKey(e.player, OcgLocation.HAND, i)), null, t);
+          break;
+        }
+        case "setShuffle":
+          await gather(s, e.cards.map(refId), null, t);
+          break;
+        case "pileSwap":
+          await pileSwapFx(s, e.player, e.graveTop, t);
           break;
         case "counter":
           counterFx(s, e.at, e.delta, t);
@@ -1628,6 +1759,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
     // Une carte dont l'animation n'a pas eu lieu (emplacement introuvable…) ne doit pas rester cachée.
     revealAll();
     clearStandIns();
+    clearLooks();
   }
 }
 
