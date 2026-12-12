@@ -1,5 +1,5 @@
 /** Historique des parties (compte connecté) : filtres, bilan, liste avec replays, statistiques. */
-import { History as HistoryIcon, LogIn, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, History as HistoryIcon, LogIn, Play } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ICON } from "./icons.tsx";
 import { openLogin, useAccount } from "./account.ts";
@@ -22,7 +22,7 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
   const [period, setPeriod] = useState<Period>("all");
   const [deck, setDeck] = useState("");
   const [sort, setSort] = useState<Sort>("recent");
-  const [shown, setShown] = useState(30);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     if (account.status !== "user") return;
@@ -46,6 +46,11 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
   }, [list, sort]);
   const decks = useMemo(() => [...new Set((matches ?? []).map((m) => m.myDeck))].sort((a, b) => a.localeCompare(b)), [matches]);
   const stats = useMemo(() => computeStats(list), [list]);
+  // Retour à la première page dès qu'un filtre ou le tri change.
+  useEffect(() => setPage(0), [kind, period, deck, sort]);
+  const pages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const rows = sorted.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
 
   if (account.status === "checking") return <div className="center"><span className="spinner" /> Chargement…</div>;
   if (account.status !== "user") {
@@ -88,7 +93,7 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
       <div className="seg hist__tabs" role="group" aria-label="Type d'adversaire">
         <div className="seg__opts">
           {tabs.map(([id, label]) => (
-            <button key={id} className={kind === id ? "is-on" : ""} onClick={() => { setKind(id); setShown(30); }}>
+            <button key={id} className={kind === id ? "is-on" : ""} onClick={() => setKind(id)}>
               {label} <span className="hist__count">{base.filter((m) => id === "all" || m.kind === id).length}</span>
             </button>
           ))}
@@ -150,7 +155,7 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
                       <th scope="col">Tours</th><th scope="col">Fin</th><th scope="col">Date</th><th scope="col"><span className="sr-only">Replay</span></th>
                     </tr></thead>
                     <tbody>
-                      {sorted.slice(0, shown).map((m) => (
+                      {rows.map((m) => (
                         <tr key={m.id}>
                           <td><span className={`hres hres--${m.result}`}>{RESULT_LABEL[m.result]}</span></td>
                           <td><div className="hcell"><b>{opponentLabel(m)}</b><span className={`hkind hkind--${m.kind}`}>{m.kind === "ai" ? "IA" : "Joueur en ligne"}</span></div></td>
@@ -165,8 +170,17 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
                   </table>
                 </div>
               )}
-              {sorted.length > shown && (
-                <div className="hist__more"><button className="btn" onClick={() => setShown((n) => n + 30)}>Voir plus de parties</button></div>
+              {pages > 1 && (
+                <nav className="hpager" aria-label="Pages de l'historique">
+                  <span className="hpager__info">{current * PAGE_SIZE + 1}–{current * PAGE_SIZE + rows.length} sur {sorted.length}</span>
+                  <div className="hpager__btns">
+                    <button className="hpager__btn" disabled={current === 0} onClick={() => setPage(current - 1)} aria-label="Page précédente"><ChevronLeft size={16} aria-hidden /></button>
+                    {pageList(current, pages).map((n, i) => n < 0
+                      ? <span key={`gap${i}`} className="hpager__gap">…</span>
+                      : <button key={n} className={`hpager__btn${n === current ? " hpager__btn--on" : ""}`} aria-current={n === current ? "page" : undefined} onClick={() => setPage(n)}>{n + 1}</button>)}
+                    <button className="hpager__btn" disabled={current === pages - 1} onClick={() => setPage(current + 1)} aria-label="Page suivante"><ChevronRight size={16} aria-hidden /></button>
+                  </div>
+                </nav>
               )}
             </section>
 
@@ -284,4 +298,20 @@ function dateText(t: number): string {
   if (diff === 0) return `Aujourd'hui, ${time}`;
   if (diff === 1) return `Hier, ${time}`;
   return `${d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" })}, ${time}`;
+}
+
+const PAGE_SIZE = 20;
+
+/** Numéros de page à afficher (base 0) ; -1 = « … ». Toujours la première, la dernière et les voisines de la page courante. */
+function pageList(current: number, pages: number): number[] {
+  const keep = new Set([0, pages - 1, current - 1, current, current + 1].filter((n) => n >= 0 && n < pages));
+  const out: number[] = [];
+  let prev = -1;
+  for (const n of [...keep].sort((a, b) => a - b)) {
+    if (n - prev === 2) out.push(n - 1);
+    else if (n - prev > 2) out.push(-1);
+    out.push(n);
+    prev = n;
+  }
+  return out;
 }
