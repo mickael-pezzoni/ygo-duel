@@ -7,7 +7,9 @@ import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { FormatId } from "../formats.ts";
 
 export type FirstRule = "random" | "host" | "guest";
-export interface PartySettings { format: FormatId; timer: number; first: FirstRule; public: boolean }
+/** Qui peut regarder le duel : tout le monde, les amis de l'un des joueurs, personne. */
+export type SpectatorRule = "all" | "friends" | "none";
+export interface PartySettings { format: FormatId; timer: number; first: FirstRule; public: boolean; spectators?: SpectatorRule }
 export const TIMERS: { value: number; label: string }[] = [
   { value: 0, label: "Sans chrono" }, { value: 60, label: "1 min" }, { value: 120, label: "2 min" },
   { value: 180, label: "3 min" }, { value: 300, label: "5 min" },
@@ -36,6 +38,8 @@ export interface PartyView {
   game: { first: 0 | 1; number: number } | null;
   result: { winner: 0 | 1 | null; reason: EndReason } | null;
   rematch: [boolean, boolean];
+  /** Pseudos des spectateurs. */
+  watchers?: string[];
 }
 export interface StartInfo {
   seed: number;
@@ -48,8 +52,11 @@ export interface StartInfo {
   settings: PartySettings;
 }
 export interface PublicParty { code: string; host: string; settings: PartySettings; createdAt: number }
-export interface PartyInfo { code: string; host: string; guest: string | null; status: string; hostOnline: boolean; settings: PartySettings }
-export interface Person { id: number; name: string; online: boolean }
+export interface PartyInfo { code: string; host: string; guest: string | null; status: string; hostOnline: boolean; settings: PartySettings; spectators?: SpectatorRule }
+/** Duel public en cours (liste « En cours »). */
+export interface LiveParty { code: string; host: string; guest: string; settings: PartySettings; turn: number; lp: [number, number] | null; watchers: number }
+/** playing : code de la partie que l'ami est en train de jouer (on peut la regarder). */
+export interface Person { id: number; name: string; online: boolean; playing?: string }
 export interface FriendsData { friends: Person[]; incoming: Person[]; outgoing: Person[]; invites: { code: string; from: string; at: number }[] }
 
 /** Code affiché : « K7F-2QX ». */
@@ -77,6 +84,17 @@ export function loadPseudo(): string {
 }
 export function savePseudo(name: string) {
   try { localStorage.setItem(PSEUDO_KEY, name.trim()); } catch { /* rien */ }
+}
+
+/** A-t-on déjà une place (un jeton) dans cette partie ? */
+export function hasPartyToken(code: string): boolean {
+  try { return !!(JSON.parse(localStorage.getItem(TOKENS_KEY) ?? "{}") as Record<string, unknown>)[code]; } catch { return false; }
+}
+
+/** Jeton jetable pour regarder une partie (jamais gardé : on ne prend aucune place). */
+export function watchToken(): string {
+  const raw = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 /** Jeton de place dans une partie : celui de l'hôte (donné à la création), sinon tiré au hasard. */
@@ -112,6 +130,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   create: (settings: PartySettings, name: string) => call<{ code: string; token: string; name: string }>("POST", "/api/parties", { settings, name }),
   list: () => call<PublicParty[]>("GET", "/api/parties"),
+  live: () => call<LiveParty[]>("GET", "/api/parties/live"),
   info: (code: string) => call<PartyInfo>("GET", `/api/parties/${code}`),
   invite: (code: string, to: number) => call("POST", `/api/parties/${code}/invite`, { to }),
   dismissInvite: (code: string) => call("DELETE", `/api/invites/${code}`),
@@ -129,6 +148,8 @@ export interface PartyConnState {
   status: "connecting" | "open" | "closed";
   error: string | null;
   seat: 0 | 1 | null;
+  /** Connecté en spectateur. */
+  watching: boolean;
   party: PartyView | null;
 }
 
@@ -144,7 +165,7 @@ export type PartyEvent =
  */
 export class PartyConnection {
   private ws: WebSocket | null = null;
-  private state: PartyConnState = { status: "connecting", error: null, seat: null, party: null };
+  private state: PartyConnState = { status: "connecting", error: null, seat: null, watching: false, party: null };
   private listeners = new Set<() => void>();
   private events = new Set<(e: PartyEvent) => void>();
   private retry = 0;
@@ -152,7 +173,8 @@ export class PartyConnection {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
 
-  constructor(readonly code: string, private readonly token: string, readonly name: string) {
+  /** watch : en spectateur. */
+  constructor(readonly code: string, private readonly token: string, readonly name: string, readonly watch = false) {
     this.connect();
   }
 
@@ -169,7 +191,7 @@ export class PartyConnection {
   private connect() {
     if (this.stopped) return;
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    const url = `${proto}://${location.host}/api/parties/${this.code}/ws?token=${encodeURIComponent(this.token)}&name=${encodeURIComponent(this.name)}`;
+    const url = `${proto}://${location.host}/api/parties/${this.code}/ws?token=${encodeURIComponent(this.token)}&name=${encodeURIComponent(this.name)}${this.watch ? "&watch=1" : ""}`;
     const ws = new WebSocket(url);
     this.ws = ws;
     this.set({ status: "connecting" });
@@ -183,7 +205,7 @@ export class PartyConnection {
       try { msg = JSON.parse(String(e.data)) as Record<string, unknown>; } catch { return; }
       switch (msg.type) {
         case "welcome":
-          this.set({ status: "open", error: null, seat: msg.seat as 0 | 1, party: msg.party as PartyView });
+          this.set({ status: "open", error: null, seat: (msg.seat ?? null) as 0 | 1 | null, watching: !!msg.watching, party: msg.party as PartyView });
           if (msg.start) this.emit({ type: "start", start: msg.start as StartInfo, moves: (msg.moves as string[]) ?? [] });
           break;
         case "party": this.set({ party: msg.party as PartyView }); break;
@@ -203,7 +225,7 @@ export class PartyConnection {
       this.heartbeat = null;
       if (this.ws !== ws) return;
       this.ws = null;
-      if (this.stopped || e.code === 4404 || e.code === 4409 || (e.code === 1000 && e.reason)) {
+      if (this.stopped || e.code === 4404 || e.code === 4409 || e.code === 4403 || (e.code === 1000 && e.reason)) {
         this.stopped = true;
         this.set({ status: "closed" });
         return;

@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
+import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Eye, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -28,6 +28,7 @@ import { OnlineLobby, PartyScreen, useInviteCount } from "./Online.tsx";
 import { Home } from "./Home.tsx";
 import { HistoryPage } from "./History.tsx";
 import { ReplayScreen } from "./Replay.tsx";
+import { WatchScreen } from "./Watch.tsx";
 import { recordAiMatch } from "./history.ts";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
@@ -64,12 +65,12 @@ export function App() {
   const [terrain, setTerrain] = useState(() => matTheme().id);
   const [gfx, setGfx] = useState(() => quality().id);
   const [route, navigate] = useRoute();
-  const view = route.page === "home" ? "home" : route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" ? "online"
+  const view = route.page === "home" ? "home" : route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" || route.page === "watch" ? "online"
     : route.page === "history" || route.page === "replay" ? "history" : "play";
   const inDuel = state.status === "playing" || state.status === "ended";
   const onlineDuel = state.online && inDuel;
   /** Le plateau est affiché (contre l'IA, ou en ligne dans la page de la partie). */
-  const onBoard = (inDuel && (state.online ? route.page === "party" : view === "play")) || route.page === "replay";
+  const onBoard = (inDuel && (state.online ? route.page === "party" : view === "play")) || route.page === "replay" || route.page === "watch";
   // Adresse et état du duel accordés : /duel reprend le duel sauvegardé (ou renvoie à la préparation),
   // /ia pendant un duel mène au duel (/ reste l'accueil).
   useEffect(() => {
@@ -136,7 +137,7 @@ export function App() {
             </nav>
           )}
         </div>
-        {onBoard && route.page !== "replay" && (
+        {onBoard && route.page !== "replay" && route.page !== "watch" && (
           <div className="topbar__right">
             <button className={`toggle topbar__more ${toolsOpen ? "is-on" : ""}`} aria-expanded={toolsOpen} title="Réglages du duel"
               onClick={() => setToolsOpen(!toolsOpen)}><SlidersHorizontal {...ICON} />Réglages</button>
@@ -174,8 +175,8 @@ export function App() {
         <AccountButton compact={onBoard} />
       </header>
 
-      {state.status === "loading" && route.page !== "replay" && <div className="center"><span className="spinner" /> Chargement du moteur et des cartes…</div>}
-      {state.status === "error" && route.page !== "replay" && <div className="center error"><TriangleAlert {...ICON} /> {state.error}</div>}
+      {state.status === "loading" && route.page !== "replay" && route.page !== "watch" && <div className="center"><span className="spinner" /> Chargement du moteur et des cartes…</div>}
+      {state.status === "error" && route.page !== "replay" && route.page !== "watch" && <div className="center error"><TriangleAlert {...ICON} /> {state.error}</div>}
       {view === "decks" && state.status !== "loading" && state.status !== "error" && (
         <DeckBuilder builtIn={state.decks} catalog={state.catalog} cards={state.cards}
           requestCatalog={requestCatalog} requestCards={requestCards}
@@ -193,11 +194,11 @@ export function App() {
           navigate={navigate} footer={<InstallLink />} />
       )}
       {route.page === "online" && state.status !== "loading" && state.status !== "error" && (
-        <OnlineLobby onOpenParty={(code) => navigate({ page: "party", code })} />
+        <OnlineLobby onOpenParty={(code) => navigate({ page: "party", code })} onWatch={(code) => navigate({ page: "watch", code })} />
       )}
       {route.page === "party" && state.status !== "loading" && state.status !== "error" && (
         <PartyScreen code={route.code} builtIn={state.decks} duel={duel} onActive={setPartyCode}
-          onLeave={() => navigate({ page: "online" })}
+          onLeave={() => navigate({ page: "online" })} onWatch={() => navigate({ page: "watch", code: route.code }, { replace: true })}
           renderDuel={(online) => <Duel manualZones={manualZones} state={state} respond={respond} onCoinDone={endCoin} onReplay={() => {}} onSetup={() => {}} online={online} />} />
       )}
       {view === "play" && inDuel && !state.online && (
@@ -217,7 +218,8 @@ export function App() {
       )}
       {route.page === "history" && state.status !== "loading" && <HistoryPage navigate={navigate} />}
       {route.page === "replay" && <ReplayScreen key={route.token ?? route.id} id={route.id} token={route.token} navigate={navigate} />}
-      {view !== "decks" && route.page !== "replay" && <CardZoom cards={state.cards} />}
+      {route.page === "watch" && <WatchScreen key={route.code} code={route.code} navigate={navigate} />}
+      {view !== "decks" && route.page !== "replay" && route.page !== "watch" && <CardZoom cards={state.cards} />}
     </div>
     </PicturesContext.Provider>
   );
@@ -508,14 +510,27 @@ export interface OnlineDuel {
   onClaim(): void;
   onRematch(): void;
   onLeave(): void;
+  /** Spectateurs du duel (pseudos). */
+  watchers: string[];
 }
 
-export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZones, online, replay, aiClock }: {
+/** Spectateur : noms des deux joueurs, réactions, spectateurs et fin du duel (fournis par l'écran du spectateur). */
+export interface WatchDuel {
+  me: string;
+  opp: string;
+  bubbles: OnlineDuel["bubbles"];
+  watchers: string[];
+  /** Fin du duel (fenêtre), affichée par-dessus le plateau. */
+  result: ReactNode;
+}
+
+export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZones, online, replay, watch, aiClock }: {
   online?: OnlineDuel;
+  watch?: WatchDuel;
   /** Contre l'IA avec chrono : votre temps restant pour ce tour, et duel perdu au temps. */
   aiClock?: { me: number | null; total: number; timedOut: boolean };
   /** Replay : noms affichés, journal complet de la partie (lignes cliquables pour y aller). */
-  replay?: { me: string; opp: string; log: LogEntry[]; pick: LogPick };
+  replay?: { me: string; opp: string; log: LogEntry[]; pick?: LogPick };
   /** Fin de l'animation du pile ou face du début. */
   onCoinDone(): void;
   manualZones: boolean;
@@ -525,6 +540,8 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
   onSetup(): void;
 }) {
   const { request, cards } = state;
+  /** Noms des deux joueurs, quand on regarde (replay, spectateur) au lieu de jouer. */
+  const names = replay ?? watch;
   // Pile ou face : la pièce tourne au-dessus du terrain encore vide.
   const board = state.board ?? state.coin?.board ?? null;
   const [hover, setHoverState] = useState<number | null>(null);
@@ -829,16 +846,18 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
       }}>
       <main className="duel__board" ref={boardRef}>
         <div className="lpcorner lpcorner--opp">
-          <LpBox player={opp} label={replay ? replay.opp : online ? online.oppName : "IA"} lp={board.players[opp].lp} active={board.turn > 0 && !myTurn} hand={board.players[opp].hand.length}
-            turn={`Tour ${board.turn} · ${replay ? `${replay.opp} joue` : online ? `${online.oppName} joue` : "l'IA joue"}`}
-            clock={online?.clock.opp ?? null} clockTotal={online?.clock.total} thinking={!!online && state.waiting} bubble={online?.bubbles.opp ?? null} offline={!!online && !online.oppOnline} />
+          <LpBox player={opp} label={names ? names.opp : online ? online.oppName : "IA"} lp={board.players[opp].lp} active={board.turn > 0 && !myTurn} hand={board.players[opp].hand.length}
+            turn={`Tour ${board.turn} · ${names ? `${names.opp} joue` : online ? `${online.oppName} joue` : "l'IA joue"}`}
+            clock={online?.clock.opp ?? null} clockTotal={online?.clock.total} thinking={!!online && state.waiting} bubble={online?.bubbles.opp ?? watch?.bubbles.opp ?? null} offline={!!online && !online.oppOnline} />
         </div>
         <div className="lpcorner lpcorner--me">
-          <LpBox player={me} label={replay?.me ?? "Vous"} lp={board.players[me].lp} active={myTurn} turn={`Tour ${board.turn} · ${replay ? `${replay.me} joue` : "à vous"}`}
-            clock={online?.clock.me ?? aiClock?.me ?? null} clockTotal={online?.clock.total ?? aiClock?.total} thinking={(!!online || aiClock?.me != null) && !!request} bubble={online?.bubbles.me ?? null} />
+          <LpBox player={me} label={names?.me ?? "Vous"} lp={board.players[me].lp} active={myTurn} turn={`Tour ${board.turn} · ${names ? `${names.me} joue` : "à vous"}`}
+            hand={watch ? board.players[me].hand.length : undefined}
+            clock={online?.clock.me ?? aiClock?.me ?? null} clockTotal={online?.clock.total ?? aiClock?.total} thinking={(!!online || aiClock?.me != null) && !!request} bubble={online?.bubbles.me ?? watch?.bubbles.me ?? null} />
           {online && state.status === "playing" && <OnlineBar online={online} />}
         </div>
         {online && !online.oppOnline && state.status === "playing" && <NetBanner online={online} />}
+        {online && online.watchers.length > 0 && <Watchers names={online.watchers} />}
         <PixiBoard
           board={board} cards={cards} actions={commands?.byCard ?? new Map()} selectable={selectable} places={placeMap}
           openMenu={openMenu} onCard={onCard}
@@ -925,8 +944,8 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
           <div className="hovercard__hint">Clic droit : épingler, monstres liés…</div>
         </FloatingCard>
       )}
-      <LogPanel entries={replay ? replay.log : state.log} onHover={setHover} onOpenChange={setLogOpen} oppName={replay?.opp ?? online?.oppName}
-        pick={replay?.pick} defaultOpen={!!replay && window.innerWidth > 1100} />
+      <LogPanel entries={replay ? replay.log : state.log} onHover={setHover} onOpenChange={setLogOpen} oppName={names?.opp ?? online?.oppName} meName={names?.me}
+        pick={replay?.pick} defaultOpen={!!names && window.innerWidth > 1100} />
       {ctxMenu && (() => {
         const meta = cards.get(ctxMenu.code)!;
         const extraCard = isExtraType(meta.type);
@@ -951,7 +970,8 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
       {coin}
       {pile && <PileModal board={board} pile={pile} cards={cards} onClose={() => setPile(null)} onHover={setHover} />}
       {state.status === "ended" && state.result && online && <OnlineResult online={online} result={state.result} me={me} />}
-      {state.status === "ended" && state.result && !online && (
+      {state.status === "ended" && watch?.result}
+      {state.status === "ended" && state.result && !online && !watch && (
         <div className="overlay">
           <div className={`overlay__box result ${state.result.winner === null ? "result--draw" : state.result.winner === me ? "result--win" : "result--lose"}`}>
             <h2>{state.result.winner === null ? "Match nul" : state.result.winner === me ? "Victoire !" : "Défaite"}</h2>
@@ -1104,6 +1124,16 @@ const formatClock = (s: number) => {
   const t = Math.max(0, Math.ceil(s));
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 };
+
+/** Spectateurs du duel : un œil et leur nombre, les noms au survol. */
+function Watchers({ names }: { names: string[] }) {
+  const list = names.length > 6 ? `${names.slice(0, 6).join(", ")} et ${names.length - 6} autres` : names.join(", ");
+  return (
+    <div className="watchers" title={`Spectateurs : ${list}`} aria-label={`${names.length} spectateur${names.length > 1 ? "s" : ""} : ${list}`}>
+      <Eye size={14} aria-hidden />{names.length}
+    </div>
+  );
+}
 
 /** Duel en ligne : réactions rapides et abandon. */
 function OnlineBar({ online }: { online: OnlineDuel }) {

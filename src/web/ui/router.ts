@@ -8,6 +8,7 @@
  *   /decks/<id>  édition d'un deck
  *   /online      parties en ligne (hall)
  *   /party/<code>  une partie en ligne (salle d'attente, puis duel)
+ *   /regarder/<code>  regarder une partie en ligne (spectateur)
  *   /historique    historique et statistiques des parties (compte connecté)
  *   /replay/<id>   revoir une de ses parties
  *   /r/<jeton>     replay partagé par lien (lisible sans compte)
@@ -24,6 +25,7 @@ export type Route =
   | { page: "decks"; deckId: string | null }
   | { page: "online" }
   | { page: "party"; code: string }
+  | { page: "watch"; code: string }
   | { page: "history" }
   | { page: "replay"; id: number | null; token: string | null };
 
@@ -37,9 +39,9 @@ function parse(pathname: string): Route {
   if (parts[0] === "r" && /^[\w-]{20,64}$/.test(parts[1] ?? "")) return { page: "replay", id: null, token: parts[1]! };
   if (parts[0] === "decks") return { page: "decks", deckId: parts[1] ?? null };
   if (parts[0] === "online" || parts[0] === "en-ligne") return { page: "online" };
-  if ((parts[0] === "party" || parts[0] === "partie") && parts[1]) {
+  if ((parts[0] === "party" || parts[0] === "partie" || parts[0] === "regarder") && parts[1]) {
     const code = parts[1].toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (/^[A-Z0-9]{6}$/.test(code)) return { page: "party", code };
+    if (/^[A-Z0-9]{6}$/.test(code)) return parts[0] === "regarder" ? { page: "watch", code } : { page: "party", code };
   }
   return { page: "home" };
 }
@@ -49,6 +51,7 @@ export function routePath(r: Route): string {
     : r.page === "decks" ? `/decks${r.deckId ? `/${encodeURIComponent(r.deckId)}` : ""}`
     : r.page === "online" ? "/online"
     : r.page === "party" ? `/party/${r.code}`
+    : r.page === "watch" ? `/regarder/${r.code}`
     : r.page === "setup" ? "/ia"
     : r.page === "history" ? "/historique"
     : r.page === "replay" ? (r.token ? `/r/${r.token}` : `/replay/${r.id}`)

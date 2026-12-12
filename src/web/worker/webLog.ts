@@ -37,16 +37,21 @@ export class WebLog {
   private solving = false;
   private lastPhase = "";
 
-  /** opp : nom de l'adversaire (« L'IA », ou le pseudo d'un joueur en ligne). */
-  constructor(private readonly me: number, private readonly nameOf: NameOf, private readonly opp = "L'IA") {}
+  /**
+   * opp : nom de l'adversaire (« L'IA », ou le pseudo d'un joueur en ligne).
+   * meName : spectateur, nom du joueur `me` (tout est alors dit à la troisième personne).
+   */
+  constructor(private readonly me: number, private readonly nameOf: NameOf, private readonly opp = "L'IA", private readonly meName?: string) {}
 
-  private who(p: number) { return p === this.me ? "Vous" : this.opp; }
+  /** Joueur à qui l'on parle (« Vous ») : aucun pour un spectateur. */
+  private you(p: number) { return p === this.me && this.meName === undefined; }
+  private who(p: number) { return p === this.me ? this.meName ?? "Vous" : this.opp; }
   /** « à l'IA » / « à Bob ». */
   private toOpp() { return this.opp === "L'IA" ? "à l'IA" : `à ${this.opp}`; }
   private actor(p: number): "me" | "opp" { return p === this.me ? "me" : "opp"; }
   private kind(p: number): LogEntry["kind"] { return p === this.me ? "me" : "opp"; }
   /** Verbe conjugué : « Vous invoquez » / « L'IA invoque ». */
-  private verb(p: number, vous: string, il: string) { return `${this.who(p)} ${p === this.me ? vous : il}`; }
+  private verb(p: number, vous: string, il: string) { return `${this.who(p)} ${this.you(p) ? vous : il}`; }
   private card(code: number) {
     if (!code) return "une carte";
     this.codes.push(code);
@@ -73,7 +78,7 @@ export class WebLog {
     switch (msg.type) {
       case OcgMessageType.NEW_TURN:
         this.lastPhase = "";
-        return { kind: "turn", actor: this.actor(msg.player), text: `Tour ${turn} — ${msg.player === this.me ? "à vous" : this.toOpp()}` };
+        return { kind: "turn", actor: this.actor(msg.player), text: `Tour ${turn} — ${this.you(msg.player) ? "à vous" : msg.player === this.me ? `à ${this.meName}` : this.toOpp()}` };
       case OcgMessageType.NEW_PHASE: {
         const name = PHASE_NAMES[msg.phase];
         // Les étapes de la Battle Phase ne font qu'une seule section.
@@ -83,7 +88,7 @@ export class WebLog {
       }
       case OcgMessageType.DRAW: {
         const n = msg.drawn.length;
-        if (msg.player !== this.me) return { kind: "opp", actor: "opp", icon: "draw", text: `${this.opp} pioche ${n > 1 ? `${n} cartes` : "une carte"}` };
+        if (!this.you(msg.player)) return { kind: this.kind(msg.player), actor: this.actor(msg.player), icon: "draw", text: `${this.who(msg.player)} pioche ${n > 1 ? `${n} cartes` : "une carte"}` };
         return { kind: "me", actor: "me", icon: "draw", text: `Vous piochez ${msg.drawn.map((d) => this.card(d.code)).join(", ")}` };
       }
       case OcgMessageType.CONFIRM_DECKTOP:
@@ -98,7 +103,7 @@ export class WebLog {
         // Cartes montrées à l'humain par l'adversaire (celles qu'il se montre à lui-même ne disent rien de neuf).
         const shown = msg.cards.map((c) => c.code).filter(Boolean);
         const owner = msg.cards[0]?.controller;
-        if (msg.player !== this.me || owner === undefined || owner === this.me || !shown.length) return null;
+        if (!this.you(msg.player) || owner === undefined || owner === this.me || !shown.length) return null;
         return { kind: "opp", actor: "opp", icon: "reveal", text: `${this.opp} dévoile ${shown.map((c) => this.card(c)).join(", ")}` };
       }
       case OcgMessageType.SUMMONING:
@@ -109,7 +114,7 @@ export class WebLog {
         return { kind: this.kind(msg.controller), actor: this.actor(msg.controller), icon: "flip", text: `${this.verb(msg.controller, "retournez", "retourne")} ${this.card(msg.code)}` };
       case OcgMessageType.SET: {
         const what = msg.location === OcgLocation.MZONE ? "un monstre" : "une carte Magie/Piège";
-        const shown = msg.controller === this.me && msg.code ? ` (${this.card(msg.code)})` : "";
+        const shown = this.you(msg.controller) && msg.code ? ` (${this.card(msg.code)})` : "";
         return { kind: this.kind(msg.controller), actor: this.actor(msg.controller), icon: "set", text: `${this.verb(msg.controller, "posez", "pose")} ${what}${shown}` };
       }
       case OcgMessageType.CHAINING: {
@@ -212,7 +217,7 @@ export class WebLog {
       case OcgMessageType.REMOVE_COUNTER:
         return { kind: "info", icon: "counter", text: `${msg.count} compteur${msg.count > 1 ? "s" : ""} retiré${msg.count > 1 ? "s" : ""} de ${this.at(msg)}` };
       case OcgMessageType.WIN:
-        return { kind: "win", actor: this.actor(msg.player), icon: "win", text: msg.player === this.me ? "Vous remportez le duel !" : `${this.opp} remporte le duel.` };
+        return { kind: "win", actor: this.actor(msg.player), icon: "win", text: this.you(msg.player) ? "Vous remportez le duel !" : `${this.who(msg.player)} remporte le duel.` };
       default:
         return null;
     }
