@@ -4,7 +4,7 @@
  * L'interaction (clics, survol, appui long, menus) reste en HTML : des cases transparentes posées
  * par PixiBoard aux mêmes endroits (voir layout).
  */
-import { Application, Assets, Container, FillGradient, Graphics, Mesh, MeshGeometry, RenderTexture, Sprite, TilingSprite, Text, Texture, type TextStyleOptions } from "pixi.js";
+import { Application, Assets, Container, Graphics, Mesh, MeshGeometry, RenderTexture, Sprite, TilingSprite, Text, Texture, type TextStyleOptions } from "pixi.js";
 import { OcgLocation, OcgPosition } from "@n1xx1/ocgcore-wasm";
 import type { BoardState, CardMeta, SeenCard, SideState } from "../protocol.ts";
 import { loadPicturesSetting, missingPictures, pictureUrl } from "../ui/pictures.ts";
@@ -472,19 +472,15 @@ class PileLabel extends Container {
   private value = "";
   constructor(private size: number) {
     super();
-    // Texte en relief : dégradé clair vers le bas, contour sombre, ombre nette dessous (épaisseur).
-    const fill = new FillGradient({
-      type: "linear", start: { x: 0, y: 0 }, end: { x: 0, y: 1 }, textureSpace: "local",
-      colorStops: [{ offset: 0, color: 0xffffff }, { offset: 0.55, color: 0xe6edf4 }, { offset: 1, color: 0x9fb0c2 }],
-    });
+    // Texte fin et discret : clair, légèrement transparent, simple ombre douce pour rester lisible.
     this.txt = new Text({
       text: "",
       style: {
-        fontFamily: "system-ui, sans-serif", fontSize: size, fill, fontWeight: "800", letterSpacing: 0.3,
-        stroke: { color: 0x0b0f16, width: Math.max(2, size / 6) },
-        dropShadow: { color: 0x000000, alpha: 0.9, blur: 0, distance: Math.max(1.5, size / 7), angle: Math.PI / 2 },
+        fontFamily: "system-ui, sans-serif", fontSize: size, fill: 0xdde5ee, fontWeight: "500", letterSpacing: 0.4,
+        dropShadow: { color: 0x000000, alpha: 0.6, blur: 2, distance: 0 },
       },
     });
+    this.txt.alpha = 0.85;
     this.txt.anchor.set(0.5, 1);
     this.addChild(this.bg, this.txt);
   }
@@ -492,13 +488,10 @@ class PileLabel extends Container {
     if (text === this.value) return;
     this.value = text;
     this.txt.text = text;
-    const w = this.txt.width + 12, h = this.txt.height + 2, d = Math.max(2, this.size * 0.22);
-    this.txt.y = -1;
-    // Plaquette en relief : tranche sombre dessous, face en dégradé, filet clair en haut.
-    this.bg.clear()
-      .roundRect(-w / 2, -h + d, w, h, 5).fill({ color: 0x000000, alpha: 0.75 })
-      .roundRect(-w / 2, -h, w, h, 5).fill({ color: 0x1b2330, alpha: 0.92 }).stroke({ width: 1, color: 0x4a5a70, alpha: 0.8 })
-      .moveTo(-w / 2 + 5, -h + 1.5).lineTo(w / 2 - 5, -h + 1.5).stroke({ width: 1, color: 0xffffff, alpha: 0.18 });
+    const w = this.txt.width + 10, h = this.txt.height + 1;
+    this.txt.y = 0;
+    // Pastille légère et translucide, sans relief.
+    this.bg.clear().roundRect(-w / 2, -h, w, h, h / 2).fill({ color: 0x0b1018, alpha: 0.45 });
   }
 }
 
@@ -1070,7 +1063,7 @@ export class BoardScene {
       if (!field) continue;
       glyph(r, "field", c === me ? 0x9cc8f0 : 0xf0a898);
       const p = l.project(r.x + r.w / 2, r.y + r.h - 3);
-      const t = new PileLabel(Math.max(10, Math.round(l.ch * 0.11 * p.k)));
+      const t = new PileLabel(Math.max(9, Math.round(l.ch * 0.095 * p.k)));
       t.position.set(p.x, p.y);
       t.set("Terrain");
       this.pileLabels.set(key, t);
@@ -1081,7 +1074,7 @@ export class BoardScene {
       const kind = PILE_GLYPH[loc];
       if (kind) glyph(r, kind, c === me ? 0x9cc8f0 : 0xf0a898);
       const p = l.project(r.x + r.w / 2, r.y + r.h - 3);
-      const t = new PileLabel(Math.max(10, Math.round(l.ch * 0.11 * p.k)));
+      const t = new PileLabel(Math.max(9, Math.round(l.ch * 0.095 * p.k)));
       t.position.set(p.x, p.y);
       this.pileLabels.set(key, t);
     }

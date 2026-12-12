@@ -5,7 +5,6 @@
  */
 import { OcgLocation, OcgResponseType, SelectIdleCMDAction } from "@n1xx1/ocgcore-wasm";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode } from "react";
-import { Sword } from "lucide-react";
 import { ActionLabel } from "../ui/icons.tsx";
 import type { BoardProps } from "../ui/Board.tsx";
 import { dropActions, dropChoice, type Action, type CardRef, type DropChoice } from "../ui/interaction.ts";
@@ -63,7 +62,8 @@ export function PixiBoard(props: BoardProps) {
     return out;
   }, [board]);
   const shownLinks = linkHover ? links.filter(([a, b]) => a === linkHover || b === linkHover) : [];
-  const linked = new Set(shownLinks.flat());
+  /** Cartes qui équipent / ciblent (l'icône se pose sur elles). */
+  const linkSources = new Set(shownLinks.map(([a]) => a));
 
   const actionable = useMemo(() => {
     const s = new Set<string>();
@@ -251,10 +251,10 @@ export function PixiBoard(props: BoardProps) {
       const place = props.places.get(key);
       hits.push(
         <div key={key} data-ref={`${at.controller}-${at.location}-${at.sequence}`} style={rectStyle(r)}
-          className={`pxhit ${place ? "pxhit--place" : ""} ${linked.has(key) ? (key === linkHover ? "pxhit--linksrc" : "pxhit--linked") : ""} ${props.openMenu === key || dropMenu?.zone === key ? "is-open" : ""}`}
+          className={`pxhit ${place ? "pxhit--place" : ""} ${props.openMenu === key || dropMenu?.zone === key ? "is-open" : ""}`}
           onClick={place ? () => props.onPlace(at) : undefined}>
           {card && cardHit(card, at, key)}
-          {card && linked.has(key) && <span className="pxlinkbadge" title="Carte liée (équipement)"><Sword size={13} strokeWidth={2.5} /></span>}
+          {card && linkSources.has(key) && <EquipMark />}
           {menu(key, at)}
         </div>,
       );
@@ -330,8 +330,8 @@ function LinkLines({ links, zones }: { links: [string, string][]; zones: Map<str
   return (
     <svg className="pxlinks" aria-hidden="true">
       <defs>
-        <marker id="pxlink-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#ffd36b" />
+        <marker id="pxlink-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M1,1 L9,5 L1,9" fill="none" stroke="rgba(255, 236, 190, .7)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
         </marker>
       </defs>
       {links.map(([from, to]) => {
@@ -344,17 +344,24 @@ function LinkLines({ links, zones }: { links: [string, string][]; zones: Map<str
         const sa = { x: a.x + (dx / len) * ia, y: a.y + (dy / len) * ia };
         const sb = { x: b.x - (dx / len) * ib, y: b.y - (dy / len) * ib };
         // Légère courbe, pour ne pas confondre le trait avec le quadrillage du tapis.
-        const bend = Math.min(60, len * 0.22);
+        const bend = Math.min(40, len * 0.15);
         const c = { x: (sa.x + sb.x) / 2 - (dy / len) * bend, y: (sa.y + sb.y) / 2 + (dx / len) * bend };
         const d = `M${sa.x},${sa.y} Q${c.x},${c.y} ${sb.x},${sb.y}`;
         return (
           <g key={`${from}>${to}`}>
-            <path d={d} className="pxlinks__glow" />
             <path d={d} className="pxlinks__line" markerEnd="url(#pxlink-head)" />
-            <circle cx={sa.x} cy={sa.y} r={4} className="pxlinks__dot" />
           </g>
         );
       })}
+    </svg>
+  );
+}
+
+/** Icône d'équipement (la croix des Magies d'Équipement), en filigrane sur la carte qui équipe ou cible. */
+function EquipMark() {
+  return (
+    <svg className="pxequipmark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M9.6 2.5h4.8v7.1h7.1v4.8h-7.1v7.1H9.6v-7.1H2.5V9.6h7.1z" />
     </svg>
   );
 }

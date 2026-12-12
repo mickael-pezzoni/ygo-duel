@@ -2260,18 +2260,14 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .pxhit__upright { position: absolute; inset: 0; pointer-events: none; }
 .pxhit__upright > * { pointer-events: auto; }
 .pxhit--hand.is-open .menu--up { bottom: calc(100% + 28%); }
-/* Liens d'équipement / de cible continue, au survol d'une des cartes liées. */
-.pxlinks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 20; }
-.pxlinks__glow { fill: none; stroke: rgba(255, 196, 80, .35); stroke-width: 9; stroke-linecap: round; filter: blur(3px); }
-.pxlinks__line { fill: none; stroke: #ffd36b; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 7 5; animation: pxlink-flow .9s linear infinite; }
-.pxlinks__dot { fill: #ffd36b; }
-@keyframes pxlink-flow { to { stroke-dashoffset: -12; } }
-.pxhit--linked, .pxhit--linksrc { box-shadow: 0 0 0 2px #ffd36b, 0 0 14px 2px rgba(255, 196, 80, .55); }
-.pxlinkbadge { position: absolute; top: -9px; right: -9px; z-index: 21; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
-  pointer-events: none; color: #3a2600; background: radial-gradient(circle at 35% 30%, #ffe9a8, #ffc23d 70%); box-shadow: 0 0 0 2px #1a1206, 0 2px 8px rgba(0, 0, 0, .6);
-  animation: pxlink-pop .18s ease-out; }
-@keyframes pxlink-pop { from { transform: scale(.4); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .pxlinks__line { animation: none; } }
+/* Liens d'équipement / de cible continue, au survol d'une des cartes liées : discrets. */
+.pxlinks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 20;
+  color: rgba(255, 236, 190, .55); animation: pxlink-in .2s ease-out; }
+.pxlinks__line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.pxequipmark { position: absolute; left: 50%; top: 50%; width: 38%; aspect-ratio: 1; transform: translate(-50%, -50%); z-index: 21; pointer-events: none;
+  fill: rgba(255, 255, 255, .38); stroke: rgba(0, 0, 0, .35); stroke-width: .8; stroke-linejoin: round;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); animation: pxlink-in .2s ease-out; }
+@keyframes pxlink-in { from { opacity: 0; } }
 
 /* =====================================================================
    Pendant le duel (paysage) : la barre du haut devient un rail vertical fin à gauche, pour laisser toute
