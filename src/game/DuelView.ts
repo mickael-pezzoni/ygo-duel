@@ -4,7 +4,7 @@
  * l'information cachée pour le joueur qui regarde (main adverse, cartes verso adverses).
  */
 import { OcgHintType, OcgLocation, OcgMessageType, OcgPosition } from "@n1xx1/ocgcore-wasm";
-import type { DuelEngine, DuelMessage } from "../engine/DuelEngine.ts";
+import type { CardPlace, DuelEngine, DuelMessage } from "../engine/DuelEngine.ts";
 
 export interface VisibleCard {
   controller: 0 | 1;
@@ -20,6 +20,10 @@ export interface VisibleCard {
   defense: number;
   materials: number[];
   counters: number;
+  /** Carte à laquelle celle-ci est équipée. */
+  equipTarget?: CardPlace;
+  /** Cartes ciblées en continu par celle-ci (ex. Appel de l'Être Hanté). */
+  targets?: CardPlace[];
 }
 
 export class DuelView {

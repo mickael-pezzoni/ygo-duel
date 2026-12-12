@@ -24,6 +24,13 @@ export type ProcessStatus =
   | "end";
 
 /** État d'une carte tel que renvoyé par le moteur (vue omnisciente : rien n'est masqué ici). */
+/** Emplacement d'une carte sur le terrain (zone OcgLocation et séquence). */
+export interface CardPlace {
+  controller: 0 | 1;
+  location: number;
+  sequence: number;
+}
+
 export interface CardState {
   code: number;
   position: number;
@@ -35,6 +42,10 @@ export interface CardState {
   materials: number[];
   /** Nombre total de compteurs posés sur la carte. */
   counters: number;
+  /** Carte à laquelle celle-ci est équipée (Magie d'Équipement, monstre Union…). */
+  equipTarget?: CardPlace;
+  /** Cartes ciblées en continu par celle-ci (Appel de l'Être Hanté, Piège Continu qui « équipe »…). */
+  targets?: CardPlace[];
 }
 
 /** Instantané opaque du moteur (voir DuelEngine.snapshot). */

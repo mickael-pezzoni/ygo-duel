@@ -72,6 +72,8 @@ export interface SeenCard {
   materials?: number[];
   /** Nombre de compteurs posés. */
   counters?: number;
+  /** Cartes du terrain liées à celle-ci : celle qu'elle équipe, ou qu'elle cible en continu (Appel de l'Être Hanté…). */
+  links?: { controller: 0 | 1; location: number; sequence: number }[];
 }
 
 export interface SideState {
