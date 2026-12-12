@@ -2590,3 +2590,6 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   .lpclock--danger.is-running .lpclock__time, .lpcorner .lp.lp--hurry { animation: none; }
   .lpcorner .lp.lp--hurry { --edge: #ff4d4d; }
 }
+/* Compteurs sous la fiche ouverte au doigt : un peu plus grands que sous la fiche de survol. */
+.cardzoom__box .hovercard__counters { flex: none; padding: 9px 14px; font-size: 13.5px; }
+.cardzoom__box .hovercard__counters i { width: 9px; height: 9px; }

@@ -6,6 +6,7 @@
 import { OcgLocation, OcgResponseType, SelectIdleCMDAction } from "@n1xx1/ocgcore-wasm";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode } from "react";
 import { ActionLabel } from "../ui/icons.tsx";
+import { usePeek } from "../ui/touch.ts";
 import type { BoardProps } from "../ui/Board.tsx";
 import { dropActions, dropChoice, type Action, type CardRef, type DropChoice } from "../ui/interaction.ts";
 import type { SeenCard } from "../protocol.ts";
@@ -48,7 +49,15 @@ export function PixiBoard(props: BoardProps) {
   }, []);
 
   // Liens d'équipement / de cible continue entre cartes du terrain : [carte source, carte liée].
-  const [linkHover, setLinkHover] = useState<string | null>(null);
+  const [mouseHover, setLinkHover] = useState<string | null>(null);
+  // Au doigt, l'appui long sur une carte joue le rôle du survol (voir touch.ts).
+  const peek = usePeek();
+  const linkHover = peek ?? mouseHover;
+  useEffect(() => {
+    if (!peek) return;
+    sceneRef.current?.setHover(peek);
+    return () => sceneRef.current?.setHover(null);
+  }, [peek]);
   const links = useMemo(() => {
     const out: [string, string][] = [];
     for (const p of [0, 1] as const) {
@@ -229,7 +238,8 @@ export function PixiBoard(props: BoardProps) {
   const cardHit = (card: SeenCard, at: CardRef, key: string) => {
     const known = card.code && cards.has(card.code) ? card.code : 0;
     return (
-      <div className="card pxcard" data-code={known || undefined}
+      <div className="card pxcard" data-code={known || undefined} data-slot={key}
+        data-counters={card.counters?.length ? JSON.stringify(card.counters) : undefined}
         data-state={props.selectable.get(key) ?? (props.actions.get(key)?.length ? "actionable" : undefined)}
         onClick={() => { if (Date.now() - dropped.current > 400) props.onCard(at); }}
         onMouseEnter={() => { sceneRef.current?.setHover(key); setLinkHover(key); props.onHoverCounters?.(card.counters ?? null); if (known) props.onHover(known); }}
