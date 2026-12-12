@@ -502,6 +502,12 @@ function flush(g: Game): { cards: CardMeta[]; board: BoardState; log: LogEntry[]
   }
   const req = g.session.request;
   if (req && req.player === g.me) collectCodes(req, codes);
+  // Cartes des animations (révélées, cherchées dans le Deck…) : sans leur fiche, la copie volante resterait de dos.
+  for (const e of fx) {
+    if ("code" in e && e.code) codes.add(e.code);
+    if ("codes" in e) for (const c of e.codes) if (c) codes.add(c);
+    if (e.kind === "pileSwap" && e.graveTop) codes.add(e.graveTop);
+  }
   const cards: CardMeta[] = [];
   for (const code of codes) {
     if (g.sentCards.has(code)) continue;
