@@ -237,9 +237,15 @@ export class PartyRoom {
   /** Ligne de la table des parties à jour (liste publique, invitations). */
   private async syncDb(s: RoomState, except?: PartyConn) {
     const live = s.status === "playing" ? JSON.stringify({ turn: s.stats?.turn ?? 0, lp: s.stats?.lp ?? null, watchers: this.watchers(except).length }) : null;
-    await (await this.env.db()).run(
-      "UPDATE parties SET status = ?, guest_name = ?, guest_user = ?, host_online = ?, settings = ?, live = ?, updated_at = ? WHERE code = ?",
-      s.status, s.seats[1]?.name ?? null, s.seats[1]?.userId ?? null, this.online(0, except) ? 1 : 0, JSON.stringify(s.settings), live, Date.now(), this.code);
+    const db = await this.env.db();
+    const args = [s.status, s.seats[1]?.name ?? null, this.online(0, except) ? 1 : 0, JSON.stringify(s.settings), Date.now(), this.code] as const;
+    try {
+      await db.run("UPDATE parties SET status = ?, guest_name = ?, host_online = ?, settings = ?, updated_at = ?, guest_user = ?, live = ? WHERE code = ?",
+        ...args.slice(0, 5), s.seats[1]?.userId ?? null, live, this.code);
+    } catch {
+      // Base pas encore mise à jour (colonnes guest_user et live ajoutées par server/parties.ts) : l'essentiel d'abord.
+      await db.run("UPDATE parties SET status = ?, guest_name = ?, host_online = ?, settings = ?, updated_at = ? WHERE code = ?", ...args);
+    }
   }
 
   /** Ce visiteur peut-il regarder le duel ? Sinon, la raison. */
