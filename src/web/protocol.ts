@@ -110,7 +110,8 @@ export type FxEvent =
   | { kind: "turn"; player: number }
   | { kind: "phase"; phase: number }
   | { kind: "draw"; player: number; codes: number[] }
-  | { kind: "move"; code: number; from: FxRef; to: FxRef; faceDown: boolean; cause: MoveCause; fromDefense: boolean; toDefense: boolean }
+  /** fromFaceDown / faceDown : la carte se montre de dos au départ / à l'arrivée. swap : échange de contrôle (par paire). */
+  | { kind: "move"; code: number; from: FxRef; to: FxRef; fromFaceDown: boolean; faceDown: boolean; cause: MoveCause; fromDefense: boolean; toDefense: boolean; swap?: boolean }
   | { kind: "summon"; code: number; at: FxRef; style: SummonStyle }
   /** Retournement face recto/verso ou changement de position (attaque / défense) sur le terrain. */
   | { kind: "flip"; code: number; at: FxRef; fromFaceDown: boolean; toFaceDown: boolean; fromDefense: boolean; toDefense: boolean }

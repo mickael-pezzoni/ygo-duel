@@ -280,8 +280,7 @@ function respond(g: Game, response: DuelResponse) {
 function onMessage(g: Game, raw: DuelMessage, view: DuelView) {
   g.ai.observe?.(raw, view);
   const msg = redactFor(g.me, raw);
-  const fx = g.fxt.translate(msg);
-  if (fx) g.fx.push(fx);
+  g.fx.push(...g.fxt.translate(msg));
   const entry = g.journal.entry(msg, view.turn);
   if (entry) g.log.push(entry);
 }

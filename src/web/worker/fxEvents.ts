@@ -57,7 +57,13 @@ export class FxTranslator {
   /** me : le joueur humain (seules les cartes qu'on lui montre sont révélées à l'écran). */
   constructor(private readonly me: number) {}
 
-  translate(msg: DuelMessage): FxEvent | null {
+  /** Les événements visuels de ce message (souvent aucun, parfois deux : échange de contrôle). */
+  translate(msg: DuelMessage): FxEvent[] {
+    const fx = this.one(msg);
+    return !fx ? [] : Array.isArray(fx) ? fx : [fx];
+  }
+
+  private one(msg: DuelMessage): FxEvent | FxEvent[] | null {
     if (msg.type === OcgMessageType.MOVE) {
       const style = summonStyleOf((msg as { reason?: number }).reason ?? 0);
       if (style) this.pending = style;
@@ -75,16 +81,41 @@ export class FxTranslator {
     }
     if (msg.type === OcgMessageType.CONFIRM_CARDS) {
       // `player` est celui à qui on montre les cartes : l'IA qui regarde son propre deck ne révèle rien.
+      // Nos propres cartes montrées à l'adversaire (révélées depuis la main…) : on les voit passer aussi.
       const codes = msg.cards.map((c) => c.code).filter(Boolean);
-      if (msg.player !== this.me || !codes.length) return null;
-      return { kind: "reveal", player: msg.cards[0]!.controller, codes };
+      const owner = msg.cards[0]?.controller;
+      if (!codes.length || (msg.player !== this.me && owner !== this.me)) return null;
+      return { kind: "reveal", player: owner!, codes };
     }
-    return fxFor(msg);
+    if (msg.type === OcgMessageType.SWAP) {
+      // Échange de contrôle de deux monstres : les deux cartes traversent le terrain en même temps.
+      const a = msg.card1, b = msg.card2;
+      return [a, b].map((c, i) => {
+        const to = i === 0 ? b : a;
+        const hidden = (c.position & OcgPosition.FACEDOWN) !== 0 && c.controller !== this.me;
+        return {
+          kind: "move", code: hidden ? 0 : c.code, from: ref(c), to: ref(to), swap: true,
+          fromFaceDown: (c.position & OcgPosition.FACEDOWN) !== 0, faceDown: (c.position & OcgPosition.FACEDOWN) !== 0, cause: "plain",
+          fromDefense: (c.position & OcgPosition.DEFENSE) !== 0, toDefense: (c.position & OcgPosition.DEFENSE) !== 0,
+        } satisfies FxEvent;
+      });
+    }
+    return fxFor(msg, this.me);
   }
 }
 
+/**
+ * La carte à cet endroit se montre-t-elle face verso à `me` ? Main : cachée chez l'adversaire (le moteur dit
+ * « face verso » pour toutes les cartes en main) ; Deck : de dos ; ailleurs, selon sa position.
+ */
+function backAt(place: { controller: number; location: number; position: number }, me: number): boolean {
+  if (place.location & OcgLocation.HAND) return place.controller !== me;
+  if (place.location & OcgLocation.DECK) return true;
+  return (place.position & OcgPosition.FACEDOWN) !== 0;
+}
+
 /** L'événement visuel correspondant à ce message, ou null. */
-function fxFor(msg: DuelMessage): FxEvent | null {
+function fxFor(msg: DuelMessage, me: number): FxEvent | null {
   switch (msg.type) {
     case OcgMessageType.NEW_TURN:
       return { kind: "turn", player: msg.player };
@@ -102,7 +133,9 @@ function fxFor(msg: DuelMessage): FxEvent | null {
         && (msg.to.location & ON_FIELD) === 0;
       return {
         kind: "move", code: msg.card, from: ref(msg.from), to: ref(msg.to),
-        faceDown: (msg.to.position & OcgPosition.FACEDOWN) !== 0 || msg.card === 0,
+        // Face de départ et d'arrivée (la carte volante se retourne en chemin si elles diffèrent).
+        fromFaceDown: msg.card === 0 || backAt(msg.from, me),
+        faceDown: msg.card === 0 || backAt(msg.to, me),
         cause: causeOf((msg as { reason?: number }).reason, leavesField, msg.to.location),
         // Monstre couché (défense) au départ ou à l'arrivée : la carte volante pivote en conséquence.
         fromDefense: msg.from.location === OcgLocation.MZONE && (msg.from.position & OcgPosition.DEFENSE) !== 0,
@@ -129,7 +162,15 @@ function fxFor(msg: DuelMessage): FxEvent | null {
       const cards = msg.cards.map(ref).filter((c) => c.location);
       return cards.length ? { kind: "target", cards } : null;
     }
+    case OcgMessageType.RANDOM_SELECTED: {
+      // Carte choisie au hasard (défausse aléatoire…) : marquée comme une cible.
+      const cards = msg.cards.map(ref).filter((c) => c.location);
+      return cards.length ? { kind: "target", cards } : null;
+    }
     case OcgMessageType.EQUIP:
+      return { kind: "equip", card: ref(msg.card), target: ref(msg.target) };
+    case OcgMessageType.CARD_TARGET:
+      // Cible durable (Appel de l'Être Hanté…) : même trait de lumière qu'un équipement.
       return { kind: "equip", card: ref(msg.card), target: ref(msg.target) };
     case OcgMessageType.SHUFFLE_DECK:
       return { kind: "shuffle", player: msg.player };
