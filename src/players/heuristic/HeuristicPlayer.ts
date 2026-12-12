@@ -69,6 +69,11 @@ export class HeuristicPlayer implements Player {
     this.fallback = new RandomPlayer({ name: `${options.name} (repli)`, rng: options.rng, catalog: () => options.knowledge.catalog() });
   }
 
+  /** Oublie la cible d'attaque prévue (quand un autre joueur a choisi l'attaquant à sa place). */
+  forgetPlan(): void {
+    this.plannedTarget = null;
+  }
+
   observe(msg: DuelMessage, view: DuelView): void {
     switch (msg.type) {
       case OcgMessageType.ATTACK: {
@@ -140,8 +145,6 @@ export class HeuristicPlayer implements Player {
 
   /** Activation d'une carte/effet, d'après ses catégories et l'état du terrain. */
   private scoreActivation(c: CardRef, b: Board): number {
-    if (c.location === OcgLocation.MZONE) return 30; // effet de monstre : en général bénéfique
-
     const mass = MASS_REMOVAL[c.code];
     if (mass) {
       const zone = mass.zone === "monsters" ? OcgLocation.MZONE : OcgLocation.SZONE;
@@ -154,6 +157,14 @@ export class HeuristicPlayer implements Player {
     }
 
     const has = (cat: number) => this.cards.has(c.code, cat);
+    // Effet de monstre : en général bénéfique, sauf une destruction sans cible adverse
+    // (Breaker sans Magie/Piège adverse détruirait une de nos cartes).
+    if (c.location === OcgLocation.MZONE) {
+      // (Catégories de toute la carte : un monstre qui pioche, cherche ou invoque garde son 30.)
+      if (!has(Category.DESTROY) || has(Category.DRAW | Category.SEARCH | Category.TOHAND | Category.SPECIAL_SUMMON)) return 30;
+      const targets = this.cards.targetsSpellTrapsOnly(c.code) ? b.cardsOf(b.opp, OcgLocation.SZONE) : b.oppField;
+      return targets.length > 0 ? 30 : -1;
+    }
     if (has(Category.DRAW)) return 100;
     if (has(Category.DESTROY) || has(Category.REMOVE) || has(Category.TOHAND) && has(Category.TODECK)) {
       return b.oppField.length > 0 ? 80 : -1;

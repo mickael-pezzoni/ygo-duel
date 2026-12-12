@@ -37,6 +37,11 @@ export interface CardState {
   counters: number;
 }
 
+/** Instantané opaque du moteur (voir DuelEngine.snapshot). */
+export interface EngineSnapshot {
+  readonly bytes: Uint8Array;
+}
+
 export interface DeckList {
   main: number[];
   extra: number[];
@@ -77,6 +82,21 @@ export interface DuelEngine {
    * null = emplacement vide (zones du terrain).
    */
   queryLocation(controller: 0 | 1, location: number): (CardState | null)[];
+  /**
+   * Instantané de l'état complet du moteur (pour simuler des coups puis revenir en arrière),
+   * si l'implémentation le permet. À prendre et restaurer uniquement entre deux appels
+   * (moteur en attente d'une réponse), sur le même moteur.
+   */
+  snapshot?(): EngineSnapshot;
+  /** Remet le moteur dans l'état d'un instantané pris par snapshot(). */
+  restore?(snapshot: EngineSnapshot): void;
+  /**
+   * Exécute un script Lua dans le duel en cours (API Duel/Debug des scripts de cartes), si
+   * l'implémentation le permet. Renvoie false si le script a échoué.
+   */
+  runScript?(name: string, source: string): boolean;
+  /** Coupe (true) ou rétablit les journaux du moteur (onLog), par ex. pendant des simulations. */
+  setQuiet?(quiet: boolean): void;
   /** Libère la mémoire du duel. */
   destroy(): void;
 }
