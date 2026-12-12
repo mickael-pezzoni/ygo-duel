@@ -3,15 +3,15 @@
  * (salle d'attente, puis duel). Voir src/web/online/net.ts et server/party.ts.
  */
 import { routePath } from "./router.ts";
-import { Check, Copy, Crown, Globe, Link2, Lock, LogIn, LogOut, Plus, RefreshCw, Swords, Timer, UserPlus, Users, X } from "lucide-react";
+import { Check, Copy, Crown, Eye, Globe, Link2, Lock, LogIn, LogOut, Plus, RefreshCw, Swords, Timer, UserPlus, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { DuelResult } from "../../game/DuelSession.ts";
 import { FORMATS, formatInfo, type FormatId } from "../formats.ts";
 import { refreshFriends, useFriends } from "../online/friends.ts";
 import {
-  api, decodeMove, EMOTES, encodeMove, loadPseudo, partyToken, PartyConnection, PSEUDO, readCode, savePseudo, showCode, TIMERS,
-  useConnection, type EndReason, type FirstRule, type PartySettings, type PartyView, type PublicParty, type StartInfo, type WireDeck,
+  api, decodeMove, EMOTES, encodeMove, hasPartyToken, loadPseudo, partyToken, PartyConnection, PSEUDO, readCode, savePseudo, showCode, TIMERS,
+  useConnection, type EndReason, type FirstRule, type LiveParty, type PartySettings, type PartyView, type PublicParty, type SpectatorRule, type StartInfo, type WireDeck,
 } from "../online/net.ts";
 import type { DeckInfo, StartOptions } from "../protocol.ts";
 import { openLogin, setAccountPseudo, useAccount } from "./account.ts";
@@ -25,7 +25,8 @@ type DuelApi = ReturnType<typeof useDuel>;
 
 const FIRST_LABEL: Record<FirstRule, string> = { random: "Pile ou face", host: "L'hôte commence", guest: "L'invité commence" };
 const timerLabel = (t: number) => (t ? `${TIMERS.find((x) => x.value === t)?.label ?? `${t} s`} par tour` : "Sans chrono");
-const settingsLine = (s: PartySettings) => `${formatInfo(s.format).label} · ${timerLabel(s.timer)} · ${FIRST_LABEL[s.first]}`;
+const SPECTATORS_LABEL: Record<SpectatorRule, string> = { all: "Spectateurs acceptés", friends: "Spectateurs : amis seulement", none: "Sans spectateurs" };
+const settingsLine = (s: PartySettings) => `${formatInfo(s.format).label} · ${timerLabel(s.timer)} · ${FIRST_LABEL[s.first]} · ${SPECTATORS_LABEL[s.spectators ?? "all"]}`;
 const ago = (t: number) => {
   const m = Math.floor((Date.now() - t) / 60_000);
   return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : `il y a ${Math.floor(m / 60)} h`;
@@ -91,14 +92,25 @@ function PseudoGate({ account, children }: { account: boolean; children?: ReactN
 // Hall
 // ======================================================================
 
-export function OnlineLobby({ onOpenParty }: { onOpenParty(code: string): void }) {
+export function OnlineLobby({ onOpenParty, onWatch }: { onOpenParty(code: string): void; onWatch(code: string): void }) {
   const account = useAccount();
   const { name, account: isUser } = usePlayerName();
   const [parties, setParties] = useState<PublicParty[] | null>(null);
+  const [live, setLive] = useState<LiveParty[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const refresh = useCallback(async () => {
-    try { setParties(await api.list()); setListError(null); } catch (err) { setListError((err as Error).message); }
+    try {
+      const [p, l] = await Promise.all([api.list(), api.live().catch(() => [])]);
+      setParties(p); setLive(l); setListError(null);
+    } catch (err) { setListError((err as Error).message); }
   }, []);
+  /** Code saisi : une partie déjà commencée (dont on n'est pas joueur) se regarde en spectateur. */
+  const openCode = useCallback(async (code: string) => {
+    if (hasPartyToken(code)) return onOpenParty(code);
+    const info = await api.info(code).catch(() => null);
+    if (info && (info.status === "playing" || info.status === "ended") && info.spectators !== "none") onWatch(code);
+    else onOpenParty(code);
+  }, [onOpenParty, onWatch]);
   useEffect(() => {
     void refresh();
     const t = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 5000);
@@ -121,7 +133,7 @@ export function OnlineLobby({ onOpenParty }: { onOpenParty(code: string): void }
         <div className="online__grid">
           <div className="online__col">
             <CreateParty name={name} account={isUser} onCreated={onOpenParty} />
-            <JoinByCode onJoin={onOpenParty} />
+            <JoinByCode onJoin={(code) => void openCode(code)} />
           </div>
           <div className="online__col">
             <section className="opanel">
@@ -141,7 +153,8 @@ export function OnlineLobby({ onOpenParty }: { onOpenParty(code: string): void }
                   </ul>
                 )}
             </section>
-            <FriendsPanel onJoin={onOpenParty} />
+            <LiveList live={live} onWatch={onWatch} />
+            <FriendsPanel onJoin={onOpenParty} onWatch={onWatch} />
           </div>
         </div>
       )}
@@ -149,10 +162,32 @@ export function OnlineLobby({ onOpenParty }: { onOpenParty(code: string): void }
   );
 }
 
+/** Duels publics en cours, à regarder. */
+function LiveList({ live, onWatch }: { live: LiveParty[] | null; onWatch(code: string): void }) {
+  if (!live || live.length === 0) return null;
+  return (
+    <section className="opanel livelist">
+      <h3><span className="livelist__dot" aria-hidden />En cours <small>duels à regarder</small></h3>
+      <ul className="publist">
+        {live.map((p) => (
+          <li key={p.code} className="publist__item livelist__item">
+            <span className="livelist__who"><b className="livelist__a">{p.host}</b> <small>contre</small> <b className="livelist__b">{p.guest}</b></span>
+            <span className="publist__meta">
+              {formatInfo(p.settings.format).label}{p.turn ? ` · tour ${p.turn}` : ""}{p.lp ? ` · ${p.lp[0]} / ${p.lp[1]} LP` : ""}
+            </span>
+            <span className="livelist__eye" title="Spectateurs"><Eye size={13} aria-hidden />{p.watchers}</span>
+            <button className="btn btn--small" onClick={() => onWatch(p.code)}><Eye size={14} aria-hidden />Regarder</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function CreateParty({ name, account, onCreated }: { name: string; account: boolean; onCreated(code: string): void }) {
   const [settings, setSettings] = useState<PartySettings>(() => {
-    try { return { format: "libre", timer: 0, first: "random", public: true, ...JSON.parse(localStorage.getItem("ygo.partySettings") ?? "{}") as Partial<PartySettings> }; }
-    catch { return { format: "libre", timer: 0, first: "random", public: true }; }
+    try { return { format: "libre", timer: 0, first: "random", public: true, spectators: "all", ...JSON.parse(localStorage.getItem("ygo.partySettings") ?? "{}") as Partial<PartySettings> }; }
+    catch { return { format: "libre", timer: 0, first: "random", public: true, spectators: "all" }; }
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -209,6 +244,11 @@ function PartySettingsForm({ settings, onChange }: { settings: PartySettings; on
         <Segmented<FirstRule> label="Qui commence" value={settings.first} onChange={(v) => onChange({ first: v })}
           options={[["random", "Pile ou face"], ["host", "Moi"], ["guest", "L'adversaire"]]} />
       </div>
+      <div className="psettings__row">
+        <span>Spectateurs</span>
+        <Segmented<SpectatorRule> label="Spectateurs" value={settings.spectators ?? "all"} onChange={(v) => onChange({ spectators: v })}
+          options={[["all", "Tout le monde"], ["friends", "Amis"], ["none", "Personne"]]} />
+      </div>
       {settings.timer > 0 && <p className="psettings__note"><Timer size={13} aria-hidden /> Chaque joueur dispose de ce temps de réflexion à chaque tour ; à zéro, il perd le duel.</p>}
     </div>
   );
@@ -230,7 +270,7 @@ function JoinByCode({ onJoin }: { onJoin(code: string): void }) {
 }
 
 /** Amis (comptes) ; inviteCode : dans une partie, bouton « Inviter » à côté de chaque ami. */
-function FriendsPanel({ onJoin, inviteCode }: { onJoin?(code: string): void; inviteCode?: string }) {
+function FriendsPanel({ onJoin, onWatch, inviteCode }: { onJoin?(code: string): void; onWatch?(code: string): void; inviteCode?: string }) {
   const account = useAccount();
   const isUser = account.status === "user";
   const { data, error } = useFriends(isUser);
@@ -278,7 +318,10 @@ function FriendsPanel({ onJoin, inviteCode }: { onJoin?(code: string): void; inv
         {data?.friends.map((f) => (
           <li key={f.id} className="friends__row">
             <span className={`pdot ${f.online ? "dot--on" : ""}`} title={f.online ? "En ligne" : "Hors ligne"} />
-            <span className="friends__name">{f.name}</span>
+            <span className="friends__name">{f.name}{f.playing && <small className="friends__playing"> en duel</small>}</span>
+            {!inviteCode && f.playing && onWatch && (
+              <button className="btn btn--small" onClick={() => onWatch(f.playing!)}><Eye size={14} aria-hidden />Regarder</button>
+            )}
             {inviteCode && (
               invited.has(f.id)
                 ? <span className="friends__done"><Check size={14} aria-hidden />Invité</span>
@@ -319,8 +362,10 @@ export function useInviteCount(): number {
 
 const DECK_KEY = "ygo.onlineDeck";
 
-export function PartyScreen({ code, builtIn, duel, renderDuel, onLeave, onActive }: {
+export function PartyScreen({ code, builtIn, duel, renderDuel, onLeave, onActive, onWatch }: {
   code: string;
+  /** La partie a déjà ses deux joueurs : on la regarde en spectateur. */
+  onWatch(): void;
   builtIn: DeckInfo[];
   duel: DuelApi;
   renderDuel(online: OnlineDuel): ReactNode;
@@ -339,11 +384,12 @@ export function PartyScreen({ code, builtIn, duel, renderDuel, onLeave, onActive
       </div>
     );
   }
-  return <PartyRoomScreen key={`${code}-${name}`} code={code} name={name} builtIn={builtIn} duel={duel} renderDuel={renderDuel} onLeave={onLeave} onActive={onActive} />;
+  return <PartyRoomScreen key={`${code}-${name}`} code={code} name={name} builtIn={builtIn} duel={duel} renderDuel={renderDuel} onLeave={onLeave} onActive={onActive} onWatch={onWatch} />;
 }
 
 type RoomProps = {
   code: string; name: string; builtIn: DeckInfo[]; duel: DuelApi; renderDuel(online: OnlineDuel): ReactNode; onLeave(): void; onActive(code: string | null): void;
+  onWatch(): void;
 };
 
 /** Connexion à la partie, ouverte tant que l'écran est affiché. */
@@ -358,8 +404,10 @@ function PartyRoomScreen(props: RoomProps) {
   return <PartyRoomLive key={conn.code + conn.name} conn={conn} {...props} />;
 }
 
-function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActive }: RoomProps & { conn: PartyConnection }) {
+function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActive, onWatch }: RoomProps & { conn: PartyConnection }) {
   const cs = useConnection(conn);
+  // Partie complète, duel commencé : la salle nous a fait entrer en spectateur.
+  useEffect(() => { if (cs.watching) { conn.stop(); onWatch(); } }, [cs.watching]); // eslint-disable-line react-hooks/exhaustive-deps
   const party = cs.party;
   const seat = cs.seat;
 
@@ -500,6 +548,7 @@ function PartyRoomLive({ conn, code, builtIn, duel, renderDuel, onLeave, onActiv
       bubbles,
       endReason,
       rematch: [party.rematch[seat], party.rematch[(1 - seat) as 0 | 1]],
+      watchers: party.watchers ?? [],
       onEmote: (id) => {
         conn.send({ type: "emote", id });
         setBubbles((b) => ({ ...b, me: { text: EMOTES.find((x) => x.id === id)?.text ?? "", key: Date.now() } }));

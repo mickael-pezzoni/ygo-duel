@@ -187,7 +187,8 @@ export interface StartOptions {
    * Partie en ligne : l'adversaire est un autre joueur. Chaque navigateur fait tourner le même duel (même graine) ;
    * les réponses de chacun (« coups », numérotés dans l'ordre du duel) passent par le serveur.
    */
-  online?: { oppName: string };
+  /** watch : spectateur (les deux joueurs sont ailleurs ; meName : nom du joueur vu en bas, aucune carte cachée montrée). */
+  online?: { oppName: string; watch?: boolean; meName?: string };
   /** Contre l'IA : chrono, secondes de réflexion par tour (absent ou 0 : sans chrono). */
   timer?: number;
   /** Début du duel (horodatage), pour sa durée dans l'historique. */

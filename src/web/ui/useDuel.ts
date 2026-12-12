@@ -220,7 +220,8 @@ export function useDuel() {
   const start = useCallback((options: StartOptions, replay?: DuelResponse[], resumed = false) => {
     saved.current = { options, responses: replay ? [...replay] : [] };
     // En ligne, c'est le serveur qui garde la partie (reprise : tous les coups sont renvoyés).
-    if (options.online) clearSavedDuel(); else storeDuel(saved.current);
+    // Spectateur : rien à garder (et surtout pas effacer le duel contre l'IA sauvegardé).
+    if (options.online?.watch) { /* rien */ } else if (options.online) clearSavedDuel(); else storeDuel(saved.current);
     if (!options.online) { onMove.current = null; onEnd.current = null; }
     generation.current++;
     queue.current = [];

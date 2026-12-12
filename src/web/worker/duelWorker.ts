@@ -65,6 +65,10 @@ interface Game {
   record: DuelResponse[];
   /** Replay : cartes cachées de l'adversaire montrées (main, cartes posées face verso, Extra Deck). */
   reveal: boolean;
+  /** Spectateur : tous les coups viennent de la salle. */
+  watch: boolean;
+  /** Celui pour qui on masque : le joueur, ou personne (2) pour un spectateur, qui ne voit aucune carte cachée. */
+  viewer: number;
 }
 
 /** Fin de la reprise : on arrive sur la position sauvegardée sans rejouer les animations déjà vues. */
@@ -142,7 +146,7 @@ async function handle(msg: ToWorker) {
       g.incoming.set(msg.index, msg.response);
       // Le duel attendait justement ce coup : on repart.
       const req = g.session.request;
-      if (req && req.player !== g.me && msg.index === g.moves) void run(g);
+      if (req && (g.watch || req.player !== g.me) && msg.index === g.moves) void run(g);
     }
   } catch (err) {
     post({ type: "error", message: (err as Error).message });
@@ -238,6 +242,8 @@ function createGame(options: StartOptions, replay: DuelResponse[]): Game {
 
   const rng = createRng(options.seed);
   const u64 = () => (BigInt(Math.floor(rng() * 2 ** 32)) << 32n) | BigInt(Math.floor(rng() * 2 ** 32)) | 1n;
+  const watch = !!options.online?.watch;
+  const viewer = watch ? 2 : me;
   const g: Game = {
     id: ++gameCounter,
     options,
@@ -246,7 +252,7 @@ function createGame(options: StartOptions, replay: DuelResponse[]): Game {
     autopilot: new RandomPlayer({ name: "auto", rng: createRng(options.seed ^ 0x3333), catalog: () => res.knowledge.catalog() }),
     log: [],
     fx: [],
-    fxt: new FxTranslator(me),
+    fxt: new FxTranslator(viewer),
     sentCards: new Set(),
     replay: [...replay],
     resuming: replay.length > 0,
@@ -255,7 +261,9 @@ function createGame(options: StartOptions, replay: DuelResponse[]): Game {
     incoming: new Map(),
     record: [],
     reveal: false,
-    journal: new WebLog(me, (code) => res.cards.name(code), options.online?.oppName),
+    watch,
+    viewer,
+    journal: new WebLog(me, (code) => res.cards.name(code), options.online?.oppName, watch ? options.online?.meName ?? "?" : undefined),
     session: null as unknown as DuelSession,
   };
   g.session = new DuelSession(res.engine, {
@@ -279,7 +287,7 @@ function respond(g: Game, response: DuelResponse) {
 
 function onMessage(g: Game, raw: DuelMessage, view: DuelView) {
   g.ai.observe?.(raw, view);
-  const msg = redactFor(g.me, raw);
+  const msg = redactFor(g.viewer, raw);
   const fx = g.fxt.translate(msg);
   if (fx) g.fx.push(fx);
   const entry = g.journal.entry(msg, view.turn);
@@ -323,7 +331,7 @@ async function run(g: Game) {
       // Reprise : tous les coups déjà joués, des deux joueurs, dans l'ordre.
       const replayed = g.replay.shift();
       if (replayed) { play(g, replayed, false); continue; }
-      if (req.player !== g.me) {
+      if (g.watch || req.player !== g.me) {
         const move = g.incoming.get(g.moves);
         if (move) { g.incoming.delete(g.moves); play(g, move, false); continue; }
         endResume(g);
@@ -502,7 +510,7 @@ function flush(g: Game): { cards: CardMeta[]; board: BoardState; log: LogEntry[]
     }
   }
   const req = g.session.request;
-  if (req && req.player === g.me) collectCodes(req, codes);
+  if (req && req.player === g.me && !g.watch) collectCodes(req, codes);
   const cards: CardMeta[] = [];
   for (const code of codes) {
     if (g.sentCards.has(code)) continue;
@@ -531,7 +539,7 @@ function snapshot(g: Game): BoardState {
   const view = g.session.view;
   const side = (p: 0 | 1): SideState => {
     // Replay : on peut regarder les cartes cachées de l'adversaire (vues comme lui les voit).
-    const seen = (loc: number) => view.cards(g.reveal ? p : g.me, p, loc);
+    const seen = (loc: number) => view.cards(g.reveal ? p : g.viewer, p, loc);
     const toSeen = (c: VisibleCard): SeenCard => {
       const s: SeenCard = { code: c.known ? c.code : 0, position: c.position, attack: c.attack, defense: c.defense, level: c.level };
       if (c.materials.length) s.materials = c.materials;

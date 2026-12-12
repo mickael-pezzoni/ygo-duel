@@ -306,3 +306,33 @@
   .replay .jl__bar { bottom: 160px; }
   .replay .jl { bottom: 204px; }
 }
+
+/* ---------- Mode spectateur ---------- */
+.watch__badge {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+  background: #1a2540; color: #a8c6ff; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+}
+.watch .replay__title small { color: #7f8aa0; font-family: Inter, system-ui, sans-serif; font-size: 12px; font-weight: 500; }
+.watch__a { color: #8fb8ff; }
+.watch__b { color: #ff9a8a; }
+.watch__count { display: inline-flex; align-items: center; gap: 5px; color: #9aa6b8; font-size: 13px; }
+/* Spectateurs, chez les joueurs (et les spectateurs) : un œil discret en haut à droite du plateau. */
+.watchers {
+  position: absolute; top: 12px; right: 14px; z-index: 5; display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border-radius: 999px; background: rgba(18,26,43,.86); border: 1px solid #263552;
+  color: #a8c6ff; font-size: 13px; font-weight: 600; cursor: default;
+}
+/* Hall : duels en cours. */
+.livelist h3 small { color: #8d9bb0; font-weight: 500; font-size: 12px; margin-left: 4px; }
+.livelist__dot { width: 8px; height: 8px; border-radius: 50%; background: #ff6b6b; box-shadow: 0 0 0 3px rgba(255,107,107,.18); }
+.livelist__item { grid-template-columns: minmax(0, auto) 1fr auto auto; }
+.livelist__who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.livelist__who small { color: #7f8aa0; font-weight: 500; }
+.livelist__a { color: #8fb8ff; }
+.livelist__b { color: #ff9a8a; }
+.livelist__eye { display: inline-flex; align-items: center; gap: 4px; color: #8d9bb0; font-size: 12px; }
+.friends__playing { color: #e6a04a !important; }
+@media (max-width: 720px) {
+  .livelist__item { grid-template-columns: 1fr auto; }
+  .livelist__item .publist__meta { grid-column: 1; }
+}

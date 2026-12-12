@@ -77,7 +77,7 @@ function group(entries: LogEntry[]): Turn[] {
   return turns;
 }
 
-function History({ entries, onHover, oppName, pick }: { entries: LogEntry[]; onHover: OnHover; oppName: string; pick?: LogPick }) {
+function History({ entries, onHover, oppName, meName, pick }: { entries: LogEntry[]; onHover: OnHover; oppName: string; meName: string; pick?: LogPick }) {
   const ref = useRef<HTMLDivElement>(null);
   const turns = useMemo(() => group(entries), [entries]);
   const indexOf = useMemo(() => new Map(entries.map((e, i) => [e, i])), [entries]);
@@ -112,7 +112,7 @@ function History({ entries, onHover, oppName, pick }: { entries: LogEntry[]; onH
               <button className="jl__turnhead" onClick={toggle} aria-expanded={open}>
                 {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
                 <span className="jl__turnname">{t.head.text.replace(/\s*—.*$/, "")}</span>
-                <span className="jl__who">{t.head.actor === "me" ? "Vous" : oppName}</span>
+                <span className="jl__who">{t.head.actor === "me" ? meName : oppName}</span>
                 {!open && <span className="jl__count">{t.count} action{t.count > 1 ? "s" : ""}</span>}
               </button>
             )}
@@ -130,8 +130,8 @@ function History({ entries, onHover, oppName, pick }: { entries: LogEntry[]; onH
 }
 
 /** Barre repliée (dernière action) ; l'historique s'ouvre au clic. */
-export function LogPanel({ entries, onHover, onOpenChange, oppName = "L'IA", pick, defaultOpen = false }: {
-  entries: LogEntry[]; onHover: OnHover; onOpenChange?(open: boolean): void; oppName?: string;
+export function LogPanel({ entries, onHover, onOpenChange, oppName = "L'IA", meName = "Vous", pick, defaultOpen = false }: {
+  entries: LogEntry[]; onHover: OnHover; onOpenChange?(open: boolean): void; oppName?: string; meName?: string;
   /** Replay : journal de toute la partie, lignes cliquables. */
   pick?: LogPick;
   defaultOpen?: boolean;
@@ -156,7 +156,7 @@ export function LogPanel({ entries, onHover, onOpenChange, oppName = "L'IA", pic
             <span><ScrollText size={15} aria-hidden />Journal du duel</span>
             <button className="jl__close" onClick={() => { setOpen(false); onHover(null); }} title="Fermer (Échap)"><X size={16} aria-hidden /></button>
           </header>
-          <History oppName={oppName} entries={entries} onHover={onHover} pick={pick} />
+          <History oppName={oppName} meName={meName} entries={entries} onHover={onHover} pick={pick} />
         </aside>
       )}
       <button className={`jl__bar ${open ? "is-open" : ""}`} onClick={() => setOpen((o) => !o)} title={open ? "Fermer le journal" : "Voir l'historique du duel"}>

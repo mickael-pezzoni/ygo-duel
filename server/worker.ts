@@ -147,7 +147,7 @@ function doStore(storage: DurableObjectStorage): PartyStore {
   };
 }
 
-interface Attachment { code: string; seat: 0 | 1 | null }
+interface Attachment { code: string; seat: 0 | 1 | null; watcher?: string | null }
 
 /**
  * Une partie en ligne. Les connexions sont confiées au runtime (hibernation) : l'objet peut être déchargé
@@ -168,6 +168,8 @@ export class PartyRoomDO {
       c = {
         get seat() { return (ws.deserializeAttachment() as Attachment | null)?.seat ?? null; },
         set seat(seat) { ws.serializeAttachment({ ...(ws.deserializeAttachment() as Attachment), seat }); },
+        get watcher() { return (ws.deserializeAttachment() as Attachment | null)?.watcher ?? null; },
+        set watcher(watcher) { ws.serializeAttachment({ ...(ws.deserializeAttachment() as Attachment), watcher }); },
         send: (text) => ws.send(text),
         close: (code, reason) => ws.close(code, reason),
       };

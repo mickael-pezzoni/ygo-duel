@@ -129,7 +129,7 @@ export function nodeHandler(dirs: NodeDirs): Middleware & { upgrade: Upgrade } {
       const ws = acceptWebSocket(req, socket);
       if (!ws) return refuse(400);
       const { room, conns } = rooms.get(code);
-      const conn: PartyConn = { seat: null, send: (t) => ws.send(t), close: (c, r) => ws.close(c, r) };
+      const conn: PartyConn = { seat: null, watcher: null, send: (t) => ws.send(t), close: (c, r) => ws.close(c, r) };
       conns.add(conn);
       ws.onMessage = (text) => { void room.message(conn, text); };
       ws.onClose = () => {

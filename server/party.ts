@@ -18,6 +18,9 @@
  *   emote { id }             petite réaction
  *   rematch                  revanche (après la fin)
  *   leave                    quitter la salle
+ * Spectateurs (connexion avec watch=1, ou arrivée dans une partie déjà complète) : ils reçoivent welcome (seat null,
+ * watching), party, start, move, end, emote, mais n'envoient rien (seul leave est lu). Le réglage spectators de la partie
+ * dit qui peut regarder : tout le monde, les amis de l'un des deux joueurs (comptes), ou personne.
  * Messages de la salle :
  *   welcome { seat, party, moves? , start? }  à l'arrivée (et au retour après une coupure)
  *   party { party }          état de la salle (joueurs, decks, prêts, présence…)
@@ -33,6 +36,8 @@ import type { Db } from "./platform.ts";
 import { same, sha256 } from "./util.ts";
 
 export type FirstRule = "random" | "host" | "guest";
+/** Qui peut regarder le duel : tout le monde, les amis de l'un des joueurs, personne. */
+export type SpectatorRule = "all" | "friends" | "none";
 export interface PartySettings {
   /** Format (libre, edison, goat…) : règles du moteur et banlist conseillée. */
   format: string;
@@ -41,8 +46,11 @@ export interface PartySettings {
   first: FirstRule;
   /** Visible dans la liste des parties publiques. */
   public: boolean;
+  spectators: SpectatorRule;
 }
 export const TIMERS = [0, 60, 120, 180, 300];
+/** Spectateurs au plus par partie. */
+export const MAX_WATCHERS = 30;
 export const EMOTES = ["hello", "gg", "think", "wow", "oops", "hurry"];
 
 export interface WireDeck { name: string; main: number[]; extra: number[]; format?: string }
@@ -77,11 +85,13 @@ export interface RoomState {
   startedAt?: number;
 }
 
-export interface Identity { token: string; name: string; userId: number | null }
+export interface Identity { token: string; name: string; userId: number | null; /** Venir en spectateur. */ watch?: boolean }
 
 /** Connexion d'un joueur (WebSocket), quelle que soit la plateforme. */
 export interface PartyConn {
   seat: 0 | 1 | null;
+  /** Spectateur : pseudo affiché aux joueurs (null : pas spectateur). */
+  watcher: string | null;
   send(text: string): void;
   close(code: number, reason: string): void;
 }
@@ -112,7 +122,10 @@ export interface PartyRow {
   settings: string;
   status: string;
   guest_name: string | null;
+  guest_user?: number | null;
   host_online: number;
+  /** Duel en cours, pour la liste « En cours » : { turn, lp, watchers } (JSON). */
+  live?: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -177,8 +190,13 @@ export class PartyRoom {
     return this.env.conns().some((c) => c !== except && c.seat === seat);
   }
 
+  private watchers(except?: PartyConn): string[] {
+    return this.env.conns().filter((c) => c !== except && c.watcher !== null).map((c) => c.watcher!);
+  }
+
   private view(s: RoomState, except?: PartyConn) {
     return {
+      watchers: this.watchers(except),
       code: s.code,
       settings: s.settings,
       status: s.status,
@@ -201,12 +219,13 @@ export class PartyRoom {
 
   private broadcast(msg: unknown, except?: PartyConn) {
     const text = JSON.stringify(msg);
-    for (const c of this.env.conns()) if (c !== except && c.seat !== null) trySend(c, text);
+    for (const c of this.env.conns()) if (c !== except && (c.seat !== null || c.watcher !== null)) trySend(c, text);
   }
   private broadcastParty(s: RoomState, except?: PartyConn) {
+    const text = JSON.stringify({ type: "party", party: this.view(s, except) });
     for (const c of this.env.conns()) {
-      if (c === except || c.seat === null) continue;
-      trySend(c, JSON.stringify({ type: "party", party: this.view(s) }));
+      if (c === except || (c.seat === null && c.watcher === null)) continue;
+      trySend(c, text);
     }
   }
 
@@ -217,9 +236,48 @@ export class PartyRoom {
 
   /** Ligne de la table des parties à jour (liste publique, invitations). */
   private async syncDb(s: RoomState, except?: PartyConn) {
+    const live = s.status === "playing" ? JSON.stringify({ turn: s.stats?.turn ?? 0, lp: s.stats?.lp ?? null, watchers: this.watchers(except).length }) : null;
     await (await this.env.db()).run(
-      "UPDATE parties SET status = ?, guest_name = ?, host_online = ?, settings = ?, updated_at = ? WHERE code = ?",
-      s.status, s.seats[1]?.name ?? null, this.online(0, except) ? 1 : 0, JSON.stringify(s.settings), Date.now(), this.code);
+      "UPDATE parties SET status = ?, guest_name = ?, guest_user = ?, host_online = ?, settings = ?, live = ?, updated_at = ? WHERE code = ?",
+      s.status, s.seats[1]?.name ?? null, s.seats[1]?.userId ?? null, this.online(0, except) ? 1 : 0, JSON.stringify(s.settings), live, Date.now(), this.code);
+  }
+
+  /** Ce visiteur peut-il regarder le duel ? Sinon, la raison. */
+  private async mayWatch(s: RoomState, id: Identity): Promise<string | null> {
+    const rule = s.settings.spectators ?? "all";
+    if (rule === "none") return "Les joueurs n'acceptent pas de spectateurs pour cette partie.";
+    if (this.env.conns().filter((c) => c.watcher !== null).length >= MAX_WATCHERS) return "Trop de spectateurs pour cette partie.";
+    if (rule === "friends") {
+      const players = s.seats.map((x) => x?.userId).filter((u): u is number => typeof u === "number");
+      if (id.userId === null || players.length === 0) return "Seuls les amis des joueurs peuvent regarder cette partie.";
+      const marks = players.map(() => "?").join(", ");
+      const friend = await (await this.env.db()).get(
+        `SELECT 1 AS x FROM friends WHERE status = 'accepted' AND ((user_id = ? AND friend_id IN (${marks})) OR (friend_id = ? AND user_id IN (${marks})))`,
+        id.userId, ...players, id.userId, ...players);
+      if (!friend) return "Seuls les amis des joueurs peuvent regarder cette partie.";
+    }
+    return null;
+  }
+
+  /** Arrivée d'un spectateur : tout le duel en cours lui est envoyé, et les joueurs le voient arriver. */
+  private async openWatcher(conn: PartyConn, s: RoomState, id: Identity) {
+    const refused = await this.mayWatch(s, id);
+    if (refused) {
+      send(conn, { type: "error", message: refused });
+      conn.close(4403, "refusé");
+      return;
+    }
+    conn.seat = null;
+    conn.watcher = id.name;
+    const welcome: Record<string, unknown> = { type: "welcome", seat: null, watching: true, party: this.view(s) };
+    if (s.game && (s.status === "playing" || s.status === "ended")) {
+      welcome.start = this.startMessage(s);
+      welcome.moves = await this.env.store.moves();
+    }
+    send(conn, welcome);
+    // À tous (le nouveau spectateur compris : il figure dans la liste).
+    this.broadcastParty(s);
+    if (s.status === "playing") await this.syncDb(s);
   }
 
   private async moves(): Promise<number> {
@@ -236,6 +294,8 @@ export class PartyRoom {
     }
     const hash = await sha256(id.token);
     let seat: 0 | 1 | null = same(s.seats[0].token, hash) ? 0 : s.seats[1] && same(s.seats[1].token, hash) ? 1 : null;
+    // Spectateur : demandé, ou partie déjà complète (un joueur garde sa place, même en demandant à regarder).
+    if (seat === null && (id.watch || (s.status !== "waiting" && s.seats[1]))) return this.openWatcher(conn, s, id);
     if (seat === null) {
       if (s.seats[1] || s.status !== "waiting") {
         send(conn, { type: "error", message: "Cette partie est complète." });
@@ -263,6 +323,12 @@ export class PartyRoom {
 
   private async onClose(conn: PartyConn) {
     const seat = conn.seat;
+    if (conn.watcher !== null) {
+      conn.watcher = null;
+      const st = await this.st();
+      if (st) { this.broadcastParty(st, conn); if (st.status === "playing") await this.syncDb(st, conn); }
+      return;
+    }
     const s = await this.st();
     if (!s || seat === null) return;
     conn.seat = null;
@@ -280,6 +346,10 @@ export class PartyRoom {
 
   private async onMessage(conn: PartyConn, text: string) {
     if (text === "ping") return void trySend(conn, "pong");
+    if (conn.watcher !== null) {
+      if (text.includes('"leave"')) { conn.close(1000, "parti"); }
+      return;
+    }
     const seat = conn.seat;
     const s = await this.st();
     if (!s || seat === null) return;
@@ -490,5 +560,6 @@ export function cleanSettings(v: unknown): PartySettings | null {
   const format = typeof d.format === "string" && /^[a-z]{1,20}$/.test(d.format) ? d.format : "libre";
   const timer = typeof d.timer === "number" && TIMERS.includes(d.timer) ? d.timer : 0;
   const first: FirstRule = d.first === "host" || d.first === "guest" ? d.first : "random";
-  return { format, timer, first, public: d.public === true };
+  const spectators: SpectatorRule = d.spectators === "friends" || d.spectators === "none" ? d.spectators : "all";
+  return { format, timer, first, public: d.public === true, spectators };
 }
