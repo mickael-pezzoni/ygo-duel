@@ -34,6 +34,6 @@ export function useTurnClock(timer: number, state: DuelState | null, expired: { 
     }, 250);
     return () => clearInterval(t);
   }, [timer, running]);
-  if (!timer) return { me: null, opp: null };
-  return { me: Math.max(0, left[0]), opp: Math.max(0, left[1]) };
+  if (!timer) return { me: null, opp: null, total: timer };
+  return { me: Math.max(0, left[0]), opp: Math.max(0, left[1]), total: timer };
 }

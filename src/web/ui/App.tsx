@@ -211,7 +211,7 @@ export function App() {
             if (options) launch(options);
           }}
           onSetup={toSetup}
-          aiClock={{ me: aiClock.me, timedOut }}
+          aiClock={{ me: aiClock.me, total: aiTimer, timedOut }}
         />
       )}
       {route.page === "history" && state.status !== "loading" && <HistoryPage navigate={navigate} />}
@@ -496,7 +496,7 @@ export interface OnlineDuel {
   /** Délai écoulé : on peut réclamer la victoire. */
   canClaim: boolean;
   /** Secondes de réflexion restantes pour ce tour (null : sans chrono). */
-  clock: { me: number | null; opp: number | null };
+  clock: { me: number | null; opp: number | null; total: number };
   /** Réactions affichées (bulles), avec une clé pour relancer l'animation. */
   bubbles: { me: { text: string; key: number } | null; opp: { text: string; key: number } | null };
   endReason: EndReason | null;
@@ -512,7 +512,7 @@ export interface OnlineDuel {
 export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZones, online, replay, aiClock }: {
   online?: OnlineDuel;
   /** Contre l'IA avec chrono : votre temps restant pour ce tour, et duel perdu au temps. */
-  aiClock?: { me: number | null; timedOut: boolean };
+  aiClock?: { me: number | null; total: number; timedOut: boolean };
   /** Replay : noms affichés, journal complet de la partie (lignes cliquables pour y aller). */
   replay?: { me: string; opp: string; log: LogEntry[]; pick: LogPick };
   /** Fin de l'animation du pile ou face du début. */
@@ -829,11 +829,11 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
         <div className="lpcorner lpcorner--opp">
           <LpBox player={opp} label={replay ? replay.opp : online ? online.oppName : "IA"} lp={board.players[opp].lp} active={board.turn > 0 && !myTurn} hand={board.players[opp].hand.length}
             turn={`Tour ${board.turn} · ${replay ? `${replay.opp} joue` : online ? `${online.oppName} joue` : "l'IA joue"}`}
-            clock={online?.clock.opp ?? null} thinking={!!online && state.waiting} bubble={online?.bubbles.opp ?? null} offline={!!online && !online.oppOnline} />
+            clock={online?.clock.opp ?? null} clockTotal={online?.clock.total} thinking={!!online && state.waiting} bubble={online?.bubbles.opp ?? null} offline={!!online && !online.oppOnline} />
         </div>
         <div className="lpcorner lpcorner--me">
           <LpBox player={me} label={replay?.me ?? "Vous"} lp={board.players[me].lp} active={myTurn} turn={`Tour ${board.turn} · ${replay ? `${replay.me} joue` : "à vous"}`}
-            clock={online?.clock.me ?? aiClock?.me ?? null} thinking={(!!online || aiClock?.me != null) && !!request} bubble={online?.bubbles.me ?? null} />
+            clock={online?.clock.me ?? aiClock?.me ?? null} clockTotal={online?.clock.total ?? aiClock?.total} thinking={(!!online || aiClock?.me != null) && !!request} bubble={online?.bubbles.me ?? null} />
           {online && state.status === "playing" && <OnlineBar online={online} />}
         </div>
         {online && !online.oppOnline && state.status === "playing" && <NetBanner online={online} />}
@@ -1030,10 +1030,10 @@ function StatusBox({ status, request, retry }: { status: string; request: unknow
   return <div className="prompt"><div className="prompt__retry">Choix refusé par le moteur, recommencez.</div></div>;
 }
 
-function LpBox({ label, lp, active, hand, player, turn, clock = null, thinking = false, bubble = null, offline = false }: {
+function LpBox({ label, lp, active, hand, player, turn, clock = null, clockTotal = 0, thinking = false, bubble = null, offline = false }: {
   label: string; lp: number; active: boolean; hand?: number; player: number; turn: string;
-  /** Partie en ligne : chrono du tour, réflexion en cours, réaction affichée, joueur déconnecté. */
-  clock?: number | null; thinking?: boolean; bubble?: { text: string; key: number } | null; offline?: boolean;
+  /** Chrono du tour (secondes restantes, durée totale), réflexion en cours, réaction affichée, joueur déconnecté. */
+  clock?: number | null; clockTotal?: number; thinking?: boolean; bubble?: { text: string; key: number } | null; offline?: boolean;
 }) {
   // Variation de LP affichée quelques secondes (« −1900 » en rouge, « +1000 » en vert).
   const prev = useRef(lp);
@@ -1049,17 +1049,15 @@ function LpBox({ label, lp, active, hand, player, turn, clock = null, thinking =
   }, [delta]);
   const shown = useCountUp(lp);
   return (
-    <div data-lp={player} className={`lp ${active ? "lp--active" : ""} ${delta ? (delta.value < 0 ? "lp--hit" : "lp--heal") : ""}`}>
+    <div data-lp={player} className={`lp ${active ? "lp--active" : ""} ${delta ? (delta.value < 0 ? "lp--hit" : "lp--heal") : ""} ${clock !== null && thinking && clockLevel(clock, clockTotal || clock) === "danger" ? "lp--hurry" : ""}`}>
       <span className="lp__label">
         {offline && <span className="lp__offline" title="Déconnecté" />}{label}{hand !== undefined && <small> · {hand} en main</small>}
-        {clock !== null && (
-          <span className={`lp__clock ${thinking ? "is-running" : ""} ${clock <= 15 ? "is-low" : ""}`} title="Temps de réflexion restant pour ce tour">
-            <Timer size={12} aria-hidden />{formatClock(clock)}
-          </span>
-        )}
       </span>
       {bubble && <span key={bubble.key} className="lp__bubble">{bubble.text}</span>}
-      <span className="lp__value">{shown}</span>
+      <div className="lp__main">
+        <span className="lp__value">{shown}</span>
+        {clock !== null && <ClockRing left={clock} total={clockTotal || clock} running={thinking} />}
+      </div>
       {delta && <span key={delta.id} className="lp__delta">{delta.value > 0 ? "+" : "−"}{Math.abs(delta.value)}</span>}
       {active && <span key={turn} className="lp__turn">{turn}</span>}
       <div className="lp__bar"><div style={{ width: `${Math.min(100, (lp / 8000) * 100)}%`, background: lp > 4000 ? "var(--good)" : lp > 2000 ? "var(--warn)" : "var(--bad)" }} /></div>
@@ -1067,6 +1065,28 @@ function LpBox({ label, lp, active, hand, player, turn, clock = null, thinking =
   );
 }
 
+
+/** Niveau du chrono : « warn » sous le quart du temps (20 s au moins), « danger » dans les 10 dernières secondes. */
+const clockLevel = (left: number, total: number) => (left <= 10 ? "danger" : left <= Math.max(20, total / 4) ? "warn" : "ok");
+
+/** Chrono du tour : anneau qui se vide, chiffres au centre ; bleu, puis ambre, puis rouge qui bat. Grisé en pause. */
+function ClockRing({ left, total, running }: { left: number; total: number; running: boolean }) {
+  const R = 18;
+  const C = 2 * Math.PI * R;
+  const ratio = total > 0 ? Math.min(1, Math.max(0, left / total)) : 0;
+  const level = clockLevel(left, total);
+  const secs = Math.max(0, Math.ceil(left));
+  return (
+    <span className={`lpclock lpclock--${level} ${running ? "is-running" : ""}`} role="timer"
+      title={running ? "Temps de réflexion restant pour ce tour" : "Chrono en pause (ce n'est pas à ce joueur de répondre)"}>
+      <svg viewBox="0 0 44 44" aria-hidden>
+        <circle className="lpclock__track" cx="22" cy="22" r={R} />
+        <circle className="lpclock__arc" cx="22" cy="22" r={R} strokeDasharray={C} strokeDashoffset={C * (1 - ratio)} />
+      </svg>
+      <span key={level === "danger" && running ? secs : undefined} className="lpclock__time">{secs >= 60 ? formatClock(secs) : secs}</span>
+    </span>
+  );
+}
 
 const formatClock = (s: number) => {
   const t = Math.max(0, Math.ceil(s));
