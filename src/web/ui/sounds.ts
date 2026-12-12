@@ -385,7 +385,8 @@ export function sfxForEvents(events: { kind: string; [k: string]: unknown }[], m
     else if (k === "flip") once("flip", 40);
     else if (k === "target") once("target");
     else if (k === "equip") once("equip");
-    else if (k === "shuffle") once("shuffle");
+    else if (k === "shuffle" || k === "handShuffle" || k === "setShuffle") once("shuffle");
+    else if (k === "pileSwap") once("slide");
     else if (k === "counter") once("counter");
     else if (k === "negated") once("negated");
     else if (k === "attack") once(e.to ? "impact" : "direct", 250);

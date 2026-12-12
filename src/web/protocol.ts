@@ -110,7 +110,8 @@ export type FxEvent =
   | { kind: "turn"; player: number }
   | { kind: "phase"; phase: number }
   | { kind: "draw"; player: number; codes: number[] }
-  | { kind: "move"; code: number; from: FxRef; to: FxRef; faceDown: boolean; cause: MoveCause; fromDefense: boolean; toDefense: boolean }
+  /** fromFaceDown / faceDown : la carte se montre de dos au départ / à l'arrivée. swap : échange de contrôle (par paire). */
+  | { kind: "move"; code: number; from: FxRef; to: FxRef; fromFaceDown: boolean; faceDown: boolean; cause: MoveCause; fromDefense: boolean; toDefense: boolean; swap?: boolean }
   | { kind: "summon"; code: number; at: FxRef; style: SummonStyle }
   /** Retournement face recto/verso ou changement de position (attaque / défense) sur le terrain. */
   | { kind: "flip"; code: number; at: FxRef; fromFaceDown: boolean; toFaceDown: boolean; fromDefense: boolean; toDefense: boolean }
@@ -118,6 +119,12 @@ export type FxEvent =
   | { kind: "target"; cards: FxRef[] }
   | { kind: "equip"; card: FxRef; target: FxRef }
   | { kind: "shuffle"; player: number }
+  /** Main mélangée (les cartes se regroupent puis se redistribuent). */
+  | { kind: "handShuffle"; player: number }
+  /** Cartes posées face verso mélangées entre leurs zones. */
+  | { kind: "setShuffle"; cards: FxRef[] }
+  /** Deck et Cimetière échangés. */
+  | { kind: "pileSwap"; player: number; graveTop: number }
   | { kind: "counter"; at: FxRef; delta: number }
   /** Cartes de `player` montrées à l'humain (révélées depuis la main ou le deck adverse, ou les siennes). */
   | { kind: "reveal"; player: number; codes: number[] }

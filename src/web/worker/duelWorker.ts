@@ -288,8 +288,7 @@ function respond(g: Game, response: DuelResponse) {
 function onMessage(g: Game, raw: DuelMessage, view: DuelView) {
   g.ai.observe?.(raw, view);
   const msg = redactFor(g.viewer, raw);
-  const fx = g.fxt.translate(msg);
-  if (fx) g.fx.push(fx);
+  g.fx.push(...g.fxt.translate(msg));
   const entry = g.journal.entry(msg, view.turn);
   if (entry) g.log.push(entry);
 }
@@ -511,6 +510,12 @@ function flush(g: Game): { cards: CardMeta[]; board: BoardState; log: LogEntry[]
   }
   const req = g.session.request;
   if (req && req.player === g.me && !g.watch) collectCodes(req, codes);
+  // Cartes des animations (révélées, cherchées dans le Deck…) : sans leur fiche, la copie volante resterait de dos.
+  for (const e of fx) {
+    if ("code" in e && e.code) codes.add(e.code);
+    if ("codes" in e) for (const c of e.codes) if (c) codes.add(c);
+    if (e.kind === "pileSwap" && e.graveTop) codes.add(e.graveTop);
+  }
   const cards: CardMeta[] = [];
   for (const code of codes) {
     if (g.sentCards.has(code)) continue;
