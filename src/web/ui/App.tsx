@@ -339,7 +339,8 @@ export function setupPrefs(all: DeckInfo[], builtIn: DeckInfo[], custom: DeckInf
   const myDeck = exists(saved.myDeck) ? saved.myDeck : custom.at(-1)?.id ?? builtIn[0]?.id ?? "";
   const oppDeck = exists(saved.oppDeck) ? saved.oppDeck : aiDeckFor(myDeck, builtIn[1]?.id ?? builtIn[0]?.id ?? "");
   const first = saved.first === "yes" || saved.first === "no" ? saved.first : "random";
-  const ai: PlayerKind = saved.ai === "random" ? "random" : "heuristic";
+  // Une seule IA proposée (par simulation) : les anciens choix enregistrés (Stratège, Débutant) sont ignorés.
+  const ai: PlayerKind = "simulation";
   return { myDeck, oppDeck, first, ai, saved: exists(saved.myDeck) && exists(saved.oppDeck) };
 }
 
@@ -369,7 +370,6 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
   const [oppDeck, setOppDeck] = useState(saved.oppDeck);
   const setMyDeck = (id: string) => { setMine(id); setOppDeck((cur) => aiDeckFor(id, cur)); };
   const [first, setFirst] = useState<"yes" | "no" | "random">(saved.first);
-  const [ai, setAi] = useState<PlayerKind>(saved.ai);
 
   // Règles du duel : celles du format de votre deck.
   const myFormat = formatInfo(all.find((x) => x.id === myDeck)?.format);
@@ -407,8 +407,6 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
       <div className="setup__options">
         <Segmented<"yes" | "no" | "random"> label="Qui commence ?" value={first} onChange={setFirst}
           options={[["random", "Pile ou face"], ["yes", "Moi d'abord"], ["no", "L'IA d'abord"]]} />
-        <Segmented<PlayerKind> label="Adversaire" value={ai} onChange={setAi}
-          options={[["heuristic", "Stratège"], ["random", "Débutant"]]} />
       </div>
       {/* Toujours présent (masqué si inutile) : son apparition ne doit pas décaler l'écran. */}
       <p className="setup__format" style={myFormat.id !== oppFormat.id ? undefined : { visibility: "hidden" }}>
@@ -417,7 +415,7 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
       {error && <p className="setup__error"><TriangleAlert {...ICON} /> {error}</p>}
       <button className="duelbtn" onClick={() => {
         // Choix gardés pour le prochain passage (et le « Rejouer » de l'accueil).
-        const prefs: SetupPrefs = { myDeck, oppDeck, first, ai };
+        const prefs: SetupPrefs = { myDeck, oppDeck, first, ai: saved.ai };
         saveSetupPrefs(prefs);
         onStart(startOptions(all, prefs));
       }}>Duel !</button>

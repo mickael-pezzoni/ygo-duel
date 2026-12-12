@@ -168,6 +168,28 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 | heuristique vs heuristique | 48 / 52 ; J1 gagne ~80 % des duels (avantage du premier joueur) |
 | aléatoire vs aléatoire | 87 % de duels sans vainqueur à 50 tours |
 
+## IA par simulation (seule IA proposée dans le jeu)
+
+`SimulationPlayer` (`--a=simulation`) est l'adversaire du mode « Contre l'IA » (l'heuristique et
+l'aléatoire restent pour ses simulations et le banc d'essai). Elle essaie chaque option des décisions importantes
+(Main Phase, Battle Phase, chaîne, oui/non, choix d'une carte) sur une copie du moteur :
+instantané de la mémoire WebAssembly (`OcgcoreEngine.snapshot/restore`, ~17 Mo), suite
+jouée par l'IA heuristique pour les deux camps sur 2 débuts de tour (`--horizon`), note
+de la position (`simulation/evaluate.ts`), retour à l'état réel. Avant chaque simulation,
+la main, le deck et les cartes posées face verso de l'adversaire sont redistribués au hasard
+(`Card.Recreate` en Lua ; une carte posée reçoit une carte du même genre) et notre deck est
+mélangé : elle ne profite pas de l'information cachée (`--cheat` pour comparer).
+Chaque option est jouée dans 2 tirages (`--worlds`), avec le même hasard pour toutes les options,
+et l'IA ne s'écarte du choix de l'heuristique que pour une avance nette (`--margin`, 500).
+
+Contre l'heuristique (100 duels, ~60 ms par décision simulée sous Node) :
+
+| Decks | heuristique vs heuristique | simulation vs heuristique |
+|---|---|---|
+| dragons / elfes | 48 % | 55 % |
+| goat-control / goat-guerriers | 46 % | 82 % |
+| machines / guerriers | 47 % | 75 % |
+
 ## Structure
 
 | Chemin | Rôle |
@@ -176,7 +198,8 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 | `src/engine/OcgcoreEngine.ts` | Implémentation sur ocgcore-wasm (sync) ; charge `constant.lua`/`utility.lua`, mélange les decks |
 | `src/players/Player.ts` | Interface `Player` (`respond(request, view) → response`, `observe?(message, view)`) |
 | `src/players/heuristic/` | `HeuristicPlayer` + `CardKnowledge` (catégories d'effets, sacrifices) |
-| `src/players/createPlayer.ts` | Fabrique `random` / `heuristic` |
+| `src/players/simulation/` | `SimulationPlayer` (prototype) + note de position |
+| `src/players/createPlayer.ts` | Fabrique `random` / `heuristic` / `simulation` |
 | `src/game/` | `runDuel` (boucle de duel, limite de tours, RETRY) et `DuelView` (LP, phase, terrain masqué) |
 | `src/game/DuelSession.ts` | Duel pas à pas (`advance` → demande ou fin, `respond`) ; `runDuel` est bâti dessus |
 | `src/game/redact.ts` | Masquage des messages pour un joueur (information cachée) |

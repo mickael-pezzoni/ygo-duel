@@ -3,6 +3,7 @@
  * en WebAssembly), variante synchrone : pas de JSPI, readers synchrones.
  */
 import {
+  OcgCoreInternal,
   OcgDuelMode,
   OcgLocation,
   OcgLogType,
@@ -21,8 +22,12 @@ import type {
   DuelEngine,
   DuelMessage,
   DuelResponse,
+  EngineSnapshot,
   ProcessStatus,
 } from "./DuelEngine.ts";
+
+/** Partie interne du cœur exposée par la bibliothèque : le module Emscripten (mémoire WASM). */
+interface CoreInternal { module: { HEAP8: Int8Array } }
 
 /**
  * Fonction `createCore` du paquet (export par défaut de dist/index.js). Le paquet
@@ -55,6 +60,7 @@ const LOG_TYPES = {
 export class OcgcoreEngine implements DuelEngine {
   private handle: OcgDuelHandle | null = null;
   private cardReader: DuelConfig["cardReader"] = () => null;
+  private quiet = false;
 
   private constructor(private readonly core: OcgCoreSync) {}
 
@@ -83,7 +89,7 @@ export class OcgcoreEngine implements DuelEngine {
       team2: team,
       cardReader: config.cardReader,
       scriptReader: config.scriptReader,
-      errorHandler: (type, text) => config.onLog?.(LOG_TYPES[type] ?? "other", text),
+      errorHandler: (type, text) => { if (!this.quiet) config.onLog?.(LOG_TYPES[type] ?? "other", text); },
     });
     if (!handle) throw new Error("ocgcore : échec de création du duel");
     this.handle = handle;
@@ -156,6 +162,33 @@ export class OcgcoreEngine implements DuelEngine {
           })
         : null,
     );
+  }
+
+  /**
+   * Instantané = copie de toute la mémoire WebAssembly du cœur (~17 Mo). Tout l'état du duel
+   * (cartes, Lua, générateur aléatoire) y vit ; côté JS, la bibliothèque ne garde que les
+   * fonctions de lecture, qui ne changent pas. Valable seulement sur ce moteur-ci.
+   */
+  snapshot(): EngineSnapshot {
+    return { bytes: new Uint8Array(this.memory()).slice() };
+  }
+
+  restore(snapshot: EngineSnapshot): void {
+    // La mémoire ne rétrécit jamais : au-delà de l'instantané, ce qui reste est libre pour l'allocateur.
+    new Uint8Array(this.memory()).set(snapshot.bytes);
+  }
+
+  setQuiet(quiet: boolean): void {
+    this.quiet = quiet;
+  }
+
+  runScript(name: string, source: string): boolean {
+    return this.core.loadScript(this.requireHandle(), name, source);
+  }
+
+  private memory(): ArrayBufferLike {
+    // Relire HEAP8 à chaque fois : la vue change quand la mémoire grandit.
+    return (this.core as unknown as Record<symbol, CoreInternal>)[OcgCoreInternal]!.module.HEAP8.buffer;
   }
 
   destroy(): void {

@@ -39,8 +39,8 @@ console.log(`Données : ${res.cards.size} cartes, ${res.scripts.size} scripts Lu
 console.log(`Graine : ${seed}  (rejouer avec --seed=${seed})`);
 
 const players = [
-  createPlayer(kinds[0], seed ^ 0x1111, res.knowledge),
-  createPlayer(kinds[1], seed ^ 0x2222, res.knowledge),
+  createPlayer(kinds[0], seed ^ 0x1111, res.knowledge, res.engine),
+  createPlayer(kinds[1], seed ^ 0x2222, res.knowledge, res.engine),
 ] as const;
 console.log(`J1 : ${players[0].name}   J2 : ${players[1].name}`);
 

@@ -37,6 +37,19 @@ export class DuelView {
     this.lpValues = [startingLP, startingLP];
   }
 
+  /** Copie indépendante de l'état suivi (pour une simulation), lisant le même moteur. */
+  fork(): DuelView {
+    const copy = new DuelView(this.engine);
+    copy.lpValues[0] = this.lpValues[0];
+    copy.lpValues[1] = this.lpValues[1];
+    copy.turnCount = this.turnCount;
+    copy.turnOwner = this.turnOwner;
+    copy.currentPhase = this.currentPhase;
+    copy.selectHints[0] = this.selectHints[0];
+    copy.selectHints[1] = this.selectHints[1];
+    return copy;
+  }
+
   /** À appeler pour chaque message du moteur, dans l'ordre. */
   observe(msg: DuelMessage): void {
     switch (msg.type) {

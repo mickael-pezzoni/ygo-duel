@@ -227,7 +227,7 @@ function start(options: StartOptions, replay: DuelResponse[]) {
     id: ++gameCounter,
     options,
     me,
-    ai: createPlayer(options.ai, options.seed ^ 0x2222, res.knowledge),
+    ai: createPlayer(options.ai, options.seed ^ 0x2222, res.knowledge, res.engine),
     autopilot: new RandomPlayer({ name: "auto", rng: createRng(options.seed ^ 0x3333), catalog: () => res.knowledge.catalog() }),
     log: [],
     fx: [],
