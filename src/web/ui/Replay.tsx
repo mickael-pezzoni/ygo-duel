@@ -30,8 +30,8 @@ export function ReplayScreen({ id, token, navigate }: { id: number | null; token
   const [shareOpen, setShareOpen] = useState(false);
   /** Dernier lien copié (tout le replay ou à partir d'un tour). */
   const [link, setLink] = useState<string | null>(null);
-  /** Tour de départ demandé par le lien (?tour=N), appliqué une fois le replay prêt. */
-  const startTurn = useRef(Number(new URLSearchParams(location.search).get("tour")) || 0);
+  /** Tour de départ demandé par le lien (?turn=N), appliqué une fois le replay prêt. */
+  const startTurn = useRef(Number(new URLSearchParams(location.search).get("turn")) || 0);
 
   useEffect(() => {
     let live = true;
@@ -94,7 +94,7 @@ export function ReplayScreen({ id, token, navigate }: { id: number | null; token
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // Lien avec ?tour=N : on démarre au début de ce tour.
+  // Lien avec ?turn=N : on démarre au début de ce tour.
   useEffect(() => {
     if (!rp || rp.pos < 0 || !startTurn.current) return;
     const t = turnStarts.find((x) => x.turn >= startTurn.current);
