@@ -49,6 +49,7 @@ export const MASS_REMOVAL: Record<number, { zone: "monsters" | "spells"; sides: 
 export class CardKnowledge {
   private readonly categoryCache = new Map<number, number>();
   private readonly attackResponseCache = new Map<number, boolean>();
+  private readonly spellTrapTargetCache = new Map<number, boolean>();
 
   constructor(
     private readonly cards: CardLookup,
@@ -87,6 +88,17 @@ export class CardKnowledge {
     if (yes === undefined) {
       yes = /EVENT_ATTACK_ANNOUNCE|EVENT_BE_BATTLE_TARGET/.test(this.scriptReader(`c${code}.lua`) ?? "");
       this.attackResponseCache.set(code, yes);
+    }
+    return yes;
+  }
+
+  /** Le script ne cible que des Magies/Pièges (Breaker, Mystical Space Typhoon…). */
+  targetsSpellTrapsOnly(code: number): boolean {
+    let yes = this.spellTrapTargetCache.get(code);
+    if (yes === undefined) {
+      const source = this.scriptReader(`c${code}.lua`) ?? "";
+      yes = /SelectTarget\([^)]*Card\.IsSpellTrap/.test(source) && !/IsMonster|TYPE_MONSTER/.test(source);
+      this.spellTrapTargetCache.set(code, yes);
     }
     return yes;
   }

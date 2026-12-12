@@ -4,7 +4,7 @@
  * l'information cachée pour le joueur qui regarde (main adverse, cartes verso adverses).
  */
 import { OcgHintType, OcgLocation, OcgMessageType, OcgPosition } from "@n1xx1/ocgcore-wasm";
-import type { DuelEngine, DuelMessage } from "../engine/DuelEngine.ts";
+import type { CardPlace, DuelEngine, DuelMessage } from "../engine/DuelEngine.ts";
 
 export interface VisibleCard {
   controller: 0 | 1;
@@ -20,6 +20,10 @@ export interface VisibleCard {
   defense: number;
   materials: number[];
   counters: number;
+  /** Carte à laquelle celle-ci est équipée. */
+  equipTarget?: CardPlace;
+  /** Cartes ciblées en continu par celle-ci (ex. Appel de l'Être Hanté). */
+  targets?: CardPlace[];
 }
 
 export class DuelView {
@@ -31,6 +35,19 @@ export class DuelView {
 
   constructor(private readonly engine: DuelEngine, startingLP = 8000) {
     this.lpValues = [startingLP, startingLP];
+  }
+
+  /** Copie indépendante de l'état suivi (pour une simulation), lisant le même moteur. */
+  fork(): DuelView {
+    const copy = new DuelView(this.engine);
+    copy.lpValues[0] = this.lpValues[0];
+    copy.lpValues[1] = this.lpValues[1];
+    copy.turnCount = this.turnCount;
+    copy.turnOwner = this.turnOwner;
+    copy.currentPhase = this.currentPhase;
+    copy.selectHints[0] = this.selectHints[0];
+    copy.selectHints[1] = this.selectHints[1];
+    return copy;
   }
 
   /** À appeler pour chaque message du moteur, dans l'ordre. */

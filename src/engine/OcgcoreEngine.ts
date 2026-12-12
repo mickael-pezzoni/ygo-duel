@@ -3,6 +3,7 @@
  * en WebAssembly), variante synchrone : pas de JSPI, readers synchrones.
  */
 import {
+  OcgCoreInternal,
   OcgDuelMode,
   OcgLocation,
   OcgLogType,
@@ -15,13 +16,18 @@ import {
   type OcgDuelHandle,
 } from "@n1xx1/ocgcore-wasm";
 import type {
+  CardPlace,
   CardState,
   DuelConfig,
   DuelEngine,
   DuelMessage,
   DuelResponse,
+  EngineSnapshot,
   ProcessStatus,
 } from "./DuelEngine.ts";
+
+/** Partie interne du cœur exposée par la bibliothèque : le module Emscripten (mémoire WASM). */
+interface CoreInternal { module: { HEAP8: Int8Array } }
 
 /**
  * Fonction `createCore` du paquet (export par défaut de dist/index.js). Le paquet
@@ -41,7 +47,8 @@ const BOOTSTRAP_SCRIPTS = ["constant.lua", "utility.lua"];
 const QUERY_FLAGS =
   OcgQueryFlags.CODE | OcgQueryFlags.POSITION
   | OcgQueryFlags.LEVEL | OcgQueryFlags.ATTACK | OcgQueryFlags.DEFENSE
-  | OcgQueryFlags.OVERLAY_CARD | OcgQueryFlags.COUNTERS;
+  | OcgQueryFlags.OVERLAY_CARD | OcgQueryFlags.COUNTERS
+  | OcgQueryFlags.EQUIP_CARD | OcgQueryFlags.TARGET_CARD;
 
 const LOG_TYPES = {
   [OcgLogType.ERROR]: "error",
@@ -53,6 +60,7 @@ const LOG_TYPES = {
 export class OcgcoreEngine implements DuelEngine {
   private handle: OcgDuelHandle | null = null;
   private cardReader: DuelConfig["cardReader"] = () => null;
+  private quiet = false;
 
   private constructor(private readonly core: OcgCoreSync) {}
 
@@ -81,7 +89,7 @@ export class OcgcoreEngine implements DuelEngine {
       team2: team,
       cardReader: config.cardReader,
       scriptReader: config.scriptReader,
-      errorHandler: (type, text) => config.onLog?.(LOG_TYPES[type] ?? "other", text),
+      errorHandler: (type, text) => { if (!this.quiet) config.onLog?.(LOG_TYPES[type] ?? "other", text); },
     });
     if (!handle) throw new Error("ocgcore : échec de création du duel");
     this.handle = handle;
@@ -142,7 +150,7 @@ export class OcgcoreEngine implements DuelEngine {
     });
     return cards.map((c) =>
       c && c.code !== undefined
-        ? {
+        ? withLinks(c, {
             code: c.code,
             position: c.position ?? 0,
             type: this.cardReader(c.code)?.type ?? 0,
@@ -151,9 +159,36 @@ export class OcgcoreEngine implements DuelEngine {
             defense: c.defense ?? 0,
             materials: c.overlayCards ?? [],
             counters: Object.values(c.counters ?? {}).reduce((s, n) => s + n, 0),
-          }
+          })
         : null,
     );
+  }
+
+  /**
+   * Instantané = copie de toute la mémoire WebAssembly du cœur (~17 Mo). Tout l'état du duel
+   * (cartes, Lua, générateur aléatoire) y vit ; côté JS, la bibliothèque ne garde que les
+   * fonctions de lecture, qui ne changent pas. Valable seulement sur ce moteur-ci.
+   */
+  snapshot(): EngineSnapshot {
+    return { bytes: new Uint8Array(this.memory()).slice() };
+  }
+
+  restore(snapshot: EngineSnapshot): void {
+    // La mémoire ne rétrécit jamais : au-delà de l'instantané, ce qui reste est libre pour l'allocateur.
+    new Uint8Array(this.memory()).set(snapshot.bytes);
+  }
+
+  setQuiet(quiet: boolean): void {
+    this.quiet = quiet;
+  }
+
+  runScript(name: string, source: string): boolean {
+    return this.core.loadScript(this.requireHandle(), name, source);
+  }
+
+  private memory(): ArrayBufferLike {
+    // Relire HEAP8 à chaque fois : la vue change quand la mémoire grandit.
+    return (this.core as unknown as Record<symbol, CoreInternal>)[OcgCoreInternal]!.module.HEAP8.buffer;
   }
 
   destroy(): void {
@@ -165,6 +200,18 @@ export class OcgcoreEngine implements DuelEngine {
     if (!this.handle) throw new Error("Aucun duel créé (appeler create() d'abord)");
     return this.handle;
   }
+}
+
+/** Liens d'équipement et cibles continues (seulement s'il y en a, pour garder les objets légers). */
+function withLinks(
+  c: { equipCard?: { controller: number; location: number; sequence: number } | null; targetCards?: { controller: number; location: number; sequence: number }[] },
+  state: CardState,
+): CardState {
+  const place = (l: { controller: number; location: number; sequence: number }): CardPlace =>
+    ({ controller: l.controller as 0 | 1, location: l.location, sequence: l.sequence });
+  if (c.equipCard) state.equipTarget = place(c.equipCard);
+  if (c.targetCards?.length) state.targets = c.targetCards.map(place);
+  return state;
 }
 
 /** Générateur splitmix64 (entiers 64 bits non signés). */

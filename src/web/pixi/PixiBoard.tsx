@@ -47,6 +47,24 @@ export function PixiBoard(props: BoardProps) {
     };
   }, []);
 
+  // Liens d'équipement / de cible continue entre cartes du terrain : [carte source, carte liée].
+  const [linkHover, setLinkHover] = useState<string | null>(null);
+  const links = useMemo(() => {
+    const out: [string, string][] = [];
+    for (const p of [0, 1] as const) {
+      const side = board.players[p];
+      for (const [loc, zone] of [[OcgLocation.MZONE, side.mzone], [OcgLocation.SZONE, side.szone]] as const) {
+        zone.forEach((c, seq) => {
+          for (const l of c?.links ?? []) out.push([slotKey(p, loc, seq), slotKey(l.controller, l.location, l.sequence)]);
+        });
+      }
+    }
+    return out;
+  }, [board]);
+  const shownLinks = linkHover ? links.filter(([a, b]) => a === linkHover || b === linkHover) : [];
+  /** Cartes qui équipent / ciblent (l'icône se pose sur elles). */
+  const linkSources = new Set(shownLinks.map(([a]) => a));
+
   const actionable = useMemo(() => {
     const s = new Set<string>();
     for (const [key, list] of props.actions) if (list.length) s.add(key);
@@ -214,12 +232,12 @@ export function PixiBoard(props: BoardProps) {
       <div className="card pxcard" data-code={known || undefined}
         data-state={props.selectable.get(key) ?? (props.actions.get(key)?.length ? "actionable" : undefined)}
         onClick={() => { if (Date.now() - dropped.current > 400) props.onCard(at); }}
-        onMouseEnter={() => { sceneRef.current?.setHover(key); if (known) props.onHover(known); }}
+        onMouseEnter={() => { sceneRef.current?.setHover(key); setLinkHover(key); if (known) props.onHover(known); }}
         onMouseMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           sceneRef.current?.setPointer(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1);
         }}
-        onMouseLeave={() => { sceneRef.current?.setHover(null); if (known) props.onHover(null); }} />
+        onMouseLeave={() => { sceneRef.current?.setHover(null); setLinkHover(null); if (known) props.onHover(null); }} />
     );
   };
 
@@ -236,6 +254,7 @@ export function PixiBoard(props: BoardProps) {
           className={`pxhit ${place ? "pxhit--place" : ""} ${props.openMenu === key || dropMenu?.zone === key ? "is-open" : ""}`}
           onClick={place ? () => props.onPlace(at) : undefined}>
           {card && cardHit(card, at, key)}
+          {card && linkSources.has(key) && <EquipMark />}
           {menu(key, at)}
         </div>,
       );
@@ -289,6 +308,7 @@ export function PixiBoard(props: BoardProps) {
   return (
     <div className="pxboard" ref={host}>
       <div className="pxboard__hits">
+        {layout && shownLinks.length > 0 && <LinkLines links={shownLinks} zones={layout.zones} />}
         {hits}
         {layout && [0, 1].map((p) => <div key={`hand-${p}`} data-hand={p} className="pxhand" style={rectStyle(layout.hands[p]!)} />)}
         {layout && [0, 1].map((p) => <div key={`half-${p}`} className={`pxhalf ${p === me ? "half--me" : "half--opp"}`} style={rectStyle(layout.halves[p]!)} />)}
@@ -298,5 +318,50 @@ export function PixiBoard(props: BoardProps) {
         {props.phaseBar}
       </div>
     </div>
+  );
+}
+
+/**
+ * Traits entre une carte et celles auxquelles elle est liée (Magie d'Équipement → monstre équipé, Appel de
+ * l'Être Hanté → monstre ramené…), affichés au survol de l'une ou l'autre. Flèche vers la carte équipée/ciblée.
+ */
+function LinkLines({ links, zones }: { links: [string, string][]; zones: Map<string, Rect> }) {
+  const center = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  return (
+    <svg className="pxlinks" aria-hidden="true">
+      <defs>
+        <marker id="pxlink-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M1,1 L9,5 L1,9" fill="none" stroke="rgba(255, 236, 190, .7)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </marker>
+      </defs>
+      {links.map(([from, to]) => {
+        const ra = zones.get(from), rb = zones.get(to);
+        if (!ra || !rb) return null;
+        const a = center(ra), b = center(rb);
+        const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+        // On s'arrête au bord des cartes (approximé par un cercle) pour que la flèche reste visible.
+        const ia = Math.min(ra.w, ra.h) * 0.42, ib = Math.min(rb.w, rb.h) * 0.48;
+        const sa = { x: a.x + (dx / len) * ia, y: a.y + (dy / len) * ia };
+        const sb = { x: b.x - (dx / len) * ib, y: b.y - (dy / len) * ib };
+        // Légère courbe, pour ne pas confondre le trait avec le quadrillage du tapis.
+        const bend = Math.min(40, len * 0.15);
+        const c = { x: (sa.x + sb.x) / 2 - (dy / len) * bend, y: (sa.y + sb.y) / 2 + (dx / len) * bend };
+        const d = `M${sa.x},${sa.y} Q${c.x},${c.y} ${sb.x},${sb.y}`;
+        return (
+          <g key={`${from}>${to}`}>
+            <path d={d} className="pxlinks__line" markerEnd="url(#pxlink-head)" />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** Icône d'équipement (la croix des Magies d'Équipement), en filigrane sur la carte qui équipe ou cible. */
+function EquipMark() {
+  return (
+    <svg className="pxequipmark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M9.6 2.5h4.8v7.1h7.1v4.8h-7.1v7.1H9.6v-7.1H2.5V9.6h7.1z" />
+    </svg>
   );
 }

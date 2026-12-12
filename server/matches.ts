@@ -224,7 +224,7 @@ export function matchesService(acc: Accounts): App {
       if (path === "/api/matches" && req.method === "POST") {
         if (!postLimit(String(user.id))) return json(429, { error: "Trop de parties enregistrées : réessayez plus tard" });
         const body = await readJson(req, MAX_REPLAY + 16 * 1024);
-        const ai = body?.ai === "heuristic" || body?.ai === "random" ? body.ai : null;
+        const ai = body?.ai === "simulation" || body?.ai === "heuristic" || body?.ai === "random" ? body.ai : null;
         const result = RESULTS.find((x) => x === body?.result) ?? null;
         const reason = body?.reason === "turns" || body?.reason === "timeout" ? body.reason : "duel";
         const replay = cleanReplay(body?.replay);

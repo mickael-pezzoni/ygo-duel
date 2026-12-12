@@ -106,5 +106,6 @@ export function durationText(s: number): string {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
 }
 
-export const AI_LABEL: Record<string, string> = { heuristic: "IA Stratège", random: "IA Débutant" };
+/** simulation : la seule IA proposée aujourd'hui ; les deux autres restent pour les parties plus anciennes. */
+export const AI_LABEL: Record<string, string> = { simulation: "L'IA", heuristic: "IA Stratège", random: "IA Débutant" };
 export const opponentLabel = (m: Pick<MatchSummary, "kind" | "opponent">) => (m.kind === "ai" ? AI_LABEL[m.opponent] ?? "IA" : m.opponent);

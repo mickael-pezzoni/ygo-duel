@@ -242,7 +242,7 @@ function createGame(options: StartOptions, replay: DuelResponse[]): Game {
     id: ++gameCounter,
     options,
     me,
-    ai: createPlayer(options.ai, options.seed ^ 0x2222, res.knowledge),
+    ai: createPlayer(options.ai, options.seed ^ 0x2222, res.knowledge, res.engine),
     autopilot: new RandomPlayer({ name: "auto", rng: createRng(options.seed ^ 0x3333), catalog: () => res.knowledge.catalog() }),
     log: [],
     fx: [],
@@ -530,6 +530,9 @@ function snapshot(g: Game): BoardState {
       const s: SeenCard = { code: c.known ? c.code : 0, position: c.position, attack: c.attack, defense: c.defense, level: c.level };
       if (c.materials.length) s.materials = c.materials;
       if (c.counters) s.counters = c.counters;
+      const links = [...(c.equipTarget ? [c.equipTarget] : []), ...(c.targets ?? [])]
+        .filter((l, i, all) => all.findIndex((o) => o.controller === l.controller && o.location === l.location && o.sequence === l.sequence) === i);
+      if (links.length) s.links = links;
       return s;
     };
     const bySeq = (loc: number, size: number) => {
