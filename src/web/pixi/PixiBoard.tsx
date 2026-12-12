@@ -5,6 +5,7 @@
  */
 import { OcgLocation, OcgResponseType, SelectIdleCMDAction } from "@n1xx1/ocgcore-wasm";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode } from "react";
+import { Sword } from "lucide-react";
 import { ActionLabel } from "../ui/icons.tsx";
 import type { BoardProps } from "../ui/Board.tsx";
 import { dropActions, dropChoice, type Action, type CardRef, type DropChoice } from "../ui/interaction.ts";
@@ -46,6 +47,23 @@ export function PixiBoard(props: BoardProps) {
       if (scene.ready) scene.destroy();
     };
   }, []);
+
+  // Liens d'équipement / de cible continue entre cartes du terrain : [carte source, carte liée].
+  const [linkHover, setLinkHover] = useState<string | null>(null);
+  const links = useMemo(() => {
+    const out: [string, string][] = [];
+    for (const p of [0, 1] as const) {
+      const side = board.players[p];
+      for (const [loc, zone] of [[OcgLocation.MZONE, side.mzone], [OcgLocation.SZONE, side.szone]] as const) {
+        zone.forEach((c, seq) => {
+          for (const l of c?.links ?? []) out.push([slotKey(p, loc, seq), slotKey(l.controller, l.location, l.sequence)]);
+        });
+      }
+    }
+    return out;
+  }, [board]);
+  const shownLinks = linkHover ? links.filter(([a, b]) => a === linkHover || b === linkHover) : [];
+  const linked = new Set(shownLinks.flat());
 
   const actionable = useMemo(() => {
     const s = new Set<string>();
@@ -214,12 +232,12 @@ export function PixiBoard(props: BoardProps) {
       <div className="card pxcard" data-code={known || undefined}
         data-state={props.selectable.get(key) ?? (props.actions.get(key)?.length ? "actionable" : undefined)}
         onClick={() => { if (Date.now() - dropped.current > 400) props.onCard(at); }}
-        onMouseEnter={() => { sceneRef.current?.setHover(key); if (known) props.onHover(known); }}
+        onMouseEnter={() => { sceneRef.current?.setHover(key); setLinkHover(key); if (known) props.onHover(known); }}
         onMouseMove={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
           sceneRef.current?.setPointer(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1);
         }}
-        onMouseLeave={() => { sceneRef.current?.setHover(null); if (known) props.onHover(null); }} />
+        onMouseLeave={() => { sceneRef.current?.setHover(null); setLinkHover(null); if (known) props.onHover(null); }} />
     );
   };
 
@@ -233,9 +251,10 @@ export function PixiBoard(props: BoardProps) {
       const place = props.places.get(key);
       hits.push(
         <div key={key} data-ref={`${at.controller}-${at.location}-${at.sequence}`} style={rectStyle(r)}
-          className={`pxhit ${place ? "pxhit--place" : ""} ${props.openMenu === key || dropMenu?.zone === key ? "is-open" : ""}`}
+          className={`pxhit ${place ? "pxhit--place" : ""} ${linked.has(key) ? (key === linkHover ? "pxhit--linksrc" : "pxhit--linked") : ""} ${props.openMenu === key || dropMenu?.zone === key ? "is-open" : ""}`}
           onClick={place ? () => props.onPlace(at) : undefined}>
           {card && cardHit(card, at, key)}
+          {card && linked.has(key) && <span className="pxlinkbadge" title="Carte liée (équipement)"><Sword size={13} strokeWidth={2.5} /></span>}
           {menu(key, at)}
         </div>,
       );
@@ -289,6 +308,7 @@ export function PixiBoard(props: BoardProps) {
   return (
     <div className="pxboard" ref={host}>
       <div className="pxboard__hits">
+        {layout && shownLinks.length > 0 && <LinkLines links={shownLinks} zones={layout.zones} />}
         {hits}
         {layout && [0, 1].map((p) => <div key={`hand-${p}`} data-hand={p} className="pxhand" style={rectStyle(layout.hands[p]!)} />)}
         {layout && [0, 1].map((p) => <div key={`half-${p}`} className={`pxhalf ${p === me ? "half--me" : "half--opp"}`} style={rectStyle(layout.halves[p]!)} />)}
@@ -298,5 +318,43 @@ export function PixiBoard(props: BoardProps) {
         {props.phaseBar}
       </div>
     </div>
+  );
+}
+
+/**
+ * Traits entre une carte et celles auxquelles elle est liée (Magie d'Équipement → monstre équipé, Appel de
+ * l'Être Hanté → monstre ramené…), affichés au survol de l'une ou l'autre. Flèche vers la carte équipée/ciblée.
+ */
+function LinkLines({ links, zones }: { links: [string, string][]; zones: Map<string, Rect> }) {
+  const center = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  return (
+    <svg className="pxlinks" aria-hidden="true">
+      <defs>
+        <marker id="pxlink-head" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#ffd36b" />
+        </marker>
+      </defs>
+      {links.map(([from, to]) => {
+        const ra = zones.get(from), rb = zones.get(to);
+        if (!ra || !rb) return null;
+        const a = center(ra), b = center(rb);
+        const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+        // On s'arrête au bord des cartes (approximé par un cercle) pour que la flèche reste visible.
+        const ia = Math.min(ra.w, ra.h) * 0.42, ib = Math.min(rb.w, rb.h) * 0.48;
+        const sa = { x: a.x + (dx / len) * ia, y: a.y + (dy / len) * ia };
+        const sb = { x: b.x - (dx / len) * ib, y: b.y - (dy / len) * ib };
+        // Légère courbe, pour ne pas confondre le trait avec le quadrillage du tapis.
+        const bend = Math.min(60, len * 0.22);
+        const c = { x: (sa.x + sb.x) / 2 - (dy / len) * bend, y: (sa.y + sb.y) / 2 + (dx / len) * bend };
+        const d = `M${sa.x},${sa.y} Q${c.x},${c.y} ${sb.x},${sb.y}`;
+        return (
+          <g key={`${from}>${to}`}>
+            <path d={d} className="pxlinks__glow" />
+            <path d={d} className="pxlinks__line" markerEnd="url(#pxlink-head)" />
+            <circle cx={sa.x} cy={sa.y} r={4} className="pxlinks__dot" />
+          </g>
+        );
+      })}
+    </svg>
   );
 }

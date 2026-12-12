@@ -15,6 +15,7 @@ import {
   type OcgDuelHandle,
 } from "@n1xx1/ocgcore-wasm";
 import type {
+  CardPlace,
   CardState,
   DuelConfig,
   DuelEngine,
@@ -41,7 +42,8 @@ const BOOTSTRAP_SCRIPTS = ["constant.lua", "utility.lua"];
 const QUERY_FLAGS =
   OcgQueryFlags.CODE | OcgQueryFlags.POSITION
   | OcgQueryFlags.LEVEL | OcgQueryFlags.ATTACK | OcgQueryFlags.DEFENSE
-  | OcgQueryFlags.OVERLAY_CARD | OcgQueryFlags.COUNTERS;
+  | OcgQueryFlags.OVERLAY_CARD | OcgQueryFlags.COUNTERS
+  | OcgQueryFlags.EQUIP_CARD | OcgQueryFlags.TARGET_CARD;
 
 const LOG_TYPES = {
   [OcgLogType.ERROR]: "error",
@@ -142,7 +144,7 @@ export class OcgcoreEngine implements DuelEngine {
     });
     return cards.map((c) =>
       c && c.code !== undefined
-        ? {
+        ? withLinks(c, {
             code: c.code,
             position: c.position ?? 0,
             type: this.cardReader(c.code)?.type ?? 0,
@@ -151,7 +153,7 @@ export class OcgcoreEngine implements DuelEngine {
             defense: c.defense ?? 0,
             materials: c.overlayCards ?? [],
             counters: Object.values(c.counters ?? {}).reduce((s, n) => s + n, 0),
-          }
+          })
         : null,
     );
   }
@@ -165,6 +167,18 @@ export class OcgcoreEngine implements DuelEngine {
     if (!this.handle) throw new Error("Aucun duel créé (appeler create() d'abord)");
     return this.handle;
   }
+}
+
+/** Liens d'équipement et cibles continues (seulement s'il y en a, pour garder les objets légers). */
+function withLinks(
+  c: { equipCard?: { controller: number; location: number; sequence: number } | null; targetCards?: { controller: number; location: number; sequence: number }[] },
+  state: CardState,
+): CardState {
+  const place = (l: { controller: number; location: number; sequence: number }): CardPlace =>
+    ({ controller: l.controller as 0 | 1, location: l.location, sequence: l.sequence });
+  if (c.equipCard) state.equipTarget = place(c.equipCard);
+  if (c.targetCards?.length) state.targets = c.targetCards.map(place);
+  return state;
 }
 
 /** Générateur splitmix64 (entiers 64 bits non signés). */
