@@ -70,8 +70,8 @@ export interface SeenCard {
   level: number;
   /** Matériels Xyz (codes). */
   materials?: number[];
-  /** Nombre de compteurs posés. */
-  counters?: number;
+  /** Compteurs posés, par type (identifiant ocgcore, ex. 0x1 = Compteur Magie). */
+  counters?: { type: number; count: number }[];
   /** Cartes du terrain liées à celle-ci : celle qu'elle équipe, ou qu'elle cible en continu (Appel de l'Être Hanté…). */
   links?: { controller: 0 | 1; location: number; sequence: number }[];
 }

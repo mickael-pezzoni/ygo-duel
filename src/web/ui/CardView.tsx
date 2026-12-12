@@ -5,6 +5,7 @@ import { missingPictures, pictureUrl, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import type { SeenCard } from "../protocol.ts";
 import { cardKind, isMonster, type CardIndex } from "./text.ts";
+import { counterColor, counterLabel } from "./counters.ts";
 
 export interface CardViewProps {
   card: SeenCard;
@@ -51,7 +52,8 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
     </div>
   );
   const materials = card.materials ?? [];
-  const badges = (materials.length > 0 || !!card.counters) && (
+  const counters = card.counters ?? [];
+  const badges = (materials.length > 0 || counters.length > 0) && (
     <div className="card__badges">
       {materials.length > 0 && (
         <span className="card__badge card__badge--xyz"
@@ -59,7 +61,11 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
           ◈{materials.length}
         </span>
       )}
-      {!!card.counters && <span className="card__badge card__badge--counter" title="Compteurs">●{card.counters}</span>}
+      {counters.map((c) => (
+        <span key={c.type} className="card__badge card__badge--counter" title={counterLabel(c)}>
+          <i style={{ background: `#${counterColor(c.type).toString(16).padStart(6, "0")}` }} />{c.count}
+        </span>
+      ))}
     </div>
   );
 

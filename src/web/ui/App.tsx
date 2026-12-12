@@ -5,7 +5,7 @@ import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMD
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { PlayerKind } from "../../players/createPlayer.ts";
-import type { BoardState, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
+import type { BoardState, DeckInfo, LogEntry, SeenCard, StartOptions } from "../protocol.ts";
 import { LogPanel, type LogPick } from "./LogPanel.tsx";
 import type { PileKind } from "./Board.tsx";
 import { PixiBoard } from "../pixi/PixiBoard.tsx";
@@ -32,6 +32,7 @@ import { recordAiMatch } from "./history.ts";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import { CardZoom } from "./CardZoom.tsx";
+import { counterColor, counterLabel } from "./counters.ts";
 import { CoinToss } from "./CoinToss.tsx";
 import { hoverFilter, installTouch, setZoomActions, usingTouch, type ZoomAction } from "./touch.ts";
 import { useRoute } from "./router.ts";
@@ -529,6 +530,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
   const [hover, setHoverState] = useState<number | null>(null);
   // Au doigt, pas de fiche « au survol » (un tapotement la laisserait affichée) : appui long à la place.
   const setHover = useMemo(() => hoverFilter(setHoverState), []);
+  const [hoverCounters, setHoverCounters] = useState<SeenCard["counters"] | null>(null);
   // Actions sous la fiche ouverte par appui long (mêmes que le menu du clic droit).
   const zoomActions = useRef<(code: number) => ZoomAction[]>(() => []);
   useEffect(() => {
@@ -847,7 +849,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
             dropPosition.current = position ?? null;
             send(a.response);
           }}
-          onPile={(player, kind) => setPile({ player, kind })} onHover={setHover}
+          onPile={(player, kind) => setPile({ player, kind })} onHover={setHover} onHoverCounters={setHoverCounters}
           phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act}
             extra={request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD ? otherActions : []} />}
         />
@@ -913,6 +915,13 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
       {hoverShown && (
         <FloatingCard anchor={hoverAnchor.current}>
           <CardSheet code={hover} cards={cards} compact />
+          {!!hoverCounters?.length && (
+            <div className="hovercard__counters">
+              {hoverCounters.map((c) => (
+                <span key={c.type}><i style={{ background: `#${counterColor(c.type).toString(16).padStart(6, "0")}` }} />{counterLabel(c)}</span>
+              ))}
+            </div>
+          )}
           <div className="hovercard__hint">Clic droit : épingler, monstres liés…</div>
         </FloatingCard>
       )}

@@ -535,7 +535,10 @@ function snapshot(g: Game): BoardState {
     const toSeen = (c: VisibleCard): SeenCard => {
       const s: SeenCard = { code: c.known ? c.code : 0, position: c.position, attack: c.attack, defense: c.defense, level: c.level };
       if (c.materials.length) s.materials = c.materials;
-      if (c.counters) s.counters = c.counters;
+      if (c.counters) {
+        const list = Object.entries(c.counterTypes ?? {}).map(([t, n]) => ({ type: Number(t), count: n })).filter((x) => x.count > 0);
+        s.counters = list.length ? list : [{ type: 0, count: c.counters }];
+      }
       const links = [...(c.equipTarget ? [c.equipTarget] : []), ...(c.targets ?? [])]
         .filter((l, i, all) => all.findIndex((o) => o.controller === l.controller && o.location === l.location && o.sequence === l.sequence) === i);
       if (links.length) s.links = links;
