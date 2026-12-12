@@ -2,7 +2,7 @@
 import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, Timer, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, StartOptions } from "../protocol.ts";
@@ -1051,7 +1051,7 @@ function LpBox({ label, lp, active, hand, player, turn, clock = null, clockTotal
   return (
     <div data-lp={player} className={`lp ${active ? "lp--active" : ""} ${delta ? (delta.value < 0 ? "lp--hit" : "lp--heal") : ""} ${clock !== null && thinking && clockLevel(clock, clockTotal || clock) === "danger" ? "lp--hurry" : ""}`}>
       <span className="lp__label">
-        {offline && <span className="lp__offline" title="Déconnecté" />}{label}{hand !== undefined && <small> · {hand} en main</small>}
+        {offline && <span className="lp__offline" title="Déconnecté" />}{label}{hand !== undefined && <small className="lp__hand">{hand} en main</small>}
       </span>
       {bubble && <span key={bubble.key} className="lp__bubble">{bubble.text}</span>}
       <div className="lp__main">
@@ -1060,7 +1060,10 @@ function LpBox({ label, lp, active, hand, player, turn, clock = null, clockTotal
       </div>
       {delta && <span key={delta.id} className="lp__delta">{delta.value > 0 ? "+" : "−"}{Math.abs(delta.value)}</span>}
       {active && <span key={turn} className="lp__turn">{turn}</span>}
-      <div className="lp__bar"><div style={{ width: `${Math.min(100, (lp / 8000) * 100)}%`, background: lp > 4000 ? "var(--good)" : lp > 2000 ? "var(--warn)" : "var(--bad)" }} /></div>
+      {/* Jauge en 10 segments de 800 LP (un segment entamé reste allumé tant qu'il reste des LP). */}
+      <div className="lp__bar" style={{ "--seg": lp > 4000 ? "var(--good)" : lp > 2000 ? "var(--warn)" : "var(--bad)" } as CSSProperties}>
+        {Array.from({ length: 10 }, (_, i) => <i key={i} className={i < Math.ceil(Math.min(8000, lp) / 800) ? "is-on" : ""} />)}
+      </div>
     </div>
   );
 }
