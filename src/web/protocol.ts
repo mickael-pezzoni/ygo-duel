@@ -184,6 +184,10 @@ export interface StartOptions {
    * les réponses de chacun (« coups », numérotés dans l'ordre du duel) passent par le serveur.
    */
   online?: { oppName: string };
+  /** Contre l'IA : chrono, secondes de réflexion par tour (absent ou 0 : sans chrono). */
+  timer?: number;
+  /** Début du duel (horodatage), pour sa durée dans l'historique. */
+  startedAt?: number;
 }
 
 export type ToWorker =
@@ -193,6 +197,8 @@ export type ToWorker =
   /** Partie en ligne : coup de l'adversaire (numéro dans l'ordre du duel). */
   | { type: "remoteMove"; index: number; response: DuelResponse }
   | { type: "setDelay"; aiDelay: number }
+  /** Contre l'IA : votre chrono est à zéro, vous perdez le duel. */
+  | { type: "timeout" }
   /** Replay : charge une partie enregistrée (options de départ, toutes les réponses données au moteur). */
   | { type: "replayLoad"; options: StartOptions; moves: DuelResponse[] }
   /** Replay : va à l'étape pos (animate : étape suivante, avec ses animations). */

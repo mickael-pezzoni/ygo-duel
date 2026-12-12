@@ -31,6 +31,10 @@ export interface MatchSummary {
   replay: boolean;
   /** Jeton du lien de partage (null : pas encore partagé). */
   shared?: string | null;
+  /** Durée du duel en secondes (null : partie enregistrée avant qu'on la mesure). */
+  duration: number | null;
+  /** Chrono : secondes de réflexion par tour (0 : sans chrono). */
+  timer: number;
 }
 
 export interface ReplayData {
@@ -66,7 +70,7 @@ export const shareUrl = (token: string, turn?: number) =>
   `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}/r/${token}${turn && turn > 1 ? `?turn=${turn}` : ""}`;
 
 /** Duel contre l'IA terminé : ajouté à l'historique du compte (échec silencieux : l'historique n'est pas vital). */
-export function recordAiMatch(options: StartOptions, result: DuelResult, moves: DuelResponse[], format: FormatId | undefined) {
+export function recordAiMatch(options: StartOptions, result: DuelResult, moves: DuelResponse[], format: FormatId | undefined, timedOut = false) {
   const me = options.goFirst ? 0 : 1;
   const replay: ReplayData = {
     v: 1, seed: options.seed, goFirst: options.goFirst, rules: options.rules, format,
@@ -76,7 +80,8 @@ export function recordAiMatch(options: StartOptions, result: DuelResult, moves: 
     method: "POST",
     json: {
       ai: options.ai, result: result.winner === null ? "draw" : result.winner === me ? "win" : "loss",
-      reason: result.turnLimitReached ? "turns" : "duel", format, turns: result.turns, myLp: result.lp[me], oppLp: result.lp[1 - me], replay,
+      reason: timedOut ? "timeout" : result.turnLimitReached ? "turns" : "duel", format, timer: options.timer ?? 0,
+      duration: options.startedAt ? Math.round((Date.now() - options.startedAt) / 1000) : undefined, turns: result.turns, myLp: result.lp[me], oppLp: result.lp[1 - me], replay,
     },
   }).catch((err) => console.warn("historique : partie non enregistrée", err));
 }
@@ -91,6 +96,13 @@ export function replayOptions(r: ReplayData, kind: MatchKind): { options: StartO
     online: kind === "online" ? { oppName: r.oppName } : undefined,
   };
   return { options, moves: r.moves.map(decodeMove) };
+}
+
+/** Durée lisible : « 42 s », « 12 min », « 1 h 05 ». */
+export function durationText(s: number): string {
+  if (s < 60) return `${s} s`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
 }
 
 export const AI_LABEL: Record<string, string> = { heuristic: "IA Stratège", random: "IA Débutant" };

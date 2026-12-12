@@ -190,6 +190,7 @@
 .hist__listhead select { height: 34px; }
 .hist__scroll { overflow-x: auto; }
 .hist__none { padding: 24px 16px; color: var(--soft); margin: 0; }
+.htimer { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--edge); font-size: 11px; color: var(--gold); white-space: nowrap; }
 .hpager { padding: 10px 16px; border-top: 1px solid var(--edge); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .hpager__info { color: var(--soft); font-size: 13px; }
 .hpager__btns { display: flex; align-items: center; gap: 4px; }

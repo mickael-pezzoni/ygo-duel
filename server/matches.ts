@@ -37,11 +37,16 @@ export const MATCH_SCHEMA = [
     opp_lp INTEGER,
     played_at INTEGER NOT NULL,
     replay TEXT,
-    share_token TEXT
+    share_token TEXT,
+    duration INTEGER,
+    timer INTEGER
   )`,
   "CREATE INDEX IF NOT EXISTS matches_user ON matches (user_id, played_at)",
   "CREATE UNIQUE INDEX IF NOT EXISTS matches_share ON matches (share_token)",
 ];
+
+/** Colonnes ajoutées après la création de la table (bases déjà créées) : ajoutées si elles manquent. */
+const MATCH_COLUMNS_ADDED = ["duration INTEGER", "timer INTEGER"];
 
 /** Parties gardées par compte (les plus anciennes partent). */
 const MAX_MATCHES = 500;
@@ -85,6 +90,10 @@ export interface MatchInsert {
   turns: number | null;
   myLp: number | null;
   oppLp: number | null;
+  /** Durée du duel, en secondes. */
+  duration: number | null;
+  /** Chrono : secondes de réflexion par tour (0 : sans chrono). */
+  timer: number;
   replay: ReplayData | null;
 }
 
@@ -92,7 +101,11 @@ let prepared: Promise<void> | null = null;
 /** Tables créées une fois par instance (le Worker et chaque salle de partie peuvent y écrire les premiers). */
 export function prepareMatches(db: Db): Promise<void> {
   if (!prepared) {
-    prepared = (async () => { for (const sql of MATCH_SCHEMA) await db.run(sql); })();
+    prepared = (async () => {
+      for (const sql of MATCH_SCHEMA) await db.run(sql);
+      const have = new Set((await db.all<{ name: string }>("PRAGMA table_info(matches)")).map((c) => c.name));
+      for (const col of MATCH_COLUMNS_ADDED) if (!have.has(col.split(" ")[0]!)) await db.run(`ALTER TABLE matches ADD COLUMN ${col}`);
+    })();
     prepared.catch(() => { prepared = null; });
   }
   return prepared;
@@ -102,10 +115,11 @@ export async function insertMatch(db: Db, m: MatchInsert): Promise<number | null
   await prepareMatches(db);
   const replay = m.replay ? JSON.stringify(m.replay) : null;
   const row = await db.get<{ id: number }>(
-    `INSERT INTO matches (user_id, kind, opponent, opponent_user, result, reason, my_deck, opp_deck, format, went_first, turns, my_lp, opp_lp, played_at, replay)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    `INSERT INTO matches (user_id, kind, opponent, opponent_user, result, reason, my_deck, opp_deck, format, went_first, turns, my_lp, opp_lp, played_at, replay, duration, timer)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     m.userId, m.kind, m.opponent.slice(0, 40), m.opponentUser, m.result, m.reason, m.myDeck.slice(0, 80), m.oppDeck.slice(0, 80),
-    m.format, m.wentFirst ? 1 : 0, m.turns, m.myLp, m.oppLp, Date.now(), replay && replay.length <= MAX_REPLAY ? replay : null);
+    m.format, m.wentFirst ? 1 : 0, m.turns, m.myLp, m.oppLp, Date.now(), replay && replay.length <= MAX_REPLAY ? replay : null,
+    m.duration, m.timer);
   // Au-delà de MAX_MATCHES : les plus anciennes disparaissent.
   await db.run(
     `DELETE FROM matches WHERE user_id = ? AND id NOT IN (SELECT id FROM matches WHERE user_id = ? ORDER BY played_at DESC LIMIT ${MAX_MATCHES})`,
@@ -116,18 +130,18 @@ export async function insertMatch(db: Db, m: MatchInsert): Promise<number | null
 interface MatchRow {
   id: number; kind: MatchKind; opponent: string; opponent_user: number | null; result: MatchResult; reason: MatchReason;
   my_deck: string; opp_deck: string; format: string | null; went_first: number; turns: number | null; my_lp: number | null;
-  opp_lp: number | null; played_at: number; has_replay: number; share_token: string | null;
+  opp_lp: number | null; played_at: number; has_replay: number; share_token: string | null; duration: number | null; timer: number | null;
 }
 
 const summary = (r: MatchRow) => ({
   id: r.id, kind: r.kind, opponent: r.opponent, result: r.result, reason: r.reason, myDeck: r.my_deck, oppDeck: r.opp_deck,
   format: r.format, wentFirst: !!r.went_first, turns: r.turns, myLp: r.my_lp, oppLp: r.opp_lp, playedAt: r.played_at, replay: !!r.has_replay,
-  shared: r.share_token,
+  shared: r.share_token, duration: r.duration, timer: r.timer ?? 0,
 });
 
 /** Colonnes du résumé d'une partie (table nommée m dans les requêtes). */
 const COLUMNS = `m.id, m.kind, m.opponent, m.opponent_user, m.result, m.reason, m.my_deck, m.opp_deck, m.format, m.went_first, m.turns,
-  m.my_lp, m.opp_lp, m.played_at, m.replay IS NOT NULL AS has_replay, m.share_token`;
+  m.my_lp, m.opp_lp, m.played_at, m.replay IS NOT NULL AS has_replay, m.share_token, m.duration, m.timer`;
 
 // --- Vérification d'un duel contre l'IA envoyé par le navigateur ---
 
@@ -212,13 +226,14 @@ export function matchesService(acc: Accounts): App {
         const body = await readJson(req, MAX_REPLAY + 16 * 1024);
         const ai = body?.ai === "heuristic" || body?.ai === "random" ? body.ai : null;
         const result = RESULTS.find((x) => x === body?.result) ?? null;
-        const reason = body?.reason === "turns" ? "turns" : "duel";
+        const reason = body?.reason === "turns" || body?.reason === "timeout" ? body.reason : "duel";
         const replay = cleanReplay(body?.replay);
         if (!ai || !result || !replay) return json(400, { error: "Partie invalide" });
         const id = await insertMatch(d, {
           userId: user.id, kind: "ai", opponent: ai, opponentUser: null, result, reason,
           myDeck: replay.myDeck.name, oppDeck: replay.oppDeck.name, format: str(body?.format, 20), wentFirst: replay.goFirst,
-          turns: int(body?.turns, 0, 10_000), myLp: int(body?.myLp, 0, 10_000_000), oppLp: int(body?.oppLp, 0, 10_000_000), replay,
+          turns: int(body?.turns, 0, 10_000), myLp: int(body?.myLp, 0, 10_000_000), oppLp: int(body?.oppLp, 0, 10_000_000),
+          duration: int(body?.duration, 0, 7 * 86_400), timer: int(body?.timer, 0, 3600) ?? 0, replay,
         });
         return json(200, { id });
       }

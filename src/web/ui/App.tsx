@@ -37,7 +37,8 @@ import { hoverFilter, installTouch, setZoomActions, usingTouch, type ZoomAction 
 import { useRoute } from "./router.ts";
 import { install, useInstall } from "../pwa.ts";
 import { FORMATS, formatInfo, RULES_LABEL } from "../formats.ts";
-import { EMOTES, type EndReason } from "../online/net.ts";
+import { EMOTES, TIMERS, type EndReason } from "../online/net.ts";
+import { useTurnClock } from "./turnClock.ts";
 
 /** Délai avant de pouvoir réclamer la victoire contre un adversaire déconnecté (comme le serveur). */
 const DISCONNECT_GRACE = 60_000;
@@ -53,7 +54,7 @@ installTouch();
 
 export function App() {
   const duel = useDuel();
-  const { state, start, endCoin, resume, currentOptions, finishedMoves, respond, setDelay, backToSetup, requestCatalog, requestCards } = duel;
+  const { state, start, endCoin, resume, currentOptions, finishedMoves, respond, setDelay, timeout, backToSetup, requestCatalog, requestCards } = duel;
   const account = useAccount();
   /** Partie en ligne ouverte (pour y revenir depuis les autres onglets pendant un duel). */
   const [partyCode, setPartyCode] = useState<string | null>(null);
@@ -80,13 +81,21 @@ export function App() {
   const toSetup = () => { backToSetup(); navigate({ page: "setup" }); };
   // Duel contre l'IA terminé : ajouté à l'historique du compte (une fois par duel), avec de quoi le revoir.
   const recorded = useRef<StartOptions | null>(null);
+  /** Duel contre l'IA perdu au chrono. */
+  const [timedOut, setTimedOut] = useState(false);
   useEffect(() => {
     if (state.status !== "ended" || state.online || !state.result || account.status !== "user") return;
     const options = currentOptions(), moves = finishedMoves();
     if (!options || !moves || recorded.current === options) return;
     recorded.current = options;
-    void recordAiMatch(options, state.result, moves, undefined);
+    void recordAiMatch(options, state.result, moves, undefined, timedOut);
   }, [state.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Chrono contre l'IA (si choisi) : à zéro, le duel est perdu.
+  const aiTimer = !state.online ? currentOptions()?.timer ?? 0 : 0;
+  const aiClock = useTurnClock(aiTimer, !state.online && (state.status === "playing" || state.status === "ended") ? state : null, {
+    mine: () => { setTimedOut(true); timeout(); },
+    opp: () => {},
+  });
   const [speed, setSpeed] = useState(1);
   const [manualZones, setManualZones] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -95,7 +104,8 @@ export function App() {
   const lastOptions = useRef<StartOptions | null>(null);
 
   const launch = (options: Omit<StartOptions, "seed" | "aiDelay">) => {
-    const full = { ...options, seed: Math.floor(Math.random() * 2 ** 31), aiDelay: SPEEDS[speed]!.delay };
+    const full = { ...options, seed: Math.floor(Math.random() * 2 ** 31), aiDelay: SPEEDS[speed]!.delay, startedAt: Date.now() };
+    setTimedOut(false);
     lastOptions.current = full;
     start(full);
     navigate({ page: "duel" });
@@ -201,6 +211,7 @@ export function App() {
             if (options) launch(options);
           }}
           onSetup={toSetup}
+          aiClock={{ me: aiClock.me, timedOut }}
         />
       )}
       {route.page === "history" && state.status !== "loading" && <HistoryPage navigate={navigate} />}
@@ -324,7 +335,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 }
 
 /** Derniers choix de l'écran « Contre l'IA » (decks, qui commence, niveau). */
-export interface SetupPrefs { myDeck: string; oppDeck: string; first: "yes" | "no" | "random"; ai: PlayerKind }
+export interface SetupPrefs { myDeck: string; oppDeck: string; first: "yes" | "no" | "random"; ai: PlayerKind; /** Chrono par tour, en secondes (0 : sans). */ timer: number }
 const SETUP_KEY = "ygo.setup";
 
 function saveSetupPrefs(p: SetupPrefs) {
@@ -359,7 +370,9 @@ export function setupPrefs(all: DeckInfo[], builtIn: DeckInfo[], custom: DeckInf
   const oppDeck = exists(saved.oppDeck) ? saved.oppDeck : aiDeckFor(myDeck, builtIn[1]?.id ?? builtIn[0]?.id ?? "");
   const first = saved.first === "yes" || saved.first === "no" ? saved.first : "random";
   const ai: PlayerKind = saved.ai === "random" ? "random" : "heuristic";
-  return { myDeck, oppDeck, first, ai, saved: exists(saved.myDeck) && exists(saved.oppDeck) };
+  // Sans chrono par défaut.
+  const timer = TIMERS.some((t) => t.value === saved.timer) ? saved.timer! : 0;
+  return { myDeck, oppDeck, first, ai, timer, saved: exists(saved.myDeck) && exists(saved.oppDeck) };
 }
 
 /** Options du duel à partir des choix : règles du format de votre deck. */
@@ -372,6 +385,7 @@ export function startOptions(all: DeckInfo[], p: SetupPrefs): Omit<StartOptions,
     myDeck: toChoice(p.myDeck), oppDeck: toChoice(p.oppDeck), ai: p.ai,
     rules: formatInfo(all.find((x) => x.id === p.myDeck)?.format).rules,
     goFirst: p.first === "random" ? Math.random() < 0.5 : p.first === "yes", coinToss: p.first === "random",
+    ...(p.timer ? { timer: p.timer } : {}),
   };
 }
 
@@ -389,6 +403,7 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
   const setMyDeck = (id: string) => { setMine(id); setOppDeck((cur) => aiDeckFor(id, cur)); };
   const [first, setFirst] = useState<"yes" | "no" | "random">(saved.first);
   const [ai, setAi] = useState<PlayerKind>(saved.ai);
+  const [timer, setTimer] = useState(saved.timer);
 
   // Règles du duel : celles du format de votre deck.
   const myFormat = formatInfo(all.find((x) => x.id === myDeck)?.format);
@@ -428,6 +443,8 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
           options={[["random", "Pile ou face"], ["yes", "Moi d'abord"], ["no", "L'IA d'abord"]]} />
         <Segmented<PlayerKind> label="Adversaire" value={ai} onChange={setAi}
           options={[["heuristic", "Stratège"], ["random", "Débutant"]]} />
+        <Segmented<string> label="Chrono par tour" value={String(timer)} onChange={(v) => setTimer(Number(v))}
+          options={TIMERS.map((t) => [String(t.value), t.value ? t.label : "Sans chrono"])} />
       </div>
       {/* Toujours présent (masqué si inutile) : son apparition ne doit pas décaler l'écran. */}
       <p className="setup__format" style={myFormat.id !== oppFormat.id ? undefined : { visibility: "hidden" }}>
@@ -436,7 +453,7 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
       {error && <p className="setup__error"><TriangleAlert {...ICON} /> {error}</p>}
       <button className="duelbtn" onClick={() => {
         // Choix gardés pour le prochain passage (et le « Rejouer » de l'accueil).
-        const prefs: SetupPrefs = { myDeck, oppDeck, first, ai };
+        const prefs: SetupPrefs = { myDeck, oppDeck, first, ai, timer };
         saveSetupPrefs(prefs);
         onStart(startOptions(all, prefs));
       }}>Duel !</button>
@@ -493,8 +510,10 @@ export interface OnlineDuel {
   onLeave(): void;
 }
 
-export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZones, online, replay }: {
+export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZones, online, replay, aiClock }: {
   online?: OnlineDuel;
+  /** Contre l'IA avec chrono : votre temps restant pour ce tour, et duel perdu au temps. */
+  aiClock?: { me: number | null; timedOut: boolean };
   /** Replay : noms affichés, journal complet de la partie (lignes cliquables pour y aller). */
   replay?: { me: string; opp: string; log: LogEntry[]; pick: LogPick };
   /** Fin de l'animation du pile ou face du début. */
@@ -815,7 +834,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
         </div>
         <div className="lpcorner lpcorner--me">
           <LpBox player={me} label={replay?.me ?? "Vous"} lp={board.players[me].lp} active={myTurn} turn={`Tour ${board.turn} · ${replay ? `${replay.me} joue` : "à vous"}`}
-            clock={online?.clock.me ?? null} thinking={!!online && !!request} bubble={online?.bubbles.me ?? null} />
+            clock={online?.clock.me ?? aiClock?.me ?? null} thinking={(!!online || aiClock?.me != null) && !!request} bubble={online?.bubbles.me ?? null} />
           {online && state.status === "playing" && <OnlineBar online={online} />}
         </div>
         {online && !online.oppOnline && state.status === "playing" && <NetBanner online={online} />}
@@ -928,6 +947,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
         <div className="overlay">
           <div className={`overlay__box result ${state.result.winner === null ? "result--draw" : state.result.winner === me ? "result--win" : "result--lose"}`}>
             <h2>{state.result.winner === null ? "Match nul" : state.result.winner === me ? "Victoire !" : "Défaite"}</h2>
+            {aiClock?.timedOut && <p>Temps écoulé : votre chrono est arrivé à zéro.</p>}
             <p>Tour {state.result.turns} · LP {state.result.lp[me]} contre {state.result.lp[opp]}</p>
             <div className="prompt__buttons">
               <button className="btn btn--primary" onClick={onReplay}><RotateCcw {...ICON} />Rejouer</button>

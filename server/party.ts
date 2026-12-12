@@ -73,6 +73,8 @@ export interface RoomState {
   createdAt: number;
   /** Tour et LP (par place) du duel en cours, tels que les navigateurs les voient : pour l'historique. */
   stats?: { turn: number; lp: [number, number] } | null;
+  /** Début du duel en cours (horodatage) : pour sa durée dans l'historique. */
+  startedAt?: number;
 }
 
 export interface Identity { token: string; name: string; userId: number | null }
@@ -409,6 +411,7 @@ export class PartyRoom {
     s.status = "playing";
     s.result = null;
     s.stats = null;
+    s.startedAt = Date.now();
     s.rematch = [false, false];
     for (const x of s.seats) if (x) x.ready = false;
     await this.env.store.clearMoves();
@@ -443,6 +446,7 @@ export class PartyRoom {
         result: winner === null ? "draw" : winner === seat ? "win" : "loss", reason: reason as MatchReason,
         myDeck: me.deck!.name, oppDeck: opp.deck!.name, format: s.settings.format, wentFirst: g.first === seat,
         turns: s.stats?.turn ?? null, myLp: s.stats?.lp[seat] ?? null, oppLp: s.stats?.lp[1 - seat] ?? null,
+        duration: s.startedAt ? Math.round((Date.now() - s.startedAt) / 1000) : null, timer: s.settings.timer,
         replay: {
           v: 1, seed: g.seed, goFirst: g.first === seat, format: s.settings.format,
           myDeck: deck(me.deck!), oppDeck: deck(opp.deck!), oppName: opp.name, moves,

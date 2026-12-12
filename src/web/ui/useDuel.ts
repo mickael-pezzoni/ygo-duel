@@ -289,6 +289,8 @@ export function useDuel() {
   /** Demande le texte complet de cartes (pour le détail), si on ne l'a pas déjà. */
   const requestCards = useCallback((codes: number[]) => send({ type: "cardInfo", codes }), []);
   const setDelay = useCallback((aiDelay: number) => send({ type: "setDelay", aiDelay }), []);
+  /** Contre l'IA : chrono à zéro, le duel est perdu. */
+  const timeout = useCallback(() => send({ type: "timeout" }), []);
   const backToSetup = useCallback(() => {
     saved.current = null;
     clearSavedDuel();
@@ -322,7 +324,7 @@ export function useDuel() {
   const setSpeed = useCallback((v: number) => { speed.current = v; }, []);
 
   return {
-    state, start, startOnline, endCoin, remoteMove, forceEnd, resume, currentOptions, finishedMoves, respond, setDelay, backToSetup,
+    state, start, startOnline, endCoin, remoteMove, forceEnd, resume, currentOptions, finishedMoves, respond, setDelay, timeout, backToSetup,
     requestCatalog, requestCards, loadReplay, seekReplay, revealReplay, setSpeed,
   };
 }

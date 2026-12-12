@@ -1,9 +1,9 @@
 /** Historique des parties (compte connecté) : filtres, bilan, liste avec replays, statistiques. */
-import { ChevronLeft, ChevronRight, History as HistoryIcon, LogIn, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, History as HistoryIcon, LogIn, Play, Timer } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ICON } from "./icons.tsx";
 import { openLogin, useAccount } from "./account.ts";
-import { fetchMatches, opponentLabel, type MatchSummary } from "./history.ts";
+import { durationText, fetchMatches, opponentLabel, type MatchSummary } from "./history.ts";
 import type { Route } from "./router.ts";
 
 type KindFilter = "all" | "ai" | "online";
@@ -121,6 +121,7 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
               <span className="hkpi__label">Taux de victoire</span>
               <b className="hkpi__big hkpi__big--gold">{stats.total ? `${pct(stats.wins, stats.total)} %` : "—"}</b>
               <div className="hbar"><div style={{ width: `${pct(stats.wins, stats.total)}%` }} /></div>
+              <span className="hkpi__text">{stats.first.n ? `En commençant : ${pct(stats.first.w, stats.first.n)} %` : " "}</span>
             </div>
             <div className="hkpi">
               <span className="hkpi__label">Série en cours</span>
@@ -129,9 +130,10 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
             </div>
             <div className="hkpi">
               <span className="hkpi__label">Durée moyenne</span>
-              <b className="hkpi__big">{stats.avgTurns === null ? "—" : `${stats.avgTurns} tours`}</b>
+              <b className="hkpi__big">{stats.avgDuration === null ? (stats.avgTurns === null ? "—" : `${stats.avgTurns} tours`) : durationText(stats.avgDuration)}</b>
               <span className="hkpi__text">
-                {stats.first.n ? `En commençant : ${pct(stats.first.w, stats.first.n)} % de victoires` : " "}
+                {[stats.avgDuration !== null && stats.avgTurns !== null ? `${stats.avgTurns} tours` : null,
+                  stats.longest !== null ? `la plus longue : ${durationText(stats.longest)}` : null].filter(Boolean).join(" · ") || " "}
               </span>
             </div>
           </section>
@@ -152,7 +154,7 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
                   <table className="htable">
                     <thead><tr>
                       <th scope="col">Résultat</th><th scope="col">Adversaire</th><th scope="col">Decks</th>
-                      <th scope="col">Tours</th><th scope="col">Fin</th><th scope="col">Date</th><th scope="col"><span className="sr-only">Replay</span></th>
+                      <th scope="col">Tours</th><th scope="col">Durée</th><th scope="col">Fin</th><th scope="col">Date</th><th scope="col"><span className="sr-only">Replay</span></th>
                     </tr></thead>
                     <tbody>
                       {rows.map((m) => (
@@ -161,6 +163,10 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
                           <td><div className="hcell"><b>{opponentLabel(m)}</b><span className={`hkind hkind--${m.kind}`}>{m.kind === "ai" ? "IA" : "Joueur en ligne"}</span></div></td>
                           <td><div className="hcell"><span><i className="hdot hdot--me" />{m.myDeck}</span><span className="hcell__soft"><i className="hdot hdot--opp" />{m.oppDeck}</span></div></td>
                           <td>{m.turns ?? "—"}</td>
+                          <td className="hcell__soft">
+                            {m.duration === null ? "—" : durationText(m.duration)}
+                            {m.timer > 0 && <span className="htimer" title={`Chrono : ${durationText(m.timer)} par tour`}><Timer size={11} aria-hidden />{durationText(m.timer)}</span>}
+                          </td>
                           <td className="hcell__soft">{endText(m)}</td>
                           <td className="hcell__soft">{dateText(m.playedAt)}</td>
                           <td>{m.replay && <button className="hreplay" onClick={() => navigate({ page: "replay", id: m.id, token: null })}><Play size={12} aria-hidden />Revoir</button>}</td>
@@ -249,6 +255,7 @@ function computeStats(list: MatchSummary[]) {
   let best = 0, run = 0;
   for (const m of [...recent].reverse()) { run = m.result === "win" ? run + 1 : 0; best = Math.max(best, run); }
   const withTurns = list.filter((m) => m.turns !== null);
+  const timed = list.filter((m) => m.duration !== null);
   const first = list.filter((m) => m.wentFirst);
   const group = (key: (m: MatchSummary) => string) => {
     const map = new Map<string, { label: string; w: number; n: number }>();
@@ -273,6 +280,8 @@ function computeStats(list: MatchSummary[]) {
   return {
     total: list.length, wins, losses, draws: list.length - wins - losses, streak, best,
     avgTurns: withTurns.length ? Math.round(withTurns.reduce((s, m) => s + m.turns!, 0) / withTurns.length) : null,
+    avgDuration: timed.length ? Math.round(timed.reduce((s, m) => s + m.duration!, 0) / timed.length) : null,
+    longest: timed.length ? Math.max(...timed.map((m) => m.duration!)) : null,
     first: { n: first.length, w: first.filter((m) => m.result === "win").length },
     byOpponent: group((m) => (m.kind === "ai" ? opponentLabel(m) : "Joueurs en ligne")),
     byDeck: group((m) => m.myDeck).slice(0, 6),

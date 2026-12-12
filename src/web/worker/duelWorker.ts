@@ -128,6 +128,7 @@ async function handle(msg: ToWorker) {
     else if (msg.type === "replaySeek") seekReplay(msg.pos, msg.animate);
     else if (msg.type === "replayReveal") revealReplay(msg.on);
     else if (msg.type === "setDelay") { if (game) game.options.aiDelay = msg.aiDelay; }
+    else if (msg.type === "timeout") timeoutGame();
     else if (msg.type === "catalog") post({ type: "catalog", cards: catalog() });
     else if (msg.type === "cardInfo") post({ type: "cards", cards: msg.codes.map(cardMeta).filter((c): c is CardMeta => c !== null) });
     else if (msg.type === "respond") {
@@ -293,6 +294,18 @@ function play(g: Game, response: DuelResponse, mine: boolean) {
   respond(g, response);
   const index = g.moves++;
   if (g.online && mine && !g.resuming) post({ type: "move", index, response });
+}
+
+/** Contre l'IA : temps écoulé, l'humain perd. Le duel s'arrête là (le replay s'arrête au dernier coup joué). */
+function timeoutGame() {
+  const g = game;
+  if (!g || g.online || !g.session.request) return;
+  game = null;
+  endResume(g);
+  const f = flush(g);
+  const lp: [number, number] = [f.board.players[0].lp, f.board.players[1].lp];
+  post({ type: "end", ...f, result: { winner: (1 - g.me) as 0 | 1, reason: null, turnLimitReached: false, turns: f.board.turn, lp, decisions: 0, retries: 0 }, moves: g.record });
+  g.session.close();
 }
 
 /** Fait avancer le duel : l'IA joue (avec une pause par action), puis on rend la main à l'humain. */
