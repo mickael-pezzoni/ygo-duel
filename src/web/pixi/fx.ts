@@ -889,6 +889,35 @@ async function shuffleFx(s: BoardScene, player: number, t: T) {
   }));
 }
 
+/**
+ * Cartes qui se regroupent en un point puis regagnent leur place (main mélangée, cartes posées mélangées).
+ * On déplace leur position voulue : la scène les fait glisser, et la remet d'elle-même si le plateau change.
+ */
+async function gather(s: BoardScene, keys: string[], to: Pt | null, t: T) {
+  const nodes = keys.map((k) => s.nodes.get(k)).filter((n): n is CardNode => !!n && n.hiddenBy === 0);
+  if (nodes.length < 2) return;
+  const c = to ?? { x: nodes.reduce((a, n) => a + n.target.x, 0) / nodes.length, y: nodes.reduce((a, n) => a + n.target.y, 0) / nodes.length };
+  sfx("shuffle");
+  const saved = nodes.map((n) => ({ ...n.target }));
+  const moved = nodes.map((n, i) => (n.target = { ...n.target, x: c.x + (i - (nodes.length - 1) / 2) * 3, y: c.y }));
+  await wait(t(260));
+  // Remises à leur place, sauf celles que le plateau a déjà replacées entre-temps.
+  nodes.forEach((n, i) => { if (n.target === moved[i]) n.target = saved[i]!; });
+  await wait(t(240));
+}
+
+/** Deck et Cimetière échangés : une carte de chaque pile part vers l'autre. */
+async function pileSwapFx(s: BoardScene, player: number, graveTop: number, t: T) {
+  const rd = rectOf(s, { controller: player, location: OcgLocation.DECK, sequence: 0 });
+  const rg = rectOf(s, { controller: player, location: OcgLocation.GRAVE, sequence: 0 });
+  if (!rd || !rg) return;
+  sfx("slide");
+  await Promise.all([
+    fly(s, 0, true, mid(rd), mid(rg), t(520), { fromFaceDown: true }),
+    fly(s, graveTop, !graveTop, mid(rg), mid(rd), t(520), { fromFaceDown: !graveTop }),
+  ]);
+}
+
 function counterFx(s: BoardScene, ref: FxRef, delta: number, t: T) {
   const r = rectOf(s, ref);
   if (!r) return;
@@ -1630,6 +1659,17 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           break;
         case "shuffle":
           await shuffleFx(s, e.player, t);
+          break;
+        case "handShuffle": {
+          const n = s.props!.board.players[e.player as 0 | 1].hand.length;
+          await gather(s, Array.from({ length: n }, (_, i) => slotKey(e.player, OcgLocation.HAND, i)), null, t);
+          break;
+        }
+        case "setShuffle":
+          await gather(s, e.cards.map(refId), null, t);
+          break;
+        case "pileSwap":
+          await pileSwapFx(s, e.player, e.graveTop, t);
           break;
         case "counter":
           counterFx(s, e.at, e.delta, t);

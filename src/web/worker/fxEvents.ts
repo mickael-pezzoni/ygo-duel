@@ -53,13 +53,39 @@ const onField = (location: number) => (location & ~OcgLocation.OVERLAY & ON_FIEL
  */
 export class FxTranslator {
   private pending: SummonStyle | null = null;
+  /** LP suivis ici : LPUPDATE donne la nouvelle valeur, l'animation montre l'écart. */
+  private readonly lp: [number, number];
+  /** Code de la carte du dessus de chaque Cimetière (pour l'échange Deck / Cimetière). */
+  private readonly grave: [number[], number[]] = [[], []];
 
   /** me : le joueur humain (seules les cartes qu'on lui montre sont révélées à l'écran). */
-  constructor(private readonly me: number) {}
+  constructor(private readonly me: number, startingLP = 8000) {
+    this.lp = [startingLP, startingLP];
+  }
+
+  /** Tient à jour les LP et le Cimetière vus par l'animation. */
+  private track(msg: DuelMessage) {
+    switch (msg.type) {
+      case OcgMessageType.DAMAGE:
+      case OcgMessageType.PAY_LPCOST:
+        this.lp[msg.player as 0 | 1] = Math.max(0, this.lp[msg.player as 0 | 1] - msg.amount);
+        break;
+      case OcgMessageType.RECOVER:
+        this.lp[msg.player as 0 | 1] += msg.amount;
+        break;
+      case OcgMessageType.MOVE: {
+        const { from, to } = msg;
+        if (from.location === OcgLocation.GRAVE) this.grave[from.controller as 0 | 1].splice(from.sequence, 1);
+        if (to.location === OcgLocation.GRAVE) this.grave[to.controller as 0 | 1].splice(to.sequence, 0, msg.card);
+        break;
+      }
+    }
+  }
 
   /** Les événements visuels de ce message (souvent aucun, parfois deux : échange de contrôle). */
   translate(msg: DuelMessage): FxEvent[] {
     const fx = this.one(msg);
+    this.track(msg);
     return !fx ? [] : Array.isArray(fx) ? fx : [fx];
   }
 
@@ -86,6 +112,19 @@ export class FxTranslator {
       const owner = msg.cards[0]?.controller;
       if (!codes.length || (msg.player !== this.me && owner !== this.me)) return null;
       return { kind: "reveal", player: owner!, codes };
+    }
+    if (msg.type === OcgMessageType.LPUPDATE) {
+      // LP fixés par un effet (« vos LP deviennent… ») : montrés comme un dégât ou un soin.
+      const p = msg.player as 0 | 1;
+      const delta = msg.lp - this.lp[p];
+      this.lp[p] = msg.lp;
+      return delta ? { kind: "lp", player: p, delta } : null;
+    }
+    if (msg.type === OcgMessageType.SWAP_GRAVE_DECK) {
+      const p = msg.player as 0 | 1;
+      const graveTop = this.grave[p].at(-1) ?? 0;
+      this.grave[p] = []; // le nouveau Cimetière (l'ancien Deck) n'est pas connu ici
+      return { kind: "pileSwap", player: p, graveTop };
     }
     if (msg.type === OcgMessageType.SWAP) {
       // Échange de contrôle de deux monstres : les deux cartes traversent le terrain en même temps.
@@ -174,6 +213,16 @@ function fxFor(msg: DuelMessage, me: number): FxEvent | null {
       return { kind: "equip", card: ref(msg.card), target: ref(msg.target) };
     case OcgMessageType.SHUFFLE_DECK:
       return { kind: "shuffle", player: msg.player };
+    case OcgMessageType.SHUFFLE_HAND:
+      return msg.cards.length > 1 ? { kind: "handShuffle", player: msg.player } : null;
+    case OcgMessageType.SHUFFLE_SET_CARD: {
+      const cards = msg.cards.map((c) => ref(c.to)).filter((c) => c.location);
+      return cards.length > 1 ? { kind: "setShuffle", cards } : null;
+    }
+    case OcgMessageType.DECK_TOP:
+      // Carte du dessus du Deck face recto (Deck retourné…) : publique, montrée aux deux joueurs.
+      if (!msg.code || !(msg.position & OcgPosition.FACEUP) || msg.count !== 0) return null;
+      return { kind: "reveal", player: msg.player, codes: [msg.code] };
     case OcgMessageType.ADD_COUNTER:
     case OcgMessageType.REMOVE_COUNTER:
       if (!onField(msg.location)) return null;
