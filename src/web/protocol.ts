@@ -144,7 +144,7 @@ export type MoveCause = "plain" | "spent" | "destroy" | "tribute" | "fusion" | "
 export type LogIcon =
   | "draw" | "summon" | "special" | "flip" | "set" | "activate" | "chain" | "negate" | "attack" | "destroy"
   | "damage" | "heal" | "cost" | "tribute" | "material" | "banish" | "grave" | "hand" | "deck" | "position"
-  | "control" | "random" | "counter" | "equip" | "xyz" | "win";
+  | "control" | "random" | "counter" | "equip" | "xyz" | "win" | "reveal";
 
 export interface LogEntry {
   /** Texte ; les noms de cartes sont entre « », dans l'ordre de `codes`. */

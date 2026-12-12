@@ -5,7 +5,7 @@
  * (maillons numérotés, conséquences d'un effet en retrait sous son activation).
  */
 import {
-  ArrowDownToLine, ArrowUpFromLine, Ban, ChevronDown, ChevronRight, ChevronUp, Coins, EyeOff, Flame, Ghost, HandHelping,
+  ArrowDownToLine, ArrowUpFromLine, Ban, ChevronDown, ChevronRight, ChevronUp, Coins, Eye, EyeOff, Flame, Ghost, HandHelping,
   Heart, Layers, Link2, PackagePlus, Repeat, RotateCcw, ScrollText, Shield, Skull, Sparkles, Star, Swords, Trophy, Undo2, Wand2, X, Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -16,7 +16,7 @@ const ICONS: Record<LogIcon, LucideIcon> = {
   draw: ArrowDownToLine, summon: Star, special: Sparkles, flip: RotateCcw, set: EyeOff, activate: Zap, chain: Link2,
   negate: Ban, attack: Swords, destroy: Skull, damage: Flame, heal: Heart, cost: Coins, tribute: HandHelping,
   material: Layers, banish: Ghost, grave: ArrowUpFromLine, hand: Undo2, deck: PackagePlus, position: Shield,
-  control: Repeat, random: Wand2, counter: Layers, equip: Link2, xyz: Layers, win: Trophy,
+  control: Repeat, random: Wand2, counter: Layers, equip: Link2, xyz: Layers, win: Trophy, reveal: Eye,
 };
 
 type OnHover = (code: number | null) => void;
