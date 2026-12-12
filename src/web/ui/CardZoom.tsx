@@ -4,6 +4,7 @@
 import { Link2, Pin, PinOff, Puzzle, X } from "lucide-react";
 import { useEffect } from "react";
 import { CardSheet } from "./CardSheet.tsx";
+import { CounterLine } from "./CounterLine.tsx";
 import { ICON } from "./icons.tsx";
 import type { CardIndex } from "./text.ts";
 import { closeZoom, useZoom, type ZoomAction } from "./touch.ts";
@@ -25,6 +26,7 @@ export function CardZoom({ cards }: { cards: CardIndex | null }) {
       <div className="cardzoom__box" onClick={(e) => e.stopPropagation()}>
         <button className="cardzoom__close" onClick={closeZoom} aria-label="Fermer"><X size={20} /></button>
         <CardSheet code={zoom.code} cards={cards} />
+        <CounterLine counters={zoom.counters} />
         {zoom.actions.length > 0 && (
           <div className="cardzoom__actions">
             {zoom.actions.map((a, i) => {

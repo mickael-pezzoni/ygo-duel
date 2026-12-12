@@ -32,7 +32,7 @@ import { recordAiMatch } from "./history.ts";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import { CardZoom } from "./CardZoom.tsx";
-import { counterColor, counterLabel } from "./counters.ts";
+import { CounterLine } from "./CounterLine.tsx";
 import { CoinToss } from "./CoinToss.tsx";
 import { hoverFilter, installTouch, setZoomActions, usingTouch, type ZoomAction } from "./touch.ts";
 import { useRoute } from "./router.ts";
@@ -915,13 +915,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
       {hoverShown && (
         <FloatingCard anchor={hoverAnchor.current}>
           <CardSheet code={hover} cards={cards} compact />
-          {!!hoverCounters?.length && (
-            <div className="hovercard__counters">
-              {hoverCounters.map((c) => (
-                <span key={c.type}><i style={{ background: `#${counterColor(c.type).toString(16).padStart(6, "0")}` }} />{counterLabel(c)}</span>
-              ))}
-            </div>
-          )}
+          <CounterLine counters={hoverCounters} />
           <div className="hovercard__hint">Clic droit : épingler, monstres liés…</div>
         </FloatingCard>
       )}
