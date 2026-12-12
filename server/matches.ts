@@ -229,11 +229,13 @@ export function matchesService(acc: Accounts): App {
         const reason = body?.reason === "turns" || body?.reason === "timeout" ? body.reason : "duel";
         const replay = cleanReplay(body?.replay);
         if (!ai || !result || !replay) return json(400, { error: "Partie invalide" });
+        // Contre l'IA, la durée n'a de sens qu'avec un chrono ; en ligne, elle est toujours mesurée (par la salle).
+        const timer = int(body?.timer, 0, 3600) ?? 0;
         const id = await insertMatch(d, {
           userId: user.id, kind: "ai", opponent: ai, opponentUser: null, result, reason,
           myDeck: replay.myDeck.name, oppDeck: replay.oppDeck.name, format: str(body?.format, 20), wentFirst: replay.goFirst,
           turns: int(body?.turns, 0, 10_000), myLp: int(body?.myLp, 0, 10_000_000), oppLp: int(body?.oppLp, 0, 10_000_000),
-          duration: int(body?.duration, 0, 7 * 86_400), timer: int(body?.timer, 0, 3600) ?? 0, replay,
+          timer, duration: timer ? int(body?.duration, 0, 7 * 86_400) : null, replay,
         });
         return json(200, { id });
       }

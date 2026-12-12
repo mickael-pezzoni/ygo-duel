@@ -115,7 +115,7 @@ Durable Object par partie (API d'hibernation). Routes : `server/parties.ts`.
 ### Historique des parties et replays
 
 Avec un compte : page « Historique » (`/historique`) avec les parties terminées (contre l'IA et en ligne), filtres
-(type d'adversaire, période, deck), bilan et statistiques (dont la durée des duels et le chrono choisi). Chaque partie se revoit sur le vrai plateau (`/replay/<id>` :
+(type d'adversaire, période, deck), bilan et statistiques (dont la durée des duels : toujours en ligne, contre l'IA seulement avec un chrono). Chaque partie se revoit sur le vrai plateau (`/replay/<id>` :
 lecture, pause, étape par étape, tour par tour, vitesse, cartes cachées de l'adversaire) et se partage par un lien
 (`/r/<jeton>`, lisible sans compte).
 

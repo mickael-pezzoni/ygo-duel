@@ -81,7 +81,8 @@ export function recordAiMatch(options: StartOptions, result: DuelResult, moves: 
     json: {
       ai: options.ai, result: result.winner === null ? "draw" : result.winner === me ? "win" : "loss",
       reason: timedOut ? "timeout" : result.turnLimitReached ? "turns" : "duel", format, timer: options.timer ?? 0,
-      duration: options.startedAt ? Math.round((Date.now() - options.startedAt) / 1000) : undefined, turns: result.turns, myLp: result.lp[me], oppLp: result.lp[1 - me], replay,
+      // Sans chrono, la durée ne veut rien dire (on peut réfléchir sans limite, reprendre plus tard) : pas mesurée.
+      duration: options.timer && options.startedAt ? Math.round((Date.now() - options.startedAt) / 1000) : undefined, turns: result.turns, myLp: result.lp[me], oppLp: result.lp[1 - me], replay,
     },
   }).catch((err) => console.warn("historique : partie non enregistrée", err));
 }
