@@ -168,9 +168,10 @@ Résultats (200 duels, limite 50 tours, 0 réponse refusée) :
 | heuristique vs heuristique | 48 / 52 ; J1 gagne ~80 % des duels (avantage du premier joueur) |
 | aléatoire vs aléatoire | 87 % de duels sans vainqueur à 50 tours |
 
-## IA par simulation (prototype, ligne de commande seulement)
+## IA par simulation (seule IA proposée dans le jeu)
 
-`SimulationPlayer` (`--a=simulation`) essaie chaque option des décisions importantes
+`SimulationPlayer` (`--a=simulation`) est l'adversaire du mode « Contre l'IA » (l'heuristique et
+l'aléatoire restent pour ses simulations et le banc d'essai). Elle essaie chaque option des décisions importantes
 (Main Phase, Battle Phase, chaîne, oui/non, choix d'une carte) sur une copie du moteur :
 instantané de la mémoire WebAssembly (`OcgcoreEngine.snapshot/restore`, ~17 Mo), suite
 jouée par l'IA heuristique pour les deux camps sur 2 débuts de tour (`--horizon`), note
