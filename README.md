@@ -195,14 +195,24 @@ la main, le deck et les cartes posées face verso de l'adversaire sont redistrib
 mélangé : elle ne profite pas de l'information cachée (`--cheat` pour comparer).
 Chaque option est jouée dans 2 tirages (`--worlds`), avec le même hasard pour toutes les options,
 et l'IA ne s'écarte du choix de l'heuristique que pour une avance nette (`--margin`, 500).
+La note (`evaluate.ts`) compte les points de vie de façon concave (une perte pèse plus quand
+on en a peu), les monstres selon leur position et leurs effets, la main, le cimetière, la fin
+de deck et la menace de coup fatal. `--plan-depth=1` essaie aussi les décisions suivantes du
+même tour (planification) : ~3× plus long, sans gain mesurable, donc désactivé par défaut.
+Renoncer à une attaque que l'heuristique ferait exige une avance de 3000 (`--skip-attack-margin`) :
+la peur de pièges imaginés dans les cartes posées adverses suffisait sinon à ne plus attaquer
+(sur 120 duels : 68 attaques abandonnées → 31, pour 140 victoires sur 180 au lieu de 142).
+`--evaluator=learned` remplace la note par la note apprise (`src/learning`, entraînée par `npm run selfplay` puis `scripts/export-eval-model.py` ). C'est la note
+utilisée dans le jeu (choix de Micka ; `?note=main` dans l'adresse pour l'ancienne) : 2× moins de
+cibles prises dans son propre camp, mais 131 victoires sur 180.
 
-Contre l'heuristique (100 duels, ~60 ms par décision simulée sous Node) :
+Contre l'heuristique (60 duels, ~70 ms par décision simulée sous Node) :
 
 | Decks | heuristique vs heuristique | simulation vs heuristique |
 |---|---|---|
-| dragons / elfes | 48 % | 55 % |
-| goat-control / goat-guerriers | 46 % | 82 % |
-| machines / guerriers | 47 % | 75 % |
+| dragons / elfes | 48 % | 67 % |
+| goat-control / goat-guerriers | 46 % | 83 % |
+| machines / guerriers | 47 % | 83 % |
 
 ## Structure
 
