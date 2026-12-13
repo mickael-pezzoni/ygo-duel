@@ -8,6 +8,7 @@
     "duel": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
     "bench": "tsx src/bench.ts",
+    "selfplay": "tsx src/learning/selfplay.ts",
     "build-web-data": "tsx scripts/build-web-data.ts",
     "dev": "npm run build-web-data && vite",
     "build": "npm run build-web-data && vite build",
