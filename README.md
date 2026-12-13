@@ -199,14 +199,20 @@ La note (`evaluate.ts`) compte les points de vie de façon concave (une perte p�
 on en a peu), les monstres selon leur position et leurs effets, la main, le cimetière, la fin
 de deck et la menace de coup fatal. `--plan-depth=1` essaie aussi les décisions suivantes du
 même tour (planification) : ~3× plus long, sans gain mesurable, donc désactivé par défaut.
+Renoncer à une attaque que l'heuristique ferait exige une avance de 3000 (`--skip-attack-margin`) :
+la peur de pièges imaginés dans les cartes posées adverses suffisait sinon à ne plus attaquer
+(sur 120 duels : 68 attaques abandonnées → 31, pour 140 victoires sur 180 au lieu de 142).
+`--evaluator=learned` remplace la note par la note apprise (`src/learning`, entraînée par `npm run selfplay` puis `scripts/export-eval-model.py` ; dans le
+jeu : `?note=apprise` dans l'adresse) : 2× moins de cibles prises dans son propre camp, mais
+131 victoires sur 180.
 
 Contre l'heuristique (60 duels, ~70 ms par décision simulée sous Node) :
 
 | Decks | heuristique vs heuristique | simulation vs heuristique |
 |---|---|---|
 | dragons / elfes | 48 % | 67 % |
-| goat-control / goat-guerriers | 46 % | 85 % |
-| machines / guerriers | 47 % | 85 % |
+| goat-control / goat-guerriers | 46 % | 83 % |
+| machines / guerriers | 47 % | 83 % |
 
 ## Structure
 

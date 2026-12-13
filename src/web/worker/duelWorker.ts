@@ -248,7 +248,7 @@ function createGame(options: StartOptions, replay: DuelResponse[]): Game {
     id: ++gameCounter,
     options,
     me,
-    ai: createPlayer(options.ai, options.seed ^ 0x2222, res.knowledge, res.engine),
+    ai: createPlayer(options.ai, options.seed ^ 0x2222, res.knowledge, res.engine, { evaluator: options.aiEvaluator }),
     autopilot: new RandomPlayer({ name: "auto", rng: createRng(options.seed ^ 0x3333), catalog: () => res.knowledge.catalog() }),
     log: [],
     fx: [],

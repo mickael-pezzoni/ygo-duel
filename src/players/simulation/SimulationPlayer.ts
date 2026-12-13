@@ -23,6 +23,10 @@ import { OcgLocation, OcgPosition, OcgType } from "@n1xx1/ocgcore-wasm";
 /** Séquence de la zone Terrain dans OcgLocation.SZONE. */
 const FIELD_ZONE = 5;
 import { evaluate } from "./evaluate.ts";
+import { LearnedEvaluator } from "../../learning/LearnedEvaluator.ts";
+
+/** Note apprise (logit) ramenée à l'échelle de la note à la main (marge de 500 = 0,1 de logit). */
+const LOGIT_SCALE = 5000;
 
 export interface SimulationPlayerOptions {
   name: string;
@@ -47,6 +51,14 @@ export interface SimulationPlayerOptions {
   planDepth?: number;
   /** Options essayées à chaque décision suivante (défaut : 6). */
   planWidth?: number;
+  /**
+   * Avance exigée pour renoncer à une attaque que l'heuristique ferait (défaut : 3000). Les
+   * simulations imaginent des pièges dans les cartes posées adverses : avec 2 tirages seulement,
+   * cette peur suffisait à ne plus attaquer, ce qui paraît absurde au joueur.
+   */
+  skipAttackMargin?: number;
+  /** Note des positions à l'horizon : faite à la main (défaut) ou apprise (src/learning). */
+  evaluator?: "hand" | "learned";
 }
 
 interface RolloutLimits {
@@ -85,6 +97,8 @@ export class SimulationPlayer implements Player {
   private readonly margin: number;
   private readonly planDepth: number;
   private readonly planWidth: number;
+  private readonly learned: LearnedEvaluator | null;
+  private readonly skipAttackMargin: number;
 
   constructor(options: SimulationPlayerOptions) {
     if (!options.engine.snapshot || !options.engine.restore) throw new Error("Ce moteur ne sait pas faire d'instantanés");
@@ -100,6 +114,8 @@ export class SimulationPlayer implements Player {
     this.margin = options.margin ?? 500;
     this.planDepth = Math.max(0, options.planDepth ?? 0);
     this.planWidth = Math.max(1, options.planWidth ?? 6);
+    this.skipAttackMargin = options.skipAttackMargin ?? 3000;
+    this.learned = options.evaluator === "learned" ? new LearnedEvaluator(options.knowledge) : null;
     if (this.hideCards && !options.engine.runScript) throw new Error("Ce moteur ne sait pas exécuter de script");
   }
 
@@ -147,10 +163,11 @@ export class SimulationPlayer implements Player {
     }
     // On ne s'écarte du choix de l'heuristique (options[0]) que pour un gain net : une seule
     // partie simulée est bruitée, un petit écart ne prouve rien.
-    let best = { response: fallback, score: totals[0]! / this.worlds + this.margin };
+    const base = totals[0]! / this.worlds;
+    let best = { response: fallback, score: -Infinity };
     options.forEach((response, i) => {
-      const score = totals[i]! / this.worlds;
-      if (i > 0 && score > best.score) best = { response, score };
+      const score = totals[i]! / this.worlds - (i > 0 ? this.marginFor(fallback, response) : 0);
+      if (i > 0 && score > Math.max(best.score, base)) best = { response, score };
     });
     this.stats.searched++;
     const ms = performance.now() - t0;
@@ -159,6 +176,12 @@ export class SimulationPlayer implements Player {
     // L'heuristique a pu préparer une cible d'attaque pour SON attaquant : à oublier si on en joue un autre.
     if (best.response !== fallback) this.heuristic.forgetPlan();
     return best.response;
+  }
+
+  /** Avance exigée pour jouer `response` plutôt que le choix de l'heuristique. */
+  private marginFor(fallback: DuelResponse, response: DuelResponse): number {
+    const attacks = (r: DuelResponse) => r.type === OcgResponseType.SELECT_BATTLECMD && r.action === SelectBattleCMDAction.SELECT_BATTLE;
+    return attacks(fallback) && !attacks(response) ? this.skipAttackMargin : this.margin;
   }
 
   /**
@@ -234,7 +257,7 @@ end
       const status = this.engine.process();
       let retry = false;
       for (const msg of this.engine.messages()) {
-        if (msg.type === OcgMessageType.NEW_TURN && view.turn + 1 > limits.stopAtTurn) return evaluate(this.engine, view, me, null);
+        if (msg.type === OcgMessageType.NEW_TURN && view.turn + 1 > limits.stopAtTurn) return this.horizonScore(view, me);
         view.observe(msg);
         if (msg.type === OcgMessageType.WIN) winner = msg.player as 0 | 1;
         if (msg.type === OcgMessageType.RETRY) {
@@ -257,7 +280,12 @@ end
         this.engine.respond(retry ? retryPlayer.respond(pending) : players[pending.player]!.respond(pending, view));
       }
     }
-    return evaluate(this.engine, view, me, null);
+    return this.horizonScore(view, me);
+  }
+
+  /** Note d'une position à l'horizon (partie pas finie). */
+  private horizonScore(view: DuelView, me: 0 | 1): number {
+    return this.learned ? this.learned.logit(this.engine, view, me) * LOGIT_SCALE : evaluate(this.engine, view, me, null);
   }
 
   /** Meilleure note parmi `options`, chacune jouée depuis l'état courant du moteur (restauré entre deux). */

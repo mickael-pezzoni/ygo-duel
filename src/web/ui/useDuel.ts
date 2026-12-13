@@ -11,6 +11,13 @@ import { sfxForEvents } from "./sounds.ts";
 import { coinTossMs } from "./CoinToss.tsx";
 import type { BoardState, SideState, CardMeta, CatalogCard, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
 
+// Essai de la note apprise : ?note=apprise dans l'adresse à l'ouverture de la page
+// (retenu pour l'onglet ; ?note=main pour revenir à la note faite à la main).
+{
+  const note = new URLSearchParams(location.search).get("note");
+  if (note) sessionStorage.setItem("ygo.note", note);
+}
+
 export type DuelStatus = "loading" | "setup" | "playing" | "ended" | "error";
 
 export interface DuelState {
@@ -238,7 +245,8 @@ export function useDuel() {
       ...s, status: "playing", setupError: null, board: null, log: [], request: null, result: null, retry: false,
       waiting: false, online: !!options.online, coin,
     }));
-    send({ type: "start", options, replay });
+    const aiEvaluator = sessionStorage.getItem("ygo.note") === "apprise" ? "learned" as const : undefined;
+    send({ type: "start", options: aiEvaluator ? { ...options, aiEvaluator } : options, replay });
   }, [endCoin]);
 
   /**

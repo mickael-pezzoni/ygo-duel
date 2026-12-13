@@ -53,7 +53,7 @@ export class CardKnowledge {
 
   constructor(
     private readonly cards: CardLookup,
-    private readonly scriptReader: (name: string) => string | null,
+    readonly scriptReader: (name: string) => string | null,
     private readonly allCards: () => Iterable<CardData> = () => [],
   ) {}
 
