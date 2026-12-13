@@ -202,9 +202,9 @@ même tour (planification) : ~3× plus long, sans gain mesurable, donc désactiv
 Renoncer à une attaque que l'heuristique ferait exige une avance de 3000 (`--skip-attack-margin`) :
 la peur de pièges imaginés dans les cartes posées adverses suffisait sinon à ne plus attaquer
 (sur 120 duels : 68 attaques abandonnées → 31, pour 140 victoires sur 180 au lieu de 142).
-`--evaluator=learned` remplace la note par la note apprise (`src/learning`, entraînée par `npm run selfplay` puis `scripts/export-eval-model.py` ; dans le
-jeu : `?note=apprise` dans l'adresse) : 2× moins de cibles prises dans son propre camp, mais
-131 victoires sur 180.
+`--evaluator=learned` remplace la note par la note apprise (`src/learning`, entraînée par `npm run selfplay` puis `scripts/export-eval-model.py` ). C'est la note
+utilisée dans le jeu (choix de Micka ; `?note=main` dans l'adresse pour l'ancienne) : 2× moins de
+cibles prises dans son propre camp, mais 131 victoires sur 180.
 
 Contre l'heuristique (60 duels, ~70 ms par décision simulée sous Node) :
 

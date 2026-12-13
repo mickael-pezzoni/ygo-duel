@@ -183,7 +183,7 @@ export interface StartOptions {
   /** Le premier joueur a été tiré à pile ou face : animation de la pièce au début du duel. */
   coinToss?: boolean;
   ai: PlayerKind;
-  /** IA par simulation : note des positions (essai : ?note=apprise dans l'adresse). Absent : faite à la main. */
+  /** IA par simulation : note des positions (essai : ?note=main dans l'adresse). Absent : apprise. */
   aiEvaluator?: "hand" | "learned";
   /** Règles du moteur (format du deck de l'humain). Absent : Master Rule 5. */
   rules?: RulesId;

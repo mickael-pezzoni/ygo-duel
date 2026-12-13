@@ -11,8 +11,8 @@ import { sfxForEvents } from "./sounds.ts";
 import { coinTossMs } from "./CoinToss.tsx";
 import type { BoardState, SideState, CardMeta, CatalogCard, DeckInfo, FromWorker, LogEntry, StartOptions, ToWorker } from "../protocol.ts";
 
-// Essai de la note apprise : ?note=apprise dans l'adresse à l'ouverture de la page
-// (retenu pour l'onglet ; ?note=main pour revenir à la note faite à la main).
+// Note de l'IA : apprise par défaut ; ?note=main dans l'adresse à l'ouverture de la page
+// pour essayer la note faite à la main (retenu pour l'onglet ; ?note=apprise pour revenir).
 {
   const note = new URLSearchParams(location.search).get("note");
   if (note) sessionStorage.setItem("ygo.note", note);
@@ -245,7 +245,7 @@ export function useDuel() {
       ...s, status: "playing", setupError: null, board: null, log: [], request: null, result: null, retry: false,
       waiting: false, online: !!options.online, coin,
     }));
-    const aiEvaluator = sessionStorage.getItem("ygo.note") === "apprise" ? "learned" as const : undefined;
+    const aiEvaluator = sessionStorage.getItem("ygo.note") === "main" ? "hand" as const : undefined;
     send({ type: "start", options: aiEvaluator ? { ...options, aiEvaluator } : options, replay });
   }, [endCoin]);
 
