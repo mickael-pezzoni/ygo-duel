@@ -40,6 +40,20 @@ export interface SimulationPlayerOptions {
   worlds?: number;
   /** Avance de note exigée pour préférer une option à celle de l'heuristique (défaut : 500). */
   margin?: number;
+  /**
+   * Décisions suivantes du même tour essayées elles aussi (défaut : 0 = premier coup seulement).
+   * Mesuré à 1 : ~3× plus long pour un gain non mesurable (143 contre 142 victoires sur 180).
+   */
+  planDepth?: number;
+  /** Options essayées à chaque décision suivante (défaut : 6). */
+  planWidth?: number;
+}
+
+interface RolloutLimits {
+  /** Tour de la décision réelle (la planification ne porte que sur ce tour). */
+  startTurn: number;
+  /** Arrêt de la simulation au début du tour qui suit celui-ci. */
+  stopAtTurn: number;
 }
 
 /** Statistiques cumulées, pour le banc d'essai. */
@@ -69,6 +83,8 @@ export class SimulationPlayer implements Player {
   private readonly hideCards: boolean;
   private readonly worlds: number;
   private readonly margin: number;
+  private readonly planDepth: number;
+  private readonly planWidth: number;
 
   constructor(options: SimulationPlayerOptions) {
     if (!options.engine.snapshot || !options.engine.restore) throw new Error("Ce moteur ne sait pas faire d'instantanés");
@@ -82,6 +98,8 @@ export class SimulationPlayer implements Player {
     this.hideCards = options.hideCards ?? true;
     this.worlds = Math.max(1, options.worlds ?? 2);
     this.margin = options.margin ?? 500;
+    this.planDepth = Math.max(0, options.planDepth ?? 0);
+    this.planWidth = Math.max(1, options.planWidth ?? 6);
     if (this.hideCards && !options.engine.runScript) throw new Error("Ce moteur ne sait pas exécuter de script");
   }
 
@@ -95,8 +113,9 @@ export class SimulationPlayer implements Player {
     if (candidates.length < 2) return candidates[0] ?? this.heuristic.respond(req, view);
 
     // Le choix de l'heuristique passe en premier : c'est le choix par défaut.
-    const fallback = this.heuristic.respond(req, view);
-    const options = [fallback, ...candidates.filter((c) => !sameResponse(c, fallback))].slice(0, this.maxCandidates);
+    const options = this.optionsFor(req, view, this.heuristic, this.maxCandidates);
+    const fallback = options[0]!;
+    const limits: RolloutLimits = { startTurn: view.turn, stopAtTurn: view.turn + this.horizon };
 
     const t0 = performance.now();
     const snapshot = this.engine.snapshot!();
@@ -111,7 +130,7 @@ export class SimulationPlayer implements Player {
         options.forEach((response, i) => {
           this.engine.restore!(snapshot);
           if (this.hideCards) this.redistributeHidden(req.player as 0 | 1, createRng(world));
-          totals[i]! += this.rollout(req.player as 0 | 1, response, view, playSeed);
+          totals[i]! += this.rollout(req.player as 0 | 1, response, view, playSeed, this.planDepth, limits);
           this.stats.rollouts++;
         });
       }
@@ -197,13 +216,15 @@ end
   /**
    * Joue `first` puis la suite (heuristique des deux côtés) sur le moteur courant, jusqu'à
    * l'horizon ou la fin du duel, et renvoie la note de la position pour `me`.
+   * Planification du tour : tant que `depth` > 0, une nouvelle décision de `me` dans le même tour
+   * n'est pas laissée à l'heuristique : ses options sont essayées à leur tour (voir plan) et la
+   * meilleure suite donne la note. L'IA compare ainsi des suites de coups, pas seulement le premier.
    */
-  private rollout(me: 0 | 1, first: DuelResponse, realView: DuelView, seed: number): number {
-    const view = realView.fork();
+  private rollout(me: 0 | 1, first: DuelResponse, startView: DuelView, seed: number, depth: number, limits: RolloutLimits): number {
+    const view = startView.fork();
     const players = [0, 1].map((p) => new HeuristicPlayer({ name: `sim${p}`, knowledge: this.knowledge, rng: createRng(seed + p) }));
     // Réponse refusée en cours de simulation : on retente au hasard (le moteur ne renvoie pas la demande).
     const retryPlayer = new RandomPlayer({ name: "sim-retry", rng: createRng(seed + 2), catalog: () => this.knowledge.catalog() });
-    const stopAtTurn = view.turn + this.horizon;
     let winner: 0 | 1 | null = null;
     let retries = 0;
     let pending: SelectRequest | null = null;
@@ -213,7 +234,7 @@ end
       const status = this.engine.process();
       let retry = false;
       for (const msg of this.engine.messages()) {
-        if (msg.type === OcgMessageType.NEW_TURN && view.turn + 1 > stopAtTurn) return evaluate(this.engine, view, me, null);
+        if (msg.type === OcgMessageType.NEW_TURN && view.turn + 1 > limits.stopAtTurn) return evaluate(this.engine, view, me, null);
         view.observe(msg);
         if (msg.type === OcgMessageType.WIN) winner = msg.player as 0 | 1;
         if (msg.type === OcgMessageType.RETRY) {
@@ -225,14 +246,38 @@ end
         if (isSelectRequest(msg)) pending = msg;
         else for (const p of players) p.observe(msg, view);
       }
-      if (status === "end" || winner !== null) return evaluate(this.engine, view, me, winner, view.turn - realView.turn);
+      if (status === "end" || winner !== null) return evaluate(this.engine, view, me, winner, view.turn - limits.startTurn);
       if (status === "waiting") {
         if (!pending) break;
         if (retry && ++retries > MAX_ROLLOUT_RETRIES) break;
+        if (!retry && depth > 0 && pending.player === me && view.turn === limits.startTurn) {
+          const options = this.optionsFor(pending, view, players[me]!, this.planWidth);
+          if (options.length > 1) return this.plan(me, options, view, seed, depth - 1, limits);
+        }
         this.engine.respond(retry ? retryPlayer.respond(pending) : players[pending.player]!.respond(pending, view));
       }
     }
     return evaluate(this.engine, view, me, null);
+  }
+
+  /** Meilleure note parmi `options`, chacune jouée depuis l'état courant du moteur (restauré entre deux). */
+  private plan(me: 0 | 1, options: DuelResponse[], view: DuelView, seed: number, depth: number, limits: RolloutLimits): number {
+    const snapshot = this.engine.snapshot!();
+    let best = -Infinity;
+    for (const option of options) {
+      this.engine.restore!(snapshot);
+      best = Math.max(best, this.rollout(me, option, view, seed, depth, limits));
+      this.stats.rollouts++;
+    }
+    return best;
+  }
+
+  /** Options à essayer : le choix de l'heuristique d'abord, puis les autres options légales (au plus `max`). */
+  private optionsFor(req: SelectRequest, view: DuelView, heuristic: HeuristicPlayer, max: number): DuelResponse[] {
+    const candidates = candidatesFor(req);
+    if (candidates.length < 2) return candidates;
+    const first = heuristic.respond(req, view);
+    return [first, ...candidates.filter((c) => !sameResponse(c, first))].slice(0, max);
   }
 
 }

@@ -195,14 +195,18 @@ la main, le deck et les cartes posées face verso de l'adversaire sont redistrib
 mélangé : elle ne profite pas de l'information cachée (`--cheat` pour comparer).
 Chaque option est jouée dans 2 tirages (`--worlds`), avec le même hasard pour toutes les options,
 et l'IA ne s'écarte du choix de l'heuristique que pour une avance nette (`--margin`, 500).
+La note (`evaluate.ts`) compte les points de vie de façon concave (une perte pèse plus quand
+on en a peu), les monstres selon leur position et leurs effets, la main, le cimetière, la fin
+de deck et la menace de coup fatal. `--plan-depth=1` essaie aussi les décisions suivantes du
+même tour (planification) : ~3× plus long, sans gain mesurable, donc désactivé par défaut.
 
-Contre l'heuristique (100 duels, ~60 ms par décision simulée sous Node) :
+Contre l'heuristique (60 duels, ~70 ms par décision simulée sous Node) :
 
 | Decks | heuristique vs heuristique | simulation vs heuristique |
 |---|---|---|
-| dragons / elfes | 48 % | 55 % |
-| goat-control / goat-guerriers | 46 % | 82 % |
-| machines / guerriers | 47 % | 75 % |
+| dragons / elfes | 48 % | 67 % |
+| goat-control / goat-guerriers | 46 % | 85 % |
+| machines / guerriers | 47 % | 85 % |
 
 ## Structure
 

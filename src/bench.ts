@@ -3,7 +3,7 @@
  * jouant à tour de rôle en premier (J1, deck 1) et en second (J2, deck 2).
  *
  *   npm run bench -- [--games=100] [--a=heuristic] [--b=random] [--seed=1] [--max-turns=50]
- *                    [--deck1=decks/…ydk] [--deck2=…] [--log-errors] [--horizon=2] [--cheat] [--worlds=2] [--margin=500]
+ *                    [--deck1=decks/…ydk] [--deck2=…] [--log-errors] [--horizon=2] [--cheat] [--worlds=2] [--margin=500] [--plan-depth=0] [--plan-width=6]
  */
 import { parseArgs } from "node:util";
 import { runDuel, type DuelResult } from "./game/runDuel.ts";
@@ -25,6 +25,9 @@ const { values: args } = parseArgs({
     /** IA simulation : tirages des cartes cachées par décision, et avance exigée sur l'heuristique. */
     worlds: { type: "string", default: "2" },
     margin: { type: "string", default: "500" },
+    /** IA simulation : décisions suivantes du même tour planifiées, et options essayées à chacune. */
+    "plan-depth": { type: "string", default: "0" },
+    "plan-width": { type: "string", default: "6" },
     deck1: { type: "string", default: DEFAULT_DECKS[0] },
     deck2: { type: "string", default: DEFAULT_DECKS[1] },
     /** Affiche les erreurs Lua / moteur (graine incluse). */
@@ -39,7 +42,7 @@ const b = args.b as PlayerKind;
 const games = Number(args.games);
 const firstSeed = Number(args.seed);
 const maxTurns = Number(args["max-turns"]);
-const sim = { horizon: Number(args.horizon), hideCards: !args.cheat, worlds: Number(args.worlds), margin: Number(args.margin) };
+const sim = { horizon: Number(args.horizon), hideCards: !args.cheat, worlds: Number(args.worlds), margin: Number(args.margin), planDepth: Number(args["plan-depth"]), planWidth: Number(args["plan-width"]) };
 
 const res = await loadResources([args.deck1, args.deck2]);
 let engineErrors = 0;
