@@ -110,8 +110,10 @@ export function ReplayScreen({ id, token, navigate }: { id: number | null; token
       const t = token ?? shared ?? await shareMatch(data.match.id);
       if (!token) setShared(t);
       const url = shareUrl(t, fromTurn ? turn : undefined);
-      setLink(url);
-      await navigator.clipboard?.writeText(url).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); }, () => {});
+      // Retour discret sur le bouton ; le lien ne s'affiche que si la copie échoue.
+      const ok = await (navigator.clipboard?.writeText(url).then(() => true, () => false) ?? Promise.resolve(false));
+      setLink(ok ? null : url);
+      if (ok) { setCopied(true); setTimeout(() => setCopied(false), 2500); }
     } catch (e) {
       setError((e as Error).message);
     }
@@ -148,7 +150,7 @@ export function ReplayScreen({ id, token, navigate }: { id: number | null; token
           <Eye {...ICON} />Cartes de l'adversaire
         </label>
         <div className="replay__sharewrap">
-          <button className="btn btn--small" onClick={() => setShareOpen((o) => !o)} aria-expanded={shareOpen}
+          <button className={`btn btn--small${copied ? " replay__copied" : ""}`} onClick={() => setShareOpen((o) => !o)} aria-expanded={shareOpen} aria-live="polite"
             title="Copier un lien : la personne qui l'ouvre peut revoir cette partie, sans compte">
             {copied ? <><Check {...ICON} />Lien copié</> : <><Link2 {...ICON} />Partager</>}
           </button>
@@ -162,7 +164,7 @@ export function ReplayScreen({ id, token, navigate }: { id: number | null; token
       </div>
       {link && (
         <div className="replay__share">
-          <span>Lien copié :</span>
+          <span>Copiez ce lien :</span>
           <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Lien de partage du replay" />
         </div>
       )}
