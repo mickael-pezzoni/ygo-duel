@@ -19,6 +19,7 @@ import { DeckFan, DeckPicker, Segmented, type OnlineDuel } from "./App.tsx";
 import { ICON } from "./icons.tsx";
 import type { useDuel } from "./useDuel.ts";
 import { useTurnClock } from "./turnClock.ts";
+import { askNotifyOnce } from "./turnNotify.ts";
 
 type DuelApi = ReturnType<typeof useDuel>;
 
@@ -688,7 +689,7 @@ function WaitingRoom({ code, party, seat, builtIn, conn, connecting, onLeave }: 
         <span className={`pchip ${me.ready ? "pchip--on" : ""}`}>{me.ready ? <><Check size={13} aria-hidden /> Vous êtes prêt</> : "Vous n'êtes pas prêt"}</span>
         {other && <span className={`pchip ${other.ready ? "pchip--on" : ""}`}>{other.ready ? <><Check size={13} aria-hidden /> {other.name} est prêt</> : `${other.name} n'est pas prêt`}</span>}
       </div>
-      <button className={`duelbtn ${me.ready ? "duelbtn--off" : ""}`} disabled={!deck || connecting} onClick={() => conn.send({ type: "ready", on: !me.ready })}>
+      <button className={`duelbtn ${me.ready ? "duelbtn--off" : ""}`} disabled={!deck || connecting} onClick={() => { if (!me.ready) askNotifyOnce(); conn.send({ type: "ready", on: !me.ready }); }}>
         {me.ready ? "Plus prêt" : "Prêt !"}
       </button>
       <p className="setup__note">

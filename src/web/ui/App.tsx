@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Eye, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Palette, MonitorCog } from "lucide-react";
+import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Eye, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Bell, BellOff, Palette, MonitorCog } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -41,6 +41,7 @@ import { install, useInstall } from "../pwa.ts";
 import { FORMATS, formatInfo, RULES_LABEL } from "../formats.ts";
 import { EMOTES, TIMERS, type EndReason } from "../online/net.ts";
 import { useTurnClock } from "./turnClock.ts";
+import { notifyBlocked, notifyOn, notifySupported, toggleNotify, useTurnNotify } from "./turnNotify.ts";
 
 /** Délai avant de pouvoir réclamer la victoire contre un adversaire déconnecté (comme le serveur). */
 const DISCONNECT_GRACE = 60_000;
@@ -62,6 +63,8 @@ export function App() {
   const [partyCode, setPartyCode] = useState<string | null>(null);
   const invites = useInviteCount();
   const [sounds, setSoundsState] = useState(soundsOn);
+  const [, setNotifyTick] = useState(0);
+  const notify = notifyOn();
   const [terrain, setTerrain] = useState(() => matTheme().id);
   const [gfx, setGfx] = useState(() => quality().id);
   const [route, navigate] = useRoute();
@@ -98,6 +101,8 @@ export function App() {
     mine: () => { setTimedOut(true); timeout(); },
     opp: () => {},
   });
+  // Notification « À vous de jouer » quand le jeu est en arrière-plan.
+  useTurnNotify(state, currentOptions()?.online?.oppName ?? "L'IA");
   const [speed, setSpeed] = useState(1);
   const [manualZones, setManualZones] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -165,6 +170,10 @@ export function App() {
                 }}><Palette {...ICON} />Terrain : {THEMES.find((t) => t.id === terrain)?.name ?? "?"}</button>
               <button className={`toggle ${sounds ? "is-on" : ""}`} title="Bruitages : pioche, invocations, attaques, dégâts…"
                 onClick={() => { setSounds(!sounds); setSoundsState(!sounds); }}>{sounds ? <Volume2 {...ICON} /> : <VolumeX {...ICON} />}Sons</button>
+              {notifySupported() && <button className={`toggle ${notify ? "is-on" : ""}`}
+                title={notifyBlocked() ? "Notifications bloquées par le navigateur : autorisez-les dans les réglages du site (icône à gauche de l'adresse)"
+                  : "Notification « À vous de jouer » quand le jeu est en arrière-plan (onglet caché, fenêtre réduite)"}
+                onClick={() => { void toggleNotify().then(() => setNotifyTick((n) => n + 1)); }}>{notify ? <Bell {...ICON} /> : <BellOff {...ICON} />}Notifs</button>}
               <button className={`toggle ${manualZones ? "is-on" : ""}`}
                 title="Choisir soi-même la zone où poser chaque carte (sinon : automatiquement, du centre vers les bords)"
                 onClick={() => setManualZones(!manualZones)}><Grid3x3 {...ICON} />Zones manuelles</button>

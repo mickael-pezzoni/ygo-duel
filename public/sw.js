@@ -94,3 +94,15 @@ self.addEventListener("fetch", (event) => {
   if (path.startsWith("/data/sounds/")) return event.respondWith(cacheFirst(event, DATA));
   if (path.startsWith("/data/")) return event.respondWith(staleWhileRevalidate(event, DATA));
 });
+
+// Notification « À vous de jouer » (src/web/ui/turnNotify.ts) : un clic ramène sur le jeu (fenêtre déjà ouverte de
+// préférence, sinon une nouvelle).
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const win = wins.find((c) => c.visibilityState === "visible") ?? wins[0];
+    if (win) return win.focus();
+    return self.clients.openWindow("/");
+  })());
+});
