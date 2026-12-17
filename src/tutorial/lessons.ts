@@ -13,6 +13,8 @@ import type { TutorialScript } from "../players/TutorialPlayer.ts";
 export type Expect =
   | { summon: number }
   | { set: number }
+  /** Invocation Spéciale proposée par le jeu (Synchro, Xyz, Pendule, Lien) : le code du monstre invoqué ou de la carte qui la permet. */
+  | { special: number }
   | { activate: number }
   | { attack: number }
   /** Choisir cette carte (cible, attaque, Sacrifice, matériel…). */
@@ -117,6 +119,11 @@ const C = {
   utopia: 84013237,
   oddEyes: 16178681,
   decode: 1861629,
+  tuneWarrior: 74093656,
+  garoozis: 14977074,
+  stargazer: 94415058,
+  timegazer: 20409757,
+  linkSpider: 98978921,
 } as const;
 
 /** Cartes de remplissage du Deck (pour ne pas le vider pendant la leçon). */
@@ -829,10 +836,214 @@ export const LESSONS: Lesson[] = [
       },
     ],
   },
-  { id: "synchro", group: "types", title: "Synchro", summary: "Syntoniseur + non-Syntoniseurs", cover: C.stardust, color: "#d8d8d8", soon: true },
-  { id: "xyz", group: "types", title: "Xyz", summary: "Rangs et matériels Xyz", cover: C.utopia, color: "#5a5a5a", soon: true },
-  { id: "pendule", group: "types", title: "Pendule", summary: "Échelles et Invocation Pendule", cover: C.oddEyes, color: "#2fa79c", soon: true },
-  { id: "lien", group: "types", title: "Lien", summary: "Flèches Lien et zones", cover: C.decode, color: "#2e66c2", soon: true },
+  {
+    id: "synchro",
+    group: "types",
+    title: "Synchro",
+    summary: "Un Syntoniseur et d'autres monstres dont les Niveaux s'additionnent",
+    cover: C.stardust,
+    color: "#d8d8d8",
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 2500],
+      me: { deck: FILLER, extra: [C.stardust], hand: [C.tuneWarrior], monsters: [C.garoozis] },
+      opp: { deck: FILLER },
+    },
+    steps: [
+      {
+        title: "Le Syntoniseur",
+        text: "**Guerrier Syntoniseur** est un **Syntoniseur** (indiqué dans son type). Sans lui, pas d'Invocation Synchro. Invoquez-le.",
+        expect: { summon: C.tuneWarrior },
+      },
+      {
+        title: "Invocation Synchro",
+        text: "Syntoniseur Niveau 3 + **Garoozis** Niveau 5 = 8, le Niveau de **Dragon Poussière d'Étoile** (cadre **blanc**, dans l'Extra Deck). Invoquez-le.",
+        expect: { special: C.stardust },
+      },
+      {
+        title: "Les matériels",
+        text: "Choisissez les matériels : d'abord **Guerrier Syntoniseur**…",
+        expect: { pick: C.tuneWarrior },
+      },
+      {
+        title: "Les matériels",
+        text: "… puis **Garoozis**. 3 + 5 = 8 : le compte est bon.",
+        expect: { pick: C.garoozis },
+      },
+      {
+        title: "En route pour la bataille",
+        text: "Les deux matériels sont partis au Cimetière : le Dragon est là, avec **2500 ATK**. Passez en **BP**.",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaque directe",
+        text: "Attaquez avec **Dragon Poussière d'Étoile**.",
+        expect: { attack: C.stardust },
+      },
+    ],
+  },
+  {
+    id: "xyz",
+    group: "types",
+    title: "Xyz",
+    summary: "Des monstres de même Niveau empilés sous un monstre à Rang",
+    cover: C.utopia,
+    color: "#5a5a5a",
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 2500],
+      me: { deck: FILLER, extra: [C.utopia], hand: [C.celtic], monsters: [C.elf] },
+      opp: { deck: FILLER },
+    },
+    steps: [
+      {
+        title: "Deux monstres de même Niveau",
+        text: "**Elfe Mystique** est Niveau 4. Invoquez **Gardien Celte**, Niveau 4 aussi.",
+        expect: { summon: C.celtic },
+      },
+      {
+        title: "Invocation Xyz",
+        text: "**Numéro 39 : Utopie** (cadre **noir**, dans l'Extra Deck) demande 2 monstres Niveau 4. Un Xyz n'a pas de Niveau mais un **Rang**. Invoquez-le.",
+        expect: { special: C.utopia },
+      },
+      {
+        title: "Les matériels",
+        text: "Choisissez **Elfe Mystique**…",
+        expect: { pick: C.elf },
+      },
+      {
+        title: "Les matériels",
+        text: "… puis **Gardien Celte**. Ils ne vont pas au Cimetière : ils restent **sous** Utopie, comme matériels.",
+        expect: { pick: C.celtic },
+      },
+      {
+        title: "En route pour la bataille",
+        text: "Ses effets **détachent** un matériel pour s'appliquer (ici, annuler une attaque). Passez en **BP**.",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaque directe",
+        text: "Attaquez avec **Numéro 39 : Utopie**, **2500 ATK**.",
+        expect: { attack: C.utopia },
+      },
+      {
+        title: "Pas contre vous-même",
+        text: "Utopie propose de détacher un matériel pour annuler une attaque… mais c'est la vôtre. Répondez **Non**.",
+        expect: { pass: true },
+      },
+    ],
+  },
+  {
+    id: "pendule",
+    group: "types",
+    title: "Pendule",
+    summary: "Deux Échelles posées, plusieurs monstres Invoqués d'un coup",
+    cover: C.oddEyes,
+    color: "#2fa79c",
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 4300],
+      me: { deck: FILLER, hand: [C.stargazer, C.timegazer, C.oddEyes, C.garoozis] },
+      opp: { deck: FILLER },
+    },
+    steps: [
+      {
+        title: "Première Échelle",
+        text: "Un monstre **Pendule** (moitié vert) peut s'activer comme une Magie dans une **Zone Pendule**. Activez **Magicien Observateur des Étoiles** : son **Échelle** est 1.",
+        expect: { activate: C.stargazer },
+      },
+      {
+        title: "Seconde Échelle",
+        text: "Activez **Magicien Observateur du Temps**, Échelle 8, dans l'autre Zone Pendule.",
+        expect: { activate: C.timegazer },
+      },
+      {
+        title: "Invocation Pendule",
+        text: "Entre 1 et 8, vous pouvez Invoquer **tous** les monstres de Niveau 2 à 7 de votre main, en une fois. Lancez l'Invocation Pendule.",
+        expect: { special: C.stargazer },
+      },
+      {
+        title: "Les monstres",
+        text: "Choisissez **Dragon Pendule aux Yeux Impairs** (Niveau 7)…",
+        expect: { pick: C.oddEyes },
+      },
+      {
+        title: "Les monstres",
+        text: "… et **Garoozis** (Niveau 5).",
+        expect: { pick: C.garoozis },
+      },
+      {
+        title: "Les monstres",
+        text: "C'est tout : cliquez sur **Terminer**.",
+        expect: { pass: true },
+      },
+      {
+        title: "En route pour la bataille",
+        text: "Deux monstres d'un coup, sans Sacrifice. Une fois par tour seulement. Passez en **BP**.",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Première attaque",
+        text: "Attaquez avec **Dragon Pendule aux Yeux Impairs**.",
+        expect: { attack: C.oddEyes },
+      },
+      {
+        title: "Seconde attaque",
+        text: "Puis avec **Garoozis**.",
+        expect: { attack: C.garoozis },
+      },
+    ],
+  },
+  {
+    id: "lien",
+    group: "types",
+    title: "Lien",
+    summary: "Des monstres envoyés au Cimetière, un monstre à flèches",
+    cover: C.decode,
+    color: "#2e66c2",
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 2300],
+      me: { deck: FILLER, extra: [C.decode], monsters: [C.breaker, C.veiler, C.manEater] },
+      opp: { deck: FILLER },
+    },
+    steps: [
+      {
+        title: "Invocation Lien",
+        text: "**Décodeur Bavard** (cadre **bleu**, dans l'Extra Deck) est **Lien-3** : il faut 3 matériels, ici des monstres à effet. Invoquez-le.",
+        expect: { special: C.decode },
+      },
+      {
+        title: "Les matériels",
+        text: "Choisissez **Briseur le Magicien Guerrier**…",
+        expect: { pick: C.breaker },
+      },
+      {
+        title: "Les matériels",
+        text: "… **Illusionniste d'Effet**…",
+        expect: { pick: C.veiler },
+      },
+      {
+        title: "Les matériels",
+        text: "… et **Insecte Mangeur d'Hommes**. Les trois partent au Cimetière.",
+        expect: { pick: C.manEater },
+      },
+      {
+        title: "Les flèches",
+        text: "Un monstre Lien n'a ni Niveau ni DEF, mais des **flèches**. Il se place dans une **Zone Monstre Extra**, au centre : vos prochains monstres de l'Extra Deck iront dans les zones qu'il pointe. Passez en **BP**.",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaque directe",
+        text: "Attaquez avec **Décodeur Bavard**, **2300 ATK**.",
+        expect: { attack: C.decode },
+      },
+    ],
+  },
 ];
 
 export function lessonById(id: string): Lesson | undefined {

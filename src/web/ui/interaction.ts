@@ -27,6 +27,8 @@ export interface Action {
   skipBattle?: boolean;
   /** Activation d'un monstre Pendule de la main comme Échelle Pendule (texte système 1160). */
   pendulum?: boolean;
+  /** Carte hors du terrain (Extra Deck…) que vise une action globale. */
+  code?: number;
 }
 
 export interface CardRef {
@@ -61,7 +63,7 @@ export function commandActions(req: SelectRequest, cards: CardIndex): CommandAct
       const key = refKey(card);
       byCard.set(key, [...(byCard.get(key) ?? []), action]);
     } else {
-      global.push({ ...action, label: `${action.label} : ${cardName(card.code, cards)}` });
+      global.push({ ...action, label: `${action.label} : ${cardName(card.code, cards)}`, code: card.code });
     }
   };
   const activateLabel = (c: { code: number; description: bigint }) =>

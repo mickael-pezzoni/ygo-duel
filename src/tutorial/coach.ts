@@ -72,6 +72,7 @@ function options(e: Expect, req: SelectRequest): Choice[] {
     const idle = (action: SelectIdleCMDAction, list: readonly (CardSpot & { code: number })[], code: number) =>
       list.forEach((c, index) => { if (c.code === code) out.push({ response: { type: OcgResponseType.SELECT_IDLECMD, action, index }, card: spot(c) }); });
     if ("summon" in e) idle(SelectIdleCMDAction.SELECT_SUMMON, req.summons, e.summon);
+    if ("special" in e) idle(SelectIdleCMDAction.SELECT_SPECIAL_SUMMON, req.special_summons, e.special);
     if ("set" in e) { idle(SelectIdleCMDAction.SELECT_MONSTER_SET, req.monster_sets, e.set); idle(SelectIdleCMDAction.SELECT_SPELL_SET, req.spell_sets, e.set); }
     if ("activate" in e) idle(SelectIdleCMDAction.SELECT_ACTIVATE, req.activates, e.activate);
     if ("position" in e) idle(SelectIdleCMDAction.SELECT_POS_CHANGE, req.pos_changes, e.position);
@@ -95,6 +96,7 @@ function options(e: Expect, req: SelectRequest): Choice[] {
     if ("pass" in e) out.push({ response: { type: OcgResponseType.SELECT_EFFECTYN, yes: false } });
     if ("activate" in e && req.code === e.activate) out.push({ response: { type: OcgResponseType.SELECT_EFFECTYN, yes: true }, card: spot(req) });
   } else if (req.type === OcgMessageType.SELECT_UNSELECT_CARD) {
+    if ("pass" in e && req.can_finish) out.push({ response: { type: OcgResponseType.SELECT_UNSELECT_CARD, index: null } });
     if ("pick" in e) req.select_cards.forEach((c, index) => {
       if (c.code === e.pick) out.push({ response: { type: OcgResponseType.SELECT_UNSELECT_CARD, index }, card: spot(c) });
     });

@@ -993,7 +993,7 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
               <button className="btn btn--primary" disabled={!selection.ok} onClick={() => send(selection.submit)}>Valider</button>
             )}
             {selection?.cancel && <button className="btn" onClick={() => send(selection.cancel!)}>Annuler</button>}
-            {unselect?.can_finish && <button className="btn btn--primary" onClick={() => send({ type: OcgResponseType.SELECT_UNSELECT_CARD, index: null })}>Terminer</button>}
+            {unselect?.can_finish && <button className="btn btn--primary boardprompt__finish" onClick={() => send({ type: OcgResponseType.SELECT_UNSELECT_CARD, index: null })}>Terminer</button>}
             {unselect?.can_cancel && !unselect.can_finish && <button className="btn" onClick={() => send({ type: OcgResponseType.SELECT_UNSELECT_CARD, index: null })}>Annuler</button>}
           </div>
         )}
@@ -1078,10 +1078,13 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
       {lesson && !lessonFinished && step && (explaining || coaching || blocked) && (
         <CoachBubble lesson={lesson.lesson.title} step={stepIdx} total={steps.length} title={step.title} text={step.text} wrong={wrong}
           dim={openMenu === null}
-          anchors={(coaching?.focus ?? []).map((c) => `[data-ref="${c.controller}-${c.location}-${c.sequence}"]`)}
+          anchors={(coaching?.focus ?? []).filter((c) => onBoard(c.location)).map((c) => `[data-ref="${c.controller}-${c.location}-${c.sequence}"]`)}
           targets={[
+            // Carte de l'Extra Deck : son bouton « Invocation Spéciale : … » sous la piste des phases.
+            ...(coaching?.focus ?? []).filter((c) => !onBoard(c.location) && request?.type === OcgMessageType.SELECT_IDLECMD)
+              .flatMap((c) => { const code = request?.type === OcgMessageType.SELECT_IDLECMD && request.special_summons.find((x) => x.location === c.location && x.sequence === c.sequence)?.code; return code ? [`.phasebar__extra [data-code="${code}"]`] : []; }),
             ...(coaching?.phase ? [`.phase[data-phase="${coaching.phase}"]`] : []),
-            ...(coaching?.pass ? [".decisionbar__no"] : []),
+            ...(coaching?.pass ? [".decisionbar__no, .boardprompt__finish"] : []),
             ...(step.focus === "phases" ? [".phases__track"] : step.focus === "lp" ? [".lpcorner--me", ".lpcorner--opp"]
               : step.focus === "field" && board ? [board.me, 1 - board.me].map((p) => [OcgLocation.MZONE, OcgLocation.SZONE].flatMap((l) => [0, 1, 2, 3, 4].map((q) => `[data-ref="${p}-${l}-${q}"]`)).join(", ")) : []),
           ]}
@@ -1161,7 +1164,7 @@ function PhaseTrack({ phase, myTurn, actions, onAction, extra }: {
       </div>
       {extra.length > 0 && (
         <div className="phasebar__extra">
-          {extra.map((a, i) => <button key={i} className="btn btn--primary" onClick={() => onAction(a)}><ActionLabel label={a.label} /></button>)}
+          {extra.map((a, i) => <button key={i} className="btn btn--primary" data-code={a.code} onClick={() => onAction(a)}><ActionLabel label={a.label} /></button>)}
         </div>
       )}
     </div>
