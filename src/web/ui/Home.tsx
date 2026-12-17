@@ -7,7 +7,7 @@ import { api } from "../online/net.ts";
 import { ICON } from "./icons.tsx";
 import { useAccount } from "./account.ts";
 import { AccountPill } from "./AccountPanel.tsx";
-import { DeckFan, setupPrefs, startOptions, useSetupDecks } from "./App.tsx";
+import { setupPrefs, startOptions, useSetupDecks } from "./App.tsx";
 import { usePlayerName } from "./Online.tsx";
 import type { Route } from "./router.ts";
 
@@ -68,7 +68,7 @@ export function Home({ examples, playing, invites, onStart, onSetup, navigate, f
           <AccountPill />
         </div>
         <div className="home__fan" aria-hidden="true">
-          <DeckFan deck={mine} />
+          <img className="home__emblem" src="/brand/emblem.webp" alt="" />
         </div>
       </section>
 

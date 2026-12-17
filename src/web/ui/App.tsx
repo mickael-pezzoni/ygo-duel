@@ -126,7 +126,7 @@ export function App() {
     <div className={`app ${onBoard ? "" : "app--shell"}`} data-ui={onBoard ? undefined : uiTheme}>
       <header className={`topbar ${onBoard ? "topbar--board" : ""}`} ref={topbarRef}>
         <div className="topbar__left">
-          <h1 className="logo"><span className="logo__mark" aria-hidden="true" /><b>Duel</b></h1>
+          <h1 className="logo"><img className="logo__mark logo__mark--img" src="/brand/mark.png" alt="" /><b>Duel</b></h1>
           {state.status !== "loading" && state.status !== "error" && (
             <nav className="tabs" aria-label="Navigation">
               <button className={view === "home" ? "is-current" : ""} title="Accueil" onClick={() => navigate({ page: "home" })}><House {...ICON} />Accueil</button>

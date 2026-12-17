@@ -338,6 +338,13 @@
   .app--shell .vs__side, .app--shell .vs__card--1::after, .app--shell .vs__mid::before, .app--shell .duelbtn:hover:not(:disabled) { animation: none; }
 }
 
+/* Logo de Micka : marque de la barre du haut et emblème de l'accueil. */
+.logo__mark--img { width: auto; height: 40px; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; object-fit: contain; }
+.topbar--board .logo__mark--img { width: auto; height: 28px; }
+.home__emblem { width: min(340px, 80vw); height: auto; filter: drop-shadow(0 0 30px rgba(var(--glow),.25)); animation: emblem-float 6s ease-in-out infinite; }
+@keyframes emblem-float { 50% { transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .home__emblem { animation: none; } }
+
 /* ---------- Petit écran : onglets en bas, comme une application ---------- */
 @media (max-width: 720px) {
   .app--shell { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
@@ -366,6 +373,7 @@
   .home__intro { align-items: center; text-align: center; flex-basis: auto; }
   .home__fan { flex-basis: auto; }
   .home__fan .vs__fan { transform: scale(.8); margin: -24px 0 -8px; }
+  .home__emblem { width: 190px; }
   .home__cta { flex-direction: column; align-self: stretch; }
   .hbtn { justify-content: center; }
   .app--shell .setup__title h2, .app--shell .online__title h2 { font-size: 28px; }
