@@ -12,7 +12,7 @@
   --gold: #d9ad55;
   --gold-hi: #f0cd84;
   --gold-deep: #c9972f;
-  --on-gold: var(--on-gold);
+  --on-gold: #1a1305;
   --glow: 217,173,85;
   --ink: #110a1a;
   --ink-rgb: 17,10,26;
@@ -191,12 +191,13 @@
   --cut: 9px;
   border: 0; border-radius: 0; clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
   padding-inline: 18px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700;
-  background: linear-gradient(180deg, var(--surface-2), var(--surface)); box-shadow: inset 0 -2px 0 rgba(0,0,0,.35), inset 0 0 0 1px var(--edge-2);
+  background: linear-gradient(180deg, var(--edge-2), var(--surface)); box-shadow: inset 0 -2px 0 rgba(0,0,0,.35);
   transition: filter .15s, transform .15s;
 }
 .app--shell .btn--small { --cut: 6px; padding-inline: 11px; }
 .hbtn { --cut: 14px; padding-inline: 30px; font-size: 18px; letter-spacing: .1em; }
-.app--shell .btn:hover:not(:disabled), .hbtn:hover:not(:disabled) { filter: brightness(1.2); box-shadow: inset 0 -2px 0 rgba(0,0,0,.35), inset 0 0 0 1px var(--gold); }
+/* Survol : pas de contour (il serait coupé par les biais), un trait de la couleur d'accent en bas. */
+.app--shell .btn:hover:not(:disabled), .hbtn:hover:not(:disabled) { filter: brightness(1.18); box-shadow: inset 0 -3px 0 var(--gold); }
 .app--shell .btn:active:not(:disabled), .hbtn:active:not(:disabled) { transform: translateY(1px); filter: brightness(.95); }
 .app--shell .btn--primary, .hbtn--gold {
   background: linear-gradient(180deg, var(--gold-hi), var(--gold-deep)); color: var(--on-gold); box-shadow: inset 0 -3px 0 rgba(0,0,0,.25);
@@ -343,6 +344,11 @@
 .topbar--board .logo__mark--img { width: auto; height: 28px; }
 .home__emblem { width: min(340px, 80vw); height: auto; filter: drop-shadow(0 0 30px rgba(var(--glow),.25));}
 
+/* Badge circulaire de Micka : historique (en-tête, invitation à se connecter, liste vide). */
+.hist__headl { display: flex; align-items: center; gap: 18px; }
+.hist__badge { width: 96px; height: auto; flex: none; filter: drop-shadow(0 0 16px rgba(var(--glow),.25)); }
+.hist__badge--big { width: 150px; }
+
 /* ---------- Petit écran : onglets en bas, comme une application ---------- */
 @media (max-width: 720px) {
   .app--shell { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
@@ -372,6 +378,7 @@
   .home__fan { flex-basis: auto; }
   .home__fan .vs__fan { transform: scale(.8); margin: -24px 0 -8px; }
   .home__emblem { width: 190px; }
+  .hist__badge { width: 64px; }
   .home__cta { flex-direction: column; align-self: stretch; }
   .hbtn { justify-content: center; }
   .app--shell .setup__title h2, .app--shell .online__title h2 { font-size: 28px; }
