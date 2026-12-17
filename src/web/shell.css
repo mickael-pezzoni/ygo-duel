@@ -644,45 +644,48 @@
 .ttype__text b svg { color: var(--gold); }
 .ttype__text small { color: var(--soft); font-size: 12.5px; }
 .ttype__text em { margin-top: 4px; font-style: normal; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
-/* Type à plusieurs mini-leçons (Magie) : un clic déplie ses styles dessous, sur toute la largeur. */
-.tuto__types { grid-auto-flow: row dense; }
-.ttype--group { position: relative; }
-.ttype__chev { position: absolute; right: 14px; bottom: 14px; color: var(--soft); transition: transform .2s; }
-.ttype--group.is-open { border-color: var(--c); }
-.ttype--group.is-open .ttype__chev { transform: rotate(180deg); color: #fff; }
-.tparts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; padding: 14px;
-  border-radius: 14px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 8%, var(--surface));
-  animation: tparts-in .22s ease-out; }
-@keyframes tparts-in { from { opacity: 0; transform: translateY(-6px); } }
-.tpart { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; text-align: left; cursor: pointer; color: #e8ecf3;
-  background: var(--surface); border: 1px solid var(--edge); transition: border-color .15s, transform .15s; }
-.tpart:hover { border-color: var(--c); transform: translateY(-2px); }
-.tpart__card { flex: none; width: 46px; height: 67px; object-fit: cover; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
-.tpart__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.tpart__text b { display: flex; align-items: center; gap: 5px; font-size: 14.5px; color: #f3e7c6; }
-.tpart__text b svg { color: var(--gold); }
-.tpart__text small { color: var(--soft); font-size: 12px; }
-.tpart.is-done { border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
+/* Type à plusieurs mini-leçons (Magie) : au survol, la carte s'ouvre en éventail sur ses styles, dans la tuile. */
+.ttype--group { position: relative; overflow: hidden; }
+.ttype--group .ttype__card, .ttype--group .ttype__text { transition: opacity .25s, transform .3s, filter .25s; }
+.tfan {
+  position: absolute; inset: 14px 22px 12px 22px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none;
+}
+.tfan__item {
+  flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer;
+  color: #f4ecd8; font: inherit; opacity: 0;
+  /* Chaque carte part de la carte de la tuile (à gauche) et glisse à sa place, l'une après l'autre. */
+  transform: translateX(calc(var(--i) * -100% - var(--i) * 8px)) rotate(-8deg) scale(.7);
+  transition: transform .38s cubic-bezier(.2,.9,.3,1.15), opacity .2s; transition-delay: calc(var(--i) * 45ms);
+}
+.tfan__item img { width: 54px; aspect-ratio: 59 / 86; object-fit: cover; border-radius: 4px; box-shadow: 0 6px 14px rgba(0,0,0,.55); transition: transform .18s, box-shadow .18s; }
+.tfan__item span { display: inline-flex; align-items: center; justify-content: center; gap: 2px; max-width: 100%; font-size: 13px; font-weight: 700; letter-spacing: 0; white-space: nowrap; }
+.tfan__item span svg { color: var(--gold); }
+.tfan__item:hover img, .tfan__item:focus-visible img { transform: translateY(-5px) scale(1.06); box-shadow: 0 10px 20px rgba(0,0,0,.6), 0 0 0 2px var(--gold); }
+.tfan__item:hover span { color: var(--gold-hi); }
+.tfan__item:focus-visible { outline: none; }
+.ttype--group:is(:hover, :focus-within, .is-open) .tfan { pointer-events: auto; }
+.ttype--group:is(:hover, :focus-within, .is-open) .tfan__item { opacity: 1; transform: none; }
+.ttype--group:is(:hover, :focus-within, .is-open) .ttype__card { opacity: 0; transform: rotate(-3deg) scale(.85); }
+.ttype--group:is(:hover, :focus-within, .is-open) .ttype__text { opacity: 0; transform: translateX(16px); }
+.ttype--group:is(:hover, :focus-within, .is-open) { filter: none; box-shadow: inset 0 0 0 1px var(--c), inset 4px 0 0 var(--c), inset 0 0 50px color-mix(in srgb, var(--c) 20%, transparent); }
 
 /* ---------- Tutoriel au style HUD (comme l'accueil) : coins coupés, coins dorés, titres en capitales ---------- */
 .tuto__eyebrow { font-size: 14px; font-weight: 700; letter-spacing: .3em; }
 .tuto__title { text-shadow: 0 2px 18px rgba(var(--glow),.25); }
 .tuto__lead { font-size: 18px; }
 .tuto__h span { font-family: "Rajdhani", system-ui, sans-serif; font-size: 15px; font-weight: 500; letter-spacing: .02em; text-transform: none; }
-.tlesson, .ttype, .tparts, .tpart {
+.tlesson, .ttype {
   --cut: 18px; border: 0; border-radius: 0;
   clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
 }
-.tpart { --cut: 10px; }
-.tparts { --cut: 22px; }
 .tlesson { background: linear-gradient(180deg, var(--surface-2), var(--surface)); box-shadow: inset 0 0 0 1px var(--edge); transition: filter .15s, transform .15s, box-shadow .15s; }
-.tlesson::before, .tlesson::after, .ttype::before, .ttype::after, .tparts::before, .tparts::after {
+.tlesson::before, .tlesson::after, .ttype::before, .ttype::after {
   content: ""; position: absolute; z-index: 2; width: 12px; height: 12px; border: solid var(--gold); pointer-events: none; opacity: .85;
 }
-.tlesson::before, .ttype::before, .tparts::before { top: 6px; left: 6px; border-width: 2px 0 0 2px; }
-.tlesson::after, .ttype::after, .tparts::after { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; }
-.ttype, .tparts { position: relative; }
-.tlesson:not(:disabled):hover, .ttype:not(:disabled):hover, .tpart:hover {
+.tlesson::before, .ttype::before { top: 6px; left: 6px; border-width: 2px 0 0 2px; }
+.tlesson::after, .ttype::after { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; }
+.ttype { position: relative; }
+.tlesson:not(:disabled):hover, .ttype:not(:disabled):hover {
   border-color: transparent; filter: brightness(1.12); box-shadow: inset 0 0 0 1px var(--edge-2), inset 0 -3px 0 var(--gold);
 }
 .tlesson.is-next { box-shadow: inset 0 0 0 1px rgba(var(--glow),.55), inset 0 0 48px rgba(var(--glow),.12); }
@@ -704,9 +707,4 @@
 .ttype__text b { font-family: inherit; font-size: 22px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #f4ecd8; }
 .ttype__text small { font-size: 15px; }
 .ttype__text em { font-size: 13px; font-weight: 700; letter-spacing: .16em; }
-.ttype--group.is-open { box-shadow: inset 0 0 0 1px var(--c), inset 4px 0 0 var(--c), inset 0 0 40px color-mix(in srgb, var(--c) 18%, transparent); }
-.tparts { border: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); padding: 16px 18px; }
-.tpart { background: linear-gradient(180deg, var(--surface-2), var(--surface)); box-shadow: inset 0 0 0 1px var(--edge); }
-.tpart.is-done { box-shadow: inset 0 0 0 1px rgba(var(--glow),.6); }
-.tpart__text b { font-size: 17px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #f4ecd8; }
-.tpart__text small { font-size: 14px; }
+

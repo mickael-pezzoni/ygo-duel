@@ -2,8 +2,8 @@
  * Page du tutoriel : « Les bases » (leçons à suivre dans l'ordre) et « Par type de carte ».
  * Chaque leçon est un petit duel guidé (src/tutorial/lessons.ts).
  */
-import { Check, ChevronDown, Clock } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Check, Clock } from "lucide-react";
+import { useState } from "react";
 import { LESSONS, type Lesson } from "../../tutorial/lessons.ts";
 import { pictureUrl } from "./pictures.ts";
 
@@ -73,31 +73,25 @@ export function TutorialPage({ onPlay }: { onPlay(lesson: Lesson): void }) {
             const all = parts.every((p) => done.has(p.id));
             const isOpen = open === l.id;
             return (
-              <Fragment key={l.id}>
-                <button className={`ttype ttype--group ${all ? "is-done" : ""} ${isOpen ? "is-open" : ""}`} style={{ "--c": l.color } as React.CSSProperties}
-                  aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : l.id)}>
-                  <img className="ttype__card" src={pictureUrl(l.cover)} alt="" loading="lazy" />
-                  <span className="ttype__text">
-                    <span className="ttype__icon" aria-hidden>{ICONS[l.id] ?? "•"}</span>
-                    <b>{l.title}{all && <Check size={15} aria-label="terminée" />}</b>
-                    <small>{l.summary}</small>
-                  </span>
-                  <ChevronDown className="ttype__chev" size={18} aria-hidden />
-                </button>
-                {isOpen && (
-                  <div className="tparts" style={{ "--c": l.color } as React.CSSProperties}>
-                    {parts.map((p) => (
-                      <button key={p.id} className={`tpart ${done.has(p.id) ? "is-done" : ""}`} onClick={() => onPlay(p)}>
-                        <img className="tpart__card" src={pictureUrl(p.cover)} alt="" loading="lazy" />
-                        <span className="tpart__text">
-                          <b>{p.short ?? p.title}{done.has(p.id) && <Check size={13} aria-label="terminée" />}</b>
-                          <small>{p.summary}</small>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </Fragment>
+              // Au survol (ou au toucher), la carte s'ouvre en éventail sur les styles : un clic lance la mini-leçon.
+              <div key={l.id} className={`ttype ttype--group ${all ? "is-done" : ""} ${isOpen ? "is-open" : ""}`} style={{ "--c": l.color } as React.CSSProperties}
+                role="group" aria-label={l.title} onClick={() => setOpen(isOpen ? null : l.id)} onMouseLeave={() => isOpen && setOpen(null)}>
+                <img className="ttype__card" src={pictureUrl(l.cover)} alt="" loading="lazy" />
+                <span className="ttype__text">
+                  <span className="ttype__icon" aria-hidden>{ICONS[l.id] ?? "•"}</span>
+                  <b>{l.title}{all && <Check size={15} aria-label="terminée" />}</b>
+                  <small>{l.summary}</small>
+                </span>
+                <span className="tfan">
+                  {parts.map((p, i) => (
+                    <button key={p.id} className={`tfan__item ${done.has(p.id) ? "is-done" : ""}`} style={{ "--i": i, "--n": parts.length } as React.CSSProperties}
+                      title={`${p.title} : ${p.summary}`} onClick={(e) => { e.stopPropagation(); onPlay(p); }}>
+                      <img src={pictureUrl(p.cover)} alt="" loading="lazy" />
+                      <span>{done.has(p.id) && <Check size={11} aria-hidden />}{p.short ?? p.title}</span>
+                    </button>
+                  ))}
+                </span>
+              </div>
             );
           }
           return (
