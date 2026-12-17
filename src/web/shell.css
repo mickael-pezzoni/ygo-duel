@@ -257,7 +257,7 @@
 .wireglobe { display: block; flex: none; }
 
 /* ---------- Contre l'IA : relief (panneaux biseautés, carte 3D, VS métallique, éclair, sol d'arène, immobile) ---------- */
-.app--shell:has(.setup) { position: relative; isolation: isolate; }
+.app--shell:has(.setup) { position: relative; isolation: isolate; overflow-x: clip; }
 .app--shell:has(.setup)::after {
   content: ""; position: absolute; left: -20%; right: -20%; bottom: 0; height: 42vh; z-index: -1; pointer-events: none;
   transform: perspective(420px) rotateX(60deg); transform-origin: bottom;
