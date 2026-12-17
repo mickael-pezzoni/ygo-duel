@@ -101,6 +101,10 @@ const C = {
   banner: 10012614, // Bannière du Courage (Magie Continue)
   sogen: 86318356, // Sogen (Magie de Terrain)
   laJinn: 97590747, // La Jinn, 1800 ATK
+  call: 97077563, // Appel de l'Être Hanté (Piège Continu)
+  jammer: 77414722, // Brouilleur Magique (Contre-Piège)
+  breaker: 71413901, // Fracas, le Guerrier Magique
+  veiler: 97268402, // Illusionniste d'Effet
   ritual: 5405694, // Soldat du Lustre Noir
   fusion: 23995346, // Dragon Ultime aux Yeux Bleus
   stardust: 44508094,
@@ -527,8 +531,204 @@ export const LESSONS: Lesson[] = [
       },
     ],
   },
-  { id: "piege", group: "types", title: "Piège", summary: "Normal, Continu, Contre-Piège", cover: C.mirror, color: "#c0397a", soon: true },
-  { id: "effet", group: "types", title: "Monstre à effet", summary: "Effets d'Invocation, Flip, rapides", cover: C.sangan, color: "#c96a2b", soon: true },
+  { id: "piege", group: "types", title: "Piège", summary: "Normal, Continu, Contre-Piège", cover: C.mirror, color: "#c0397a" },
+  {
+    id: "piege-normal",
+    group: "types",
+    family: "piege",
+    short: "Normal",
+    title: "Piège Normal",
+    summary: "Posé à l'avance, il se déclenche une fois",
+    cover: C.trapHole,
+    setup: {
+      goFirst: true,
+      me: { deck: FILLER, spells: [C.trapHole] },
+      opp: { deck: FILLER, hand: [C.ox] },
+      opponent: { summon: [C.ox] },
+    },
+    steps: [
+      {
+        title: "Un Piège posé",
+        text: "Un **Piège** se pose face verso et attend son moment. Votre **Trappe** est déjà posée : passez en **End Phase** (**EP**) pour laisser jouer l'adversaire.",
+        expect: { phase: "ep" },
+      },
+      {
+        title: "Il se déclenche",
+        text: "L'adversaire Invoque Bœuf de Combat (1700 ATK). **Trappe** détruit un monstre de 1000 ATK ou plus qui vient d'être Invoqué : activez-la. Un Piège Normal part ensuite au Cimetière.",
+        expect: { activate: C.trapHole },
+      },
+    ],
+  },
+  {
+    id: "piege-continu",
+    group: "types",
+    family: "piege",
+    short: "Continu",
+    title: "Piège Continu",
+    summary: "Il reste sur le Terrain après activation",
+    cover: C.call,
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 3000],
+      me: { deck: FILLER, spells: [{ code: C.call, zone: 4 }], grave: [C.blueEyes] },
+      opp: { deck: FILLER },
+    },
+    steps: [
+      {
+        title: "Ramenez un monstre",
+        text: "Votre Dragon Blanc est au Cimetière. **Appel de l'Être Hanté** l'Invoque Spécialement depuis le Cimetière : activez-le.",
+        expect: { activate: C.call },
+      },
+      {
+        title: "Choisissez le Dragon",
+        text: "Ciblez le **Dragon Blanc aux Yeux Bleus**.",
+        expect: { pick: C.blueEyes },
+      },
+      {
+        title: "Un Piège qui reste",
+        text: "Un **Piège Continu** reste sur le Terrain, ici lié au Dragon : si le Piège quitte le Terrain, le Dragon est détruit (survolez l'un d'eux pour voir le lien).",
+        focus: "field",
+      },
+      {
+        title: "En route pour la bataille",
+        text: "Passez en **Battle Phase** (**BP**).",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaque directe",
+        text: "L'adversaire n'a aucun monstre : attaquez avec le Dragon (3000 ATK).",
+        expect: { attack: C.blueEyes },
+      },
+    ],
+  },
+  {
+    id: "piege-contre",
+    group: "types",
+    family: "piege",
+    short: "Contre-Piège",
+    title: "Contre-Piège",
+    summary: "Le plus rapide : il annule une activation",
+    cover: C.jammer,
+    setup: {
+      goFirst: false,
+      me: { deck: FILLER, hand: [C.elf], monsters: [C.blueEyes], spells: [{ code: C.jammer, zone: 4 }] },
+      opp: { deck: FILLER, hand: [C.darkHole] },
+      opponent: { activate: [C.darkHole] },
+    },
+    steps: [
+      {
+        title: "Annulez la Magie",
+        text: "L'adversaire active **Trou Noir**. **Brouilleur Magique** annule l'activation d'une Magie et la détruit : activez-le.",
+        expect: { activate: C.jammer },
+      },
+      {
+        title: "Payez le coût",
+        text: "Brouilleur Magique demande de **défausser 1 carte** : défaussez **Elfe Mystique**.",
+        expect: { pick: C.elf },
+      },
+      {
+        title: "Le plus rapide",
+        text: "Trou Noir est annulé, votre Dragon est sauf. Un **Contre-Piège** est la carte la plus rapide du jeu : seul un autre Contre-Piège peut lui répondre.",
+        focus: "field",
+      },
+    ],
+  },
+  { id: "effet", group: "types", title: "Monstre à effet", summary: "Ignition, Déclenchement, Rapide", cover: C.sangan, color: "#c96a2b" },
+  {
+    id: "effet-ignition",
+    group: "types",
+    family: "effet",
+    short: "Ignition",
+    title: "Effet d'Ignition",
+    summary: "Vous l'activez quand vous voulez, pendant votre tour",
+    cover: C.breaker,
+    setup: {
+      goFirst: true,
+      me: { deck: FILLER, hand: [C.breaker] },
+      opp: { deck: FILLER, spells: [C.mirror] },
+    },
+    steps: [
+      {
+        title: "Invoquez Fracas",
+        text: "Les monstres au cadre **orange** ont un effet. Invoquez **Fracas, le Guerrier Magique** : en arrivant, il reçoit un **Compteur Magie**.",
+        expect: { summon: C.breaker },
+      },
+      {
+        title: "Activez son effet",
+        text: "Un **effet d'Ignition** s'active quand vous le décidez, pendant votre Main Phase. Celui de Fracas retire son compteur pour détruire une Magie ou un Piège : cliquez sur Fracas, puis **Activer**.",
+        expect: { activate: C.breaker },
+      },
+      {
+        title: "Visez la carte posée",
+        text: "Détruisez la carte posée de l'adversaire.",
+        expect: { pick: C.mirror },
+      },
+    ],
+  },
+  {
+    id: "effet-declenchement",
+    group: "types",
+    family: "effet",
+    short: "Déclenchement",
+    title: "Effet de Déclenchement",
+    summary: "Il part tout seul quand quelque chose arrive",
+    cover: C.sangan,
+    setup: {
+      goFirst: true,
+      me: { deck: [...FILLER, C.manEater], monsters: [C.sangan] },
+      opp: { deck: FILLER, monsters: [C.gaia] },
+      opponent: { attack: true },
+    },
+    steps: [
+      {
+        title: "Un effet qui attend",
+        text: "**Sangan** a un **effet de Déclenchement** : il s'active tout seul quand Sangan va du Terrain au Cimetière. Passez en **End Phase** (**EP**).",
+        expect: { phase: "ep" },
+      },
+      {
+        title: "Il se déclenche",
+        text: "Gaïa a détruit Sangan : son effet vous fait chercher un monstre de 1500 ATK maximum dans votre Deck. Prenez **Insecte Mangeur d'Hommes**.",
+        expect: { pick: C.manEater },
+      },
+      {
+        title: "Une perte qui rapporte",
+        text: "Vous avez perdu Sangan, mais l'Insecte est dans votre main : vous pourrez le Poser pour détruire Gaïa.",
+      },
+    ],
+  },
+  {
+    id: "effet-rapide",
+    group: "types",
+    family: "effet",
+    short: "Rapide",
+    title: "Effet Rapide",
+    summary: "Activable pendant le tour adverse, même depuis la main",
+    cover: C.veiler,
+    setup: {
+      goFirst: false,
+      me: { deck: FILLER, hand: [C.veiler], spells: [C.mirror] },
+      opp: { deck: FILLER, hand: [C.breaker] },
+      opponent: { summon: [C.breaker], activate: [C.breaker] },
+    },
+    steps: [
+      {
+        title: "Répondez depuis la main",
+        text: "L'adversaire Invoque **Fracas**, qui peut détruire votre Piège posé. **Illusionniste d'Effet** a un **effet Rapide** : il s'active depuis votre main, pendant le tour adverse. Activez-le.",
+        expect: { activate: C.veiler },
+      },
+      {
+        title: "Ciblez Fracas",
+        text: "Ses effets sont annulés jusqu'à la fin du tour.",
+        expect: { pick: C.breaker },
+      },
+      {
+        title: "Piège sauvé",
+        text: "Fracas n'a pas pu utiliser son effet : votre carte posée est toujours là.",
+        focus: "field",
+      },
+    ],
+  },
   { id: "rituel", group: "types", title: "Rituel", summary: "Magie de Rituel + sacrifices", cover: C.ritual, color: "#3e6fd1", soon: true },
   { id: "fusion", group: "types", title: "Fusion", summary: "Polymérisation et matériels", cover: C.fusion, color: "#8b4fc7", soon: true },
   { id: "synchro", group: "types", title: "Synchro", summary: "Syntoniseur + non-Syntoniseurs", cover: C.stardust, color: "#d8d8d8", soon: true },

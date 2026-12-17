@@ -1006,7 +1006,8 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
           <PickModal request={request} title={hintText(state.hint, "Choisissez")} options={options} cards={cards}
             picked={(i) => unselect ? i >= unselect.select_cards.length : selected.includes(i)}
             selection={selection} onPick={toggle} onRespond={send} onHover={setHover}
-            extra={sum ? (i) => <span className="pickmodal__value">{sumValue(sum.selects[i]!.amount)}</span> : undefined} />
+            extra={sum ? (i) => <span className="pickmodal__value">{sumValue(sum.selects[i]!.amount)}</span> : undefined}
+            coach={lesson && coaching?.focus.length ? (i) => coaching.focus.some((f) => refKey(f) === refKey(options[i]!)) : undefined} />
         )}
         {dialog}
         {/* Tant que le terrain n'est pas dessiné : un voile de chargement, plutôt que les phases et les LP seuls. */}

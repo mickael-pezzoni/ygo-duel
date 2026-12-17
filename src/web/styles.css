@@ -956,6 +956,10 @@ select {
 .pickmodal__item { width: var(--cw); display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .pickmodal__item .card { width: var(--cw); height: var(--ch); cursor: pointer; transition: transform .12s; }
 .pickmodal__item .card:hover { transform: translateY(-4px) scale(1.04); }
+/* Tutoriel : la carte attendue brille, les autres s'effacent. */
+.pickmodal__item--coach .card { box-shadow: 0 0 0 2px #d9ad55, 0 0 22px rgba(217,173,85,.7); animation: coach-pulse-card 1.4s ease-in-out infinite; }
+@keyframes coach-pulse-card { 50% { box-shadow: 0 0 0 2px #f0cd84, 0 0 34px rgba(217,173,85,.95); } }
+.pickmodal__item--muted { opacity: .35; filter: grayscale(.5); }
 .pickmodal__name { font-size: 11px; color: #c9d4e4; text-align: center; line-height: 1.2; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pickmodal__value { font-size: 11px; font-weight: 800; color: #1a1205; background: #e0b04f; border-radius: 999px; padding: 0 7px; }
 .pickmodal__foot { display: flex; justify-content: center; gap: 10px; padding: 10px; border-top: 1px solid #24324d; }
