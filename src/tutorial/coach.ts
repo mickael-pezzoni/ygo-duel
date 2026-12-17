@@ -36,6 +36,21 @@ export function isCommand(req: SelectRequest): boolean {
 export function coach(step: LessonStep, req: SelectRequest): Coaching | null {
   const e = step.expect;
   if (!e) return null;
+  // Plusieurs cartes ensemble (somme des Niveaux d'un Rituel) : la bonne combinaison, dans n'importe quel ordre.
+  if ("picks" in e && req.type === OcgMessageType.SELECT_SUM) {
+    const want = [...e.picks].sort().join(",");
+    return {
+      allow: (r) => r.type === OcgResponseType.SELECT_SUM && !!r.indicies
+        && r.indicies.map((i) => req.selects[i]?.code ?? 0).sort().join(",") === want,
+      // Une seule carte par Sacrifice attendu, même si la main en contient plusieurs exemplaires.
+      focus: e.picks.flatMap((code, k) => {
+        const same = req.selects.filter((c) => c.code === code);
+        const c = same[e.picks.slice(0, k).filter((x) => x === code).length];
+        return c ? [spot(c)] : [];
+      }),
+      pass: false,
+    };
+  }
   const choices = options(e, req);
   if (!choices.length) return null;
   const keys = new Set(choices.map((c) => key(c.response)));
@@ -79,6 +94,10 @@ function options(e: Expect, req: SelectRequest): Choice[] {
   } else if (req.type === OcgMessageType.SELECT_EFFECTYN) {
     if ("pass" in e) out.push({ response: { type: OcgResponseType.SELECT_EFFECTYN, yes: false } });
     if ("activate" in e && req.code === e.activate) out.push({ response: { type: OcgResponseType.SELECT_EFFECTYN, yes: true }, card: spot(req) });
+  } else if (req.type === OcgMessageType.SELECT_UNSELECT_CARD) {
+    if ("pick" in e) req.select_cards.forEach((c, index) => {
+      if (c.code === e.pick) out.push({ response: { type: OcgResponseType.SELECT_UNSELECT_CARD, index }, card: spot(c) });
+    });
   } else if (req.type === OcgMessageType.SELECT_CARD || req.type === OcgMessageType.SELECT_TRIBUTE) {
     if ("pick" in e && req.min <= 1) {
       const type = req.type === OcgMessageType.SELECT_CARD ? OcgResponseType.SELECT_CARD : OcgResponseType.SELECT_TRIBUTE;

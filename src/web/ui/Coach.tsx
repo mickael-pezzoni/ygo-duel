@@ -159,6 +159,12 @@ export function CoachBubble({ lesson, step, total, title, text, targets, anchors
     else { top = rect.y + rect.h + pad + 18; arrow = "up"; }
     top = Math.min(Math.max(8, top), vh - size.h - 8);
   }
+  // Jamais par-dessus le bandeau de décision (« Valider », « Terminer »…).
+  const bar = document.querySelector(".boardprompt, .decisionbar")?.getBoundingClientRect();
+  if (bar && left < bar.right && left + size.w > bar.left && top < bar.bottom && top + size.h > bar.top) {
+    top = bar.top - size.h - 12 >= 8 ? bar.top - size.h - 12 : Math.min(bar.bottom + 12, vh - size.h - 8);
+    if (arrow) arrow = null;
+  }
   const holes = shapes.filter((q) => !q.anchor).map((q) => pathOf(inflate(q.pts, pad)));
   const spot = anchors.length > 0;
   return (

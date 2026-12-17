@@ -1,7 +1,7 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
 import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Eye, Flag, Gauge, Globe, GraduationCap, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Bell, BellOff, Palette, MonitorCog } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
-import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
+import { OcgLocation, OcgMessageType, OcgPhase, OcgPosition, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import { lessonById, type Lesson } from "../../tutorial/lessons.ts";
@@ -644,6 +644,10 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
   // Tutoriel : une demande de réponse (chaîne) que l'étape n'attend pas passe toute seule, sans distraire.
   const autoPass = !!lesson && mine && request?.type === OcgMessageType.SELECT_CHAIN && !request.forced && !coaching;
   useEffect(() => { if (autoPass) rawRespond({ type: OcgResponseType.SELECT_CHAIN, index: null }); }, [autoPass, state.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Monstre Invoqué Spécialement pendant une leçon (Rituel, Fusion…) : en Attaque d'office, la leçon attaque ensuite avec.
+  const autoAttack = !!lesson && mine && request?.type === OcgMessageType.SELECT_POSITION && !coaching
+    && !!(request.positions & OcgPosition.FACEUP_ATTACK);
+  useEffect(() => { if (autoAttack) rawRespond({ type: OcgResponseType.SELECT_POSITION, position: OcgPosition.FACEUP_ATTACK } as DuelResponse); }, [autoAttack, state.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Fin de leçon : on laisse l'animation du dernier coup (attaque, dommages) se terminer avant le bilan.
   const [doneShown, setDoneShown] = useState(false);
   useEffect(() => {

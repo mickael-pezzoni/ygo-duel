@@ -15,8 +15,10 @@ export type Expect =
   | { set: number }
   | { activate: number }
   | { attack: number }
-  /** Choisir cette carte (cible, attaque, Sacrifice…). */
+  /** Choisir cette carte (cible, attaque, Sacrifice, matériel…). */
   | { pick: number }
+  /** Choisir ensemble ces cartes (Sacrifices d'un Rituel : somme des Niveaux). */
+  | { picks: number[] }
   /** Changer la position d'un monstre (ou le retourner s'il est face verso : Invocation Flip). */
   | { position: number }
   /** Ne pas répondre (« Laisser passer », clic droit). */
@@ -105,6 +107,10 @@ const C = {
   jammer: 77414722, // Brouilleur Magique (Contre-Piège)
   breaker: 71413901, // Fracas, le Guerrier Magique
   veiler: 97268402, // Illusionniste d'Effet
+  ritualSpell: 55761792, // Rituel du Lustre Noir
+  poly: 24094653, // Polymérisation
+  curse: 28279543, // Malédiction du Dragon, niv. 5
+  gaiaDragon: 66889139, // Gaïa le Dragon Champion (Fusion)
   ritual: 5405694, // Soldat du Lustre Noir
   fusion: 23995346, // Dragon Ultime aux Yeux Bleus
   stardust: 44508094,
@@ -729,8 +735,100 @@ export const LESSONS: Lesson[] = [
       },
     ],
   },
-  { id: "rituel", group: "types", title: "Rituel", summary: "Magie de Rituel + sacrifices", cover: C.ritual, color: "#3e6fd1", soon: true },
-  { id: "fusion", group: "types", title: "Fusion", summary: "Polymérisation et matériels", cover: C.fusion, color: "#8b4fc7", soon: true },
+  {
+    id: "rituel",
+    group: "types",
+    title: "Rituel",
+    summary: "Une Magie de Rituel et des sacrifices",
+    cover: C.ritual,
+    color: "#3e6fd1",
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 500],
+      me: { deck: FILLER, hand: [C.ritualSpell, C.ritual, C.elf], monsters: [C.celtic] },
+      opp: { deck: FILLER, monsters: [C.skull] },
+    },
+    steps: [
+      {
+        title: "La Magie de Rituel",
+        text: "Un monstre **Rituel** (cadre **bleu**) s'Invoque avec sa **Magie de Rituel**. **Rituel du Lustre Noir** invoque le **Soldat du Lustre Noir** : activez-la.",
+        expect: { activate: C.ritualSpell },
+      },
+      {
+        title: "Le monstre à invoquer",
+        text: "Choisissez le **Soldat du Lustre Noir**, dans votre main.",
+        expect: { pick: C.ritual },
+      },
+      {
+        title: "Les Sacrifices",
+        text: "Il est de niveau 8 : sacrifiez des monstres dont les Niveaux font **8 au total**. **Elfe Mystique** (main) et **Gardien Celte** (terrain), 4 + 4. Cliquez sur les deux, puis **Valider**.",
+        expect: { picks: [C.elf, C.celtic] },
+      },
+      {
+        title: "En route pour la bataille",
+        text: "Le Soldat du Lustre Noir est sur le Terrain avec **3000 ATK**. Passez en **BP**.",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaquez",
+        text: "Cliquez sur le **Soldat du Lustre Noir**, puis **Attaquer**.",
+        expect: { attack: C.ritual },
+      },
+      {
+        title: "Visez le Crâne",
+        text: "3000 contre 2500 : l'adversaire perd ses 500 derniers LP.",
+        expect: { pick: C.skull },
+      },
+    ],
+  },
+  {
+    id: "fusion",
+    group: "types",
+    title: "Fusion",
+    summary: "Polymérisation et matériels",
+    cover: C.fusion,
+    color: "#8b4fc7",
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 2600],
+      me: { deck: FILLER, extra: [C.gaiaDragon], hand: [C.poly, C.curse], monsters: [C.gaia] },
+      opp: { deck: FILLER },
+    },
+    steps: [
+      {
+        title: "Polymérisation",
+        text: "Les monstres **Fusion** (cadre **violet**) attendent dans votre **Extra Deck**. **Polymérisation** en invoque un en fusionnant ses matériels : activez-la.",
+        expect: { activate: C.poly },
+      },
+      {
+        title: "Le monstre Fusion",
+        text: "Choisissez **Gaïa le Dragon Champion** dans votre Extra Deck. Son texte indique ses matériels : Gaïa le Chevalier Implacable + Malédiction du Dragon.",
+        expect: { pick: C.gaiaDragon },
+      },
+      {
+        title: "Premier matériel",
+        text: "Les matériels peuvent venir de la main ou du Terrain. Prenez **Malédiction du Dragon**, dans votre main.",
+        expect: { pick: C.curse },
+      },
+      {
+        title: "Second matériel",
+        text: "Puis **Gaïa le Chevalier Implacable**, sur le Terrain. Les deux partent au Cimetière.",
+        expect: { pick: C.gaia },
+      },
+      {
+        title: "En route pour la bataille",
+        text: "Gaïa le Dragon Champion est là, avec **2600 ATK**. Passez en **BP**.",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaque directe",
+        text: "L'adversaire n'a aucun monstre : attaquez avec **Gaïa le Dragon Champion**.",
+        expect: { attack: C.gaiaDragon },
+      },
+    ],
+  },
   { id: "synchro", group: "types", title: "Synchro", summary: "Syntoniseur + non-Syntoniseurs", cover: C.stardust, color: "#d8d8d8", soon: true },
   { id: "xyz", group: "types", title: "Xyz", summary: "Rangs et matériels Xyz", cover: C.utopia, color: "#5a5a5a", soon: true },
   { id: "pendule", group: "types", title: "Pendule", summary: "Échelles et Invocation Pendule", cover: C.oddEyes, color: "#2fa79c", soon: true },
