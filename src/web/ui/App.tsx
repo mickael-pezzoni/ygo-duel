@@ -29,6 +29,8 @@ import { Home } from "./Home.tsx";
 import { HistoryPage } from "./History.tsx";
 import { ReplayScreen } from "./Replay.tsx";
 import { WatchScreen } from "./Watch.tsx";
+import { ThemePicker } from "./ThemePicker.tsx";
+import { loadUiTheme, saveUiTheme, type UiTheme } from "./uiTheme.ts";
 import { recordAiMatch } from "./history.ts";
 import { PicturesContext, loadPicturesSetting, missingPictures, pictureUrl, savePicturesSetting, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
@@ -106,6 +108,7 @@ export function App() {
   const [speed, setSpeed] = useState(1);
   const [manualZones, setManualZones] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [uiTheme, setUiTheme] = useState<UiTheme>(loadUiTheme);
   const topbarRef = useCompactBar(onBoard, state.online, () => setToolsOpen(false));
   const [pictures, setPictures] = useState(loadPicturesSetting);
   const lastOptions = useRef<StartOptions | null>(null);
@@ -120,7 +123,7 @@ export function App() {
 
   return (
     <PicturesContext.Provider value={pictures}>
-    <div className={`app ${onBoard ? "" : "app--shell"}`}>
+    <div className={`app ${onBoard ? "" : "app--shell"}`} data-ui={onBoard ? undefined : uiTheme}>
       <header className={`topbar ${onBoard ? "topbar--board" : ""}`} ref={topbarRef}>
         <div className="topbar__left">
           <h1 className="logo"><span className="logo__mark" aria-hidden="true" /><b>Duel</b></h1>
@@ -181,7 +184,12 @@ export function App() {
             {!state.online && <button className="toggle toggle--quit" onClick={toSetup} title="Quitter le duel"><LogOut {...ICON} /><span>Quitter le duel</span></button>}
           </div>
         )}
-        <AccountButton compact={onBoard} />
+        {onBoard ? <AccountButton compact /> : (
+          <div className="topbar__end">
+            <ThemePicker value={uiTheme} onChange={(t) => { setUiTheme(t); saveUiTheme(t); }} />
+            <AccountButton />
+          </div>
+        )}
       </header>
 
       {state.status === "loading" && route.page !== "replay" && route.page !== "watch" && <div className="center"><span className="spinner" /> Chargement du moteur et des cartes…</div>}
