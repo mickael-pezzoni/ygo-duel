@@ -24,6 +24,8 @@ export function PixiBoard(props: BoardProps) {
   const sceneRef = useRef<BoardScene | null>(null);
   const [layout, setLayout] = useState<Layout | null>(null);
   const coarse = useMemo(() => window.matchMedia("(pointer: coarse)").matches, []);
+  const readyRef = useRef(props.onReady);
+  readyRef.current = props.onReady;
 
   useLayoutEffect(() => {
     const el = host.current!;
@@ -37,7 +39,12 @@ export function PixiBoard(props: BoardProps) {
     ro.observe(el);
     if (phaseRef.current) ro.observe(phaseRef.current);
     let alive = true;
-    void scene.init(el).then(() => { if (alive) measure(); else scene.destroy(); });
+    void scene.init(el).then(() => {
+      if (!alive) return scene.destroy();
+      measure();
+      // Prêt quand la première image du terrain est à l'écran (une image dessinée, puis affichée par le navigateur).
+      scene.app.ticker.addOnce(() => requestAnimationFrame(() => { if (alive) readyRef.current?.(); }));
+    }, () => { if (alive) readyRef.current?.(); });
     return () => {
       alive = false;
       ro.disconnect();

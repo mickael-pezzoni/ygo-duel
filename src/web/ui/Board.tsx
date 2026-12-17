@@ -34,6 +34,8 @@ export interface BoardProps {
   onHoverCounters?(counters: SeenCard["counters"] | null): void;
   /** Barre affichée entre le terrain et notre main (phases). */
   phaseBar?: ReactNode;
+  /** Premier dessin du terrain affiché (le rendu graphique peut mettre un moment à démarrer). */
+  onReady?(): void;
 }
 
 export function Board(props: BoardProps) {
