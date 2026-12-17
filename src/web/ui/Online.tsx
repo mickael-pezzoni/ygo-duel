@@ -3,6 +3,7 @@
  * (salle d'attente, puis duel). Voir src/web/online/net.ts et server/party.ts.
  */
 import { routePath } from "./router.ts";
+import { WireGlobe } from "./WireGlobe.tsx";
 import { Check, Copy, Crown, Eye, Globe, Link2, Lock, LogIn, LogOut, Plus, RefreshCw, Swords, Timer, UserPlus, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
@@ -119,12 +120,16 @@ export function OnlineLobby({ onOpenParty, onWatch }: { onOpenParty(code: string
   }, [refresh]);
 
   if (account.status === "checking") return <div className="center"><span className="spinner" /></div>;
+  const narrow = window.innerWidth < 720;
 
   return (
     <div className="lobby">
-      <div className="online__title">
-        <h2>Jouer en ligne</h2>
-        <p>Affrontez un ami ou un autre joueur : chacun avec son deck, en direct.</p>
+      <div className={`online__hero ${name ? "" : "online__hero--big"}`}>
+        <WireGlobe size={name ? (narrow ? 120 : 170) : (narrow ? 190 : 260)} />
+        <div className="online__title">
+          <h2>Jouer en ligne</h2>
+          <p>Affrontez un ami ou un autre joueur : chacun avec son deck, en direct.</p>
+        </div>
       </div>
       {!name ? (
         <PseudoGate account={isUser}>

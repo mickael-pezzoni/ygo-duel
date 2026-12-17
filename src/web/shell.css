@@ -249,6 +249,13 @@
 .thpick__menu button.is-on { background: rgba(var(--glow),.14); }
 .thpick__swatch { width: 20px; height: 20px; border-radius: 50%; border: 2px solid; flex: none; }
 
+/* En ligne : globe en fil de fer au-dessus du titre (grand tant que le pseudo n'est pas choisi). */
+.online__hero { display: flex; align-items: center; justify-content: center; gap: 28px; width: min(1040px, 100%); }
+.online__hero .online__title { text-align: left; }
+.online__hero--big { flex-direction: column; gap: 0; }
+.online__hero--big .online__title { text-align: center; margin-top: -18px; }
+.wireglobe { display: block; flex: none; }
+
 /* ---------- Petit écran : onglets en bas, comme une application ---------- */
 @media (max-width: 720px) {
   .app--shell { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
@@ -267,6 +274,8 @@
   .thpick__label { display: none; }
   .thpick__btn { padding: 0 8px; }
   .hbtn { --cut: 12px; }
+  .online__hero { flex-direction: column; gap: 0; }
+  .online__hero .online__title { text-align: center; }
   .app--shell .tabs__badge { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; }
   .home { padding: 20px 18px 24px; gap: 24px; }
   .home__hero { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
