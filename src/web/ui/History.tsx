@@ -1,5 +1,5 @@
 /** Historique des parties (compte connecté) : filtres, bilan, liste avec replays, statistiques. */
-import { ChevronLeft, ChevronRight, History as HistoryIcon, LogIn, Play, Timer } from "lucide-react";
+import { ChevronLeft, ChevronRight, LogIn, Play, Timer } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ICON } from "./icons.tsx";
 import { openLogin, useAccount } from "./account.ts";
@@ -57,7 +57,7 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
     return (
       <div className="hist">
         <div className="hist__gate">
-          <HistoryIcon size={28} aria-hidden />
+          <img className="hist__badge hist__badge--big" src="/brand/badge.png" alt="" />
           <h2>Historique des parties</h2>
           <p>Connectez-vous pour garder vos parties, voir vos statistiques et revoir vos duels.</p>
           <button className="hbtn hbtn--gold" onClick={() => openLogin()}><LogIn {...ICON} />Se connecter</button>
@@ -70,10 +70,13 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
   return (
     <div className="hist">
       <div className="hist__head">
-        <div>
+        <div className="hist__headl">
+          <img className="hist__badge" src="/brand/badge.png" alt="" />
+          <div>
           <p className="home__eyebrow">Votre parcours</p>
           <h2 className="hist__title">Historique</h2>
           <p className="hist__lead">Vos parties terminées, contre l'IA et en ligne, avec leur replay.</p>
+          </div>
         </div>
         <div className="hist__filters">
           <label>Période
@@ -104,6 +107,7 @@ export function HistoryPage({ navigate }: { navigate(r: Route): void }) {
       {!matches && !error && <div className="center"><span className="spinner" /> Chargement des parties…</div>}
       {matches && matches.length === 0 && (
         <div className="hist__empty">
+          <img className="hist__badge hist__badge--big" src="/brand/badge.png" alt="" />
           <p>Aucune partie pour l'instant. Vos prochains duels, contre l'IA ou en ligne, apparaîtront ici.</p>
           <button className="hbtn hbtn--gold" onClick={() => navigate({ page: "setup" })}>Lancer un duel</button>
         </div>
