@@ -1334,6 +1334,13 @@ select {
   color: #ffd27a; background: rgba(255,197,77,.12); border: 1px solid rgba(255,197,77,.3); vertical-align: 1px;
 }
 @media (max-width: 760px) { .jl, .jl__bar { width: auto; left: 10px; right: 10px; } }
+/* Voile du début de duel : cache les phases et les LP tant que le terrain n'est pas dessiné, puis s'efface. */
+.boardloading {
+  position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 10px;
+  background: var(--bg); color: var(--muted); transition: opacity .35s ease, visibility 0s linear .35s;
+}
+.boardloading--done { opacity: 0; visibility: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .boardloading { transition: none; } }
 .retrytoast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 35; }
 .retrytoast .prompt { background: rgba(60,14,10,.92); border: 1px solid var(--bad); border-radius: 999px; padding: 6px 16px; }
 .sheet__attr { width: 34px; height: 34px; font-family: inherit; font-size: 9px; font-weight: 900; letter-spacing: .02em; }

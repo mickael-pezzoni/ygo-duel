@@ -564,6 +564,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
     return () => setZoomActions(null);
   }, []);
   const [logOpen, setLogOpen] = useState(false);
+  const [boardReady, setBoardReady] = useState(false);
   // Fin du duel : petite fanfare ou air triste.
   const winner = state.status === "ended" ? state.result?.winner : undefined;
   useEffect(() => {
@@ -878,6 +879,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
             send(a.response);
           }}
           onPile={(player, kind) => setPile({ player, kind })} onHover={setHover} onHoverCounters={setHoverCounters}
+          onReady={() => setBoardReady(true)}
           phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act}
             extra={request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD ? otherActions : []} />}
         />
@@ -927,6 +929,10 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
             extra={sum ? (i) => <span className="pickmodal__value">{sumValue(sum.selects[i]!.amount)}</span> : undefined} />
         )}
         {dialog}
+        {/* Tant que le terrain n'est pas dessiné : un voile de chargement, plutôt que les phases et les LP seuls. */}
+        <div className={`boardloading${boardReady ? " boardloading--done" : ""}`} aria-hidden={boardReady}>
+          <span className="spinner" /> Préparation du terrain…
+        </div>
         <div className="retrytoast"><StatusBox status={state.status} request={request} retry={state.retry} /></div>
       </main>
       {pins.map((code, side) => code !== null && (
