@@ -663,3 +663,50 @@
 .tpart__text b svg { color: var(--gold); }
 .tpart__text small { color: var(--soft); font-size: 12px; }
 .tpart.is-done { border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
+
+/* ---------- Tutoriel au style HUD (comme l'accueil) : coins coupés, coins dorés, titres en capitales ---------- */
+.tuto__eyebrow { font-size: 14px; font-weight: 700; letter-spacing: .3em; }
+.tuto__title { text-shadow: 0 2px 18px rgba(var(--glow),.25); }
+.tuto__lead { font-size: 18px; }
+.tuto__h span { font-family: "Rajdhani", system-ui, sans-serif; font-size: 15px; font-weight: 500; letter-spacing: .02em; text-transform: none; }
+.tlesson, .ttype, .tparts, .tpart {
+  --cut: 18px; border: 0; border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+}
+.tpart { --cut: 10px; }
+.tparts { --cut: 22px; }
+.tlesson { background: linear-gradient(180deg, var(--surface-2), var(--surface)); box-shadow: inset 0 0 0 1px var(--edge); transition: filter .15s, transform .15s, box-shadow .15s; }
+.tlesson::before, .tlesson::after, .ttype::before, .ttype::after, .tparts::before, .tparts::after {
+  content: ""; position: absolute; z-index: 2; width: 12px; height: 12px; border: solid var(--gold); pointer-events: none; opacity: .85;
+}
+.tlesson::before, .ttype::before, .tparts::before { top: 6px; left: 6px; border-width: 2px 0 0 2px; }
+.tlesson::after, .ttype::after, .tparts::after { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; }
+.ttype, .tparts { position: relative; }
+.tlesson:not(:disabled):hover, .ttype:not(:disabled):hover, .tpart:hover {
+  border-color: transparent; filter: brightness(1.12); box-shadow: inset 0 0 0 1px var(--edge-2), inset 0 -3px 0 var(--gold);
+}
+.tlesson.is-next { box-shadow: inset 0 0 0 1px rgba(var(--glow),.55), inset 0 0 48px rgba(var(--glow),.12); }
+.tlesson.is-next::before, .tlesson.is-next::after { width: 18px; height: 18px; opacity: 1; border-color: var(--gold-hi); }
+.tlesson__art { background: radial-gradient(ellipse 70% 80% at 50% 60%, rgba(var(--glow),.16), transparent 70%), rgba(0,0,0,.18); border-bottom: 1px solid var(--edge); }
+.tlesson__n {
+  top: 16px; left: 18px; width: 34px; height: 30px; border: 0; border-radius: 0;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); background: var(--edge-2); color: #f4ecd8; font-size: 17px;
+}
+.tlesson.is-next .tlesson__n { background: rgba(var(--glow),.25); color: var(--gold-hi); }
+.tlesson.is-done .tlesson__n { background: linear-gradient(180deg, var(--gold-hi), var(--gold-deep)); color: var(--on-gold); }
+.tlesson__text b { font-size: 19px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; line-height: 1.15; color: #f4ecd8; }
+.tlesson__text small { font-size: 15px; color: var(--soft); }
+.tlesson__time { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.tlesson.is-next .tlesson__time { color: var(--gold-hi); }
+.ttype { box-shadow: inset 0 0 0 1px var(--edge), inset 4px 0 0 var(--c); background: linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, var(--surface-2)), var(--surface) 65%); }
+.ttype:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--edge-2), inset 4px 0 0 var(--c), inset 0 -3px 0 var(--gold); }
+.ttype__icon { border-radius: 0; clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); width: 28px; }
+.ttype__text b { font-family: inherit; font-size: 22px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #f4ecd8; }
+.ttype__text small { font-size: 15px; }
+.ttype__text em { font-size: 13px; font-weight: 700; letter-spacing: .16em; }
+.ttype--group.is-open { box-shadow: inset 0 0 0 1px var(--c), inset 4px 0 0 var(--c), inset 0 0 40px color-mix(in srgb, var(--c) 18%, transparent); }
+.tparts { border: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); padding: 16px 18px; }
+.tpart { background: linear-gradient(180deg, var(--surface-2), var(--surface)); box-shadow: inset 0 0 0 1px var(--edge); }
+.tpart.is-done { box-shadow: inset 0 0 0 1px rgba(var(--glow),.6); }
+.tpart__text b { font-size: 17px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #f4ecd8; }
+.tpart__text small { font-size: 14px; }
