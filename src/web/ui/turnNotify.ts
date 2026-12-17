@@ -54,7 +54,7 @@ type Badged = Navigator & { setAppBadge?(n?: number): Promise<void>; clearAppBad
 
 async function show(title: string, body: string) {
   const options: NotificationOptions & { renotify?: boolean } = {
-    body, tag: TAG, renotify: true, icon: "/icon-192.png", badge: "/brand/badge-96.png",
+    body, tag: TAG, renotify: true, icon: "/icon-192-v2.png", badge: "/brand/badge-96.png",
   };
   // Service worker d'abord (seule voie sur Android ; clic géré par sw.js), sinon notification de la page.
   const reg = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration().catch(() => undefined) : undefined;
