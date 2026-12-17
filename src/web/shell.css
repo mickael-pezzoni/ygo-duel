@@ -256,6 +256,89 @@
 .online__hero--big .online__title { text-align: center; margin-top: -18px; }
 .wireglobe { display: block; flex: none; }
 
+/* ---------- Contre l'IA : relief (panneaux biseautés, carte 3D, VS métallique, éclair, sol d'arène) ---------- */
+.app--shell:has(.setup) { position: relative; isolation: isolate; }
+.app--shell:has(.setup)::after {
+  content: ""; position: absolute; left: -20%; right: -20%; bottom: 0; height: 42vh; z-index: -1; pointer-events: none;
+  transform: perspective(420px) rotateX(60deg); transform-origin: bottom;
+  background-image: linear-gradient(rgba(var(--glow),.45) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--glow),.45) 1px, transparent 1px);
+  background-size: 48px 48px; animation: arena-floor 3s linear infinite;
+  -webkit-mask-image: linear-gradient(0deg, #000 20%, transparent 90%); mask-image: linear-gradient(0deg, #000 20%, transparent 90%);
+}
+@keyframes arena-floor { to { background-position: 0 48px; } }
+.app--shell .setup__title h2 { text-transform: none; }
+.app--shell .vs { grid-template-columns: 1fr 130px 1fr; }
+.app--shell .vs__side {
+  border-radius: 0; border: 2px solid rgba(var(--tint),.7);
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+  background: linear-gradient(180deg, rgba(var(--tint),.16), rgba(var(--ink-rgb),.85) 70%);
+  animation: side-breathe 3.2s ease-in-out infinite;
+}
+.app--shell .vs__side--ai { animation-delay: 1.6s; }
+@keyframes side-breathe {
+  0%, 100% { box-shadow: inset 0 0 24px rgba(var(--tint),.10); border-color: rgba(var(--tint),.55); }
+  50% { box-shadow: inset 0 0 56px rgba(var(--tint),.28); border-color: rgba(var(--tint),.95); }
+}
+.app--shell .vs__side::before, .app--shell .vs__side::after {
+  content: ""; position: absolute; width: 16px; height: 16px; border: solid rgb(var(--tint)); pointer-events: none;
+}
+.app--shell .vs__side::before { top: 8px; left: 8px; border-width: 3px 0 0 3px; }
+.app--shell .vs__side::after { bottom: 8px; right: 8px; border-width: 0 3px 3px 0; }
+.app--shell .vs__who { font-size: 16px; letter-spacing: .3em; }
+/* Carte du dessus : inclinaison 3D au survol et reflet qui passe. */
+.app--shell .vs__fan { perspective: 700px; }
+.app--shell .vs__card--1 { transition: transform .25s; }
+.app--shell .vs__side:hover .vs__card--1 { transform: rotateY(-14deg) rotateX(8deg) scale(1.05); }
+.app--shell .vs__card--1::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.4) 48%, transparent 60%); background-size: 250% 100%;
+  animation: card-shine 4.5s ease-in-out infinite;
+}
+@keyframes card-shine { from { background-position: 150% 0; } to { background-position: -60% 0; } }
+.app--shell .vs__arrow {
+  width: 40px; height: 40px; border: 0; border-radius: 0; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  background: linear-gradient(180deg, rgba(var(--tint),.38), rgba(var(--tint),.12)); color: #fff;
+}
+.app--shell .vs__name { border-radius: 0; border: 0; border-top: 1px solid rgba(var(--tint),.35); border-bottom: 1px solid rgba(var(--tint),.35); }
+.app--shell .vs__name span { font-size: 19px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #f4ecd8; }
+/* VS doré et métallique, avec un éclair entre les deux camps. */
+.app--shell .vs__mid { position: relative; align-self: stretch; }
+.app--shell .vs__mid::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 60px; margin-left: -30px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 360' preserveAspectRatio='none'%3E%3Cpath d='M34 0 L22 80 L38 120 L18 200 L36 250 L24 360' fill='none' stroke='%23fff3c9' stroke-width='3' stroke-linejoin='bevel'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 0 8px var(--gold-hi)) drop-shadow(0 0 18px var(--gold)); animation: vs-bolt 4s infinite;
+}
+@keyframes vs-bolt { 0%, 86%, 100% { opacity: .25; } 88%, 92% { opacity: 1; } 90% { opacity: .4; } }
+.app--shell .vs__mid span {
+  position: relative; font-family: var(--display); font-weight: 900; font-style: normal; font-size: 76px; letter-spacing: 0; line-height: 1;
+  background: linear-gradient(180deg, #fffbe8 0%, #f0cd84 35%, #8a6420 52%, #f0cd84 70%, #c9972f 100%); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 4px 0 #3a2a0c) drop-shadow(0 0 22px rgba(240,205,132,.55)); animation: none;
+}
+/* Options : boutons biseautés. */
+.app--shell .setup .seg__opts { gap: 4px; padding: 0; border: 0; border-radius: 0; background: none; }
+.app--shell .setup .seg__opts button {
+  min-height: 40px; padding: 0 16px; border-radius: 0; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  background: rgba(255,255,255,.05); color: var(--soft); text-transform: uppercase; letter-spacing: .08em; font-size: 15px;
+}
+.app--shell .setup .seg__opts button.is-on { background: linear-gradient(180deg, #f0cd84, #c9972f); color: #1a1305; box-shadow: none; }
+/* DUEL ! en forme de lame, qui tremble au survol. */
+.app--shell .duelbtn {
+  min-height: 76px; padding: 0 84px; border-radius: 0; font-family: var(--display); font-size: 34px; letter-spacing: .25em;
+  clip-path: polygon(22px 0, calc(100% - 22px) 0, 100% 50%, calc(100% - 22px) 100%, 22px 100%, 0 50%);
+  background: linear-gradient(180deg, #fff1c4 0%, #f0cd84 30%, #c9972f 70%, #8a6420 100%);
+  box-shadow: inset 0 -5px 0 rgba(0,0,0,.25), inset 0 2px 0 rgba(255,255,255,.6);
+}
+.app--shell .duelbtn:hover:not(:disabled) { transform: none; filter: brightness(1.1); animation: duel-shake .12s linear infinite; box-shadow: inset 0 -5px 0 rgba(0,0,0,.25), inset 0 2px 0 rgba(255,255,255,.6); }
+.app--shell .duelbtn:focus-visible { outline: none; box-shadow: inset 0 0 0 3px #fff; }
+@keyframes duel-shake { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-1px, 1px); } 75% { transform: translate(1px, -1px); } }
+@media (max-width: 760px) {
+  .app--shell .vs { grid-template-columns: 1fr; }
+  .app--shell .vs__mid::before { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app--shell:has(.setup)::after, .app--shell .vs__side, .app--shell .vs__card--1::after, .app--shell .vs__mid::before, .app--shell .duelbtn:hover:not(:disabled) { animation: none; }
+}
+
 /* ---------- Petit écran : onglets en bas, comme une application ---------- */
 @media (max-width: 720px) {
   .app--shell { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
@@ -275,6 +358,8 @@
   .thpick__btn { padding: 0 8px; }
   .hbtn { --cut: 12px; }
   .online__hero { flex-direction: column; gap: 0; }
+  .app--shell .vs__mid span { font-size: 40px; }
+  .app--shell .duelbtn { min-height: 60px; padding: 0 48px; font-size: 26px; }
   .online__hero .online__title { text-align: center; }
   .app--shell .tabs__badge { position: absolute; top: 4px; left: calc(50% + 6px); margin: 0; }
   .home { padding: 20px 18px 24px; gap: 24px; }
