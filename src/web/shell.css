@@ -341,9 +341,7 @@
 /* Logo de Micka : marque de la barre du haut et emblème de l'accueil. */
 .logo__mark--img { width: auto; height: 40px; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; object-fit: contain; }
 .topbar--board .logo__mark--img { width: auto; height: 28px; }
-.home__emblem { width: min(340px, 80vw); height: auto; filter: drop-shadow(0 0 30px rgba(var(--glow),.25)); animation: emblem-float 6s ease-in-out infinite; }
-@keyframes emblem-float { 50% { transform: translateY(-8px); } }
-@media (prefers-reduced-motion: reduce) { .home__emblem { animation: none; } }
+.home__emblem { width: min(340px, 80vw); height: auto; filter: drop-shadow(0 0 30px rgba(var(--glow),.25));}
 
 /* ---------- Petit écran : onglets en bas, comme une application ---------- */
 @media (max-width: 720px) {
