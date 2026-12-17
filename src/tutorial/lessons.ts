@@ -685,7 +685,7 @@ export const LESSONS: Lesson[] = [
     family: "effet",
     short: "Déclenchement",
     title: "Effet de Déclenchement",
-    summary: "Il part tout seul quand quelque chose arrive",
+    summary: "Se déclenche tout seul quand quelque chose arrive",
     cover: C.sangan,
     setup: {
       goFirst: true,
