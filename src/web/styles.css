@@ -2621,3 +2621,46 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   .lpclock--danger.is-running .lpclock__time, .lpcorner .lp.lp--hurry { animation: none; }
   .lpcorner .lp.lp--hurry { --edge: #ff4d4d; }
 }
+
+/* ---------- Tutoriel : bulle d'aide sur le plateau ---------- */
+.coach { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.coach__dim { position: absolute; inset: 0; }
+.coach__rings { position: absolute; inset: 0; overflow: visible; }
+.coach__ring {
+  fill: none; stroke: #d9ad55; stroke-width: 2.5; stroke-linejoin: round;
+  filter: drop-shadow(0 0 6px rgba(217,173,85,.7)); animation: coach-pulse 1.4s ease-in-out infinite;
+}
+@keyframes coach-pulse { 50% { filter: drop-shadow(0 0 14px rgba(217,173,85,.95)); stroke: #f0cd84; } }
+.coach__bubble {
+  position: absolute; width: min(380px, calc(100vw - 24px)); padding: 15px 18px 13px; border-radius: 14px; pointer-events: auto;
+  background: linear-gradient(180deg, #151b29, #0e1320); border: 1px solid rgba(217,173,85,.55); color: #e8e3d6;
+  font: 14px/1.5 Inter, system-ui, sans-serif; box-shadow: 0 18px 40px rgba(0,0,0,.55); animation: coach-in .25s ease-out;
+}
+@keyframes coach-in { from { opacity: 0; transform: translateY(6px); } }
+.coach__bubble--wrong { animation: coach-shake .4s; border-color: #e0795b; }
+@keyframes coach-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.coach__bubble::after {
+  content: ""; position: absolute; left: calc(var(--arrow-x) - 8px); width: 16px; height: 16px; background: #0e1320; transform: rotate(45deg);
+}
+.coach__bubble--down::after { bottom: -9px; border-right: 1px solid rgba(217,173,85,.55); border-bottom: 1px solid rgba(217,173,85,.55); }
+.coach__bubble--up::after { top: -9px; background: #151b29; border-left: 1px solid rgba(217,173,85,.55); border-top: 1px solid rgba(217,173,85,.55); }
+.coach__bubble:not(.coach__bubble--up):not(.coach__bubble--down)::after { display: none; }
+.coach__eyebrow { margin-bottom: 6px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #d9ad55; }
+.coach__eyebrow svg { vertical-align: -2px; margin-right: 6px; }
+.coach__bubble h4 { margin: 0 0 6px; font-family: "Cinzel Variable", "Cinzel", Georgia, serif; font-size: 18px; font-weight: 600; color: #f3e7c6; }
+.coach__bubble p { margin: 0 0 10px; color: #c9c3b5; }
+.coach__bubble b { color: #f3e7c6; }
+.coach__foot { display: flex; align-items: center; gap: 12px; }
+.coach__dots { display: flex; align-items: center; gap: 5px; margin-right: auto; }
+.coach__dots span { margin-left: 4px; font-size: 11px; font-weight: 600; color: #8d93a3; }
+.coach__dots i { width: 7px; height: 7px; border-radius: 50%; background: #3a4257; }
+.coach__dots i.on { background: #d9ad55; }
+.coach__quit { all: unset; display: flex; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; color: #8d93a3; }
+.coach__quit:hover { color: #e8e3d6; }
+.coach__next { display: flex; align-items: center; gap: 6px; background: #d9ad55; border-color: #d9ad55; color: #0a0d14; }
+.coach__next:hover { background: #f0cd84; border-color: #f0cd84; }
+.lessondone .lessondone__icon { color: #d9ad55; }
+.lessondone .prompt__buttons { flex-wrap: wrap; justify-content: center; }
+
+/* Tutoriel : carte mise en lumière par le plateau, le reste de l'interface s'efface aussi. */
+.app:has(.coach--spot) :is(.topbar, .lpcorner, .pxboard__phase, .jl__bar, .decisionbar) { filter: brightness(.38); transition: filter .2s; }

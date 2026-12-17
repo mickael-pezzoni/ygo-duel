@@ -228,7 +228,8 @@ export function useDuel() {
     saved.current = { options, responses: replay ? [...replay] : [] };
     // En ligne, c'est le serveur qui garde la partie (reprise : tous les coups sont renvoyés).
     // Spectateur : rien à garder (et surtout pas effacer le duel contre l'IA sauvegardé).
-    if (options.online?.watch) { /* rien */ } else if (options.online) clearSavedDuel(); else storeDuel(saved.current);
+    // Leçon du tutoriel : pas gardée non plus (elle se relance depuis le tutoriel).
+    if (options.online?.watch || options.tutorial) { /* rien */ } else if (options.online) clearSavedDuel(); else storeDuel(saved.current);
     if (!options.online) { onMove.current = null; onEnd.current = null; }
     generation.current++;
     queue.current = [];
@@ -289,7 +290,7 @@ export function useDuel() {
   }, [start]);
 
   const respond = useCallback((response: DuelResponse) => {
-    if (saved.current && !saved.current.options.online) { saved.current.responses.push(response); storeDuel(saved.current); }
+    if (saved.current && !saved.current.options.online && !saved.current.options.tutorial) { saved.current.responses.push(response); storeDuel(saved.current); }
     setState((s) => ({ ...s, request: null, retry: false }));
     send({ type: "respond", response });
   }, []);

@@ -202,6 +202,8 @@ export interface StartOptions {
   timer?: number;
   /** Début du duel (horodatage), pour sa durée dans l'historique. */
   startedAt?: number;
+  /** Leçon du tutoriel (id de src/tutorial/lessons.ts) : duel préparé, adversaire passif, decks de la leçon. */
+  tutorial?: string;
 }
 
 export type ToWorker =

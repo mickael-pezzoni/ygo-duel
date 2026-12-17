@@ -1,0 +1,578 @@
+/**
+ * Leçons du tutoriel : chacune est un petit duel préparé (mains, terrain et decks fixés, adversaire
+ * passif) et une suite d'étapes. Une étape « action » attend un coup précis du joueur (les autres
+ * sont bloqués) ; une étape sans action est une explication, avec un bouton pour continuer.
+ *
+ * Partagé par le Web Worker (mise en place du duel) et l'interface (bulles d'aide).
+ */
+import { OcgLocation, OcgPosition } from "@n1xx1/ocgcore-wasm";
+import type { CardPlacement } from "../engine/DuelEngine.ts";
+import type { TutorialScript } from "../players/TutorialPlayer.ts";
+
+/** Coup attendu du joueur. Les cartes sont désignées par leur code. */
+export type Expect =
+  | { summon: number }
+  | { set: number }
+  | { activate: number }
+  | { attack: number }
+  /** Choisir cette carte (cible, attaque, Sacrifice…). */
+  | { pick: number }
+  /** Changer la position d'un monstre (ou le retourner s'il est face verso : Invocation Flip). */
+  | { position: number }
+  /** Ne pas répondre (« Laisser passer », clic droit). */
+  | { pass: true }
+  | { phase: "bp" | "m2" | "ep" };
+
+export interface LessonStep {
+  title: string;
+  /** Texte de la bulle : **gras** permis. */
+  text: string;
+  expect?: Expect;
+  /** Élément à montrer pour une explication : les deux terrains, la barre des phases, les LP. */
+  focus?: "field" | "phases" | "lp";
+}
+
+/**
+ * Une carte sur le terrain au début : code seul (face recto en Attaque pour un monstre, posée pour une Magie/Piège),
+ * ou avec sa position (OcgPosition) et sa zone (0 à 4, de gauche à droite).
+ */
+export type Placed = number | { code: number; position?: number; zone?: number };
+
+export interface LessonSide {
+  /** Deck, de la carte du DESSUS (piochée en premier) à celle du dessous. */
+  deck: number[];
+  extra?: number[];
+  hand?: number[];
+  /** Zones Monstre (de gauche à droite, à partir de la 2e zone). */
+  monsters?: Placed[];
+  /** Zones Magie/Piège. */
+  spells?: Placed[];
+  grave?: number[];
+}
+
+export interface Lesson {
+  id: string;
+  group: "bases" | "types";
+  title: string;
+  /** Sous-titre dans la liste. */
+  summary: string;
+  /** Carte qui illustre la leçon. */
+  cover: number;
+  /** Couleur du type de carte (groupe « types »). */
+  color?: string;
+  /** Mini-leçon d'un type de carte (id de la tuile du type, ex. « magie ») ; short : son nom sur la tuile. */
+  family?: string;
+  short?: string;
+  /** Leçon pas encore écrite : affichée « Bientôt ». */
+  soon?: true;
+  setup?: {
+    /** true : le joueur commence (pas d'attaque au premier tour). */
+    goFirst: boolean;
+    lp?: [me: number, opp: number];
+    me: LessonSide;
+    opp: LessonSide;
+    /** Comportement de l'adversaire. */
+    opponent?: TutorialScript;
+  };
+  steps?: LessonStep[];
+  /** La leçon est réussie en gagnant le duel (sinon : à la fin des étapes). */
+  goal?: "win";
+}
+
+const C = {
+  celtic: 91152256, // Gardien Celte, niv. 4, 1400 ATK
+  ox: 5053103, // Bœuf de Combat, niv. 4, 1700 ATK
+  skull: 70781052, // Crâne Invoqué, niv. 6, 2500 ATK
+  blueEyes: 89631139, // Dragon Blanc aux Yeux Bleus, niv. 8
+  elf: 15025844, // Elfe Mystique, niv. 4, 800 / 2000
+  manEater: 54652250, // Insecte Mangeur d'Hommes (Flip)
+  darkHole: 53129443, // Trou Noir
+  pot: 55144522, // Pot de Cupidité
+  mirror: 44095762, // Force de Miroir
+  cylinder: 62279055, // Cylindre Magique
+  sangan: 26202165,
+  axe: 40619825, // Hache du Désespoir (Équipement, +1000 ATK)
+  gaia: 6368038, // Gaïa le Chevalier Implacable, niv. 7
+  darkMagician: 46986414,
+  hinotama: 46130346, // 500 dommages
+  trapHole: 4206964, // Trappe
+  solemn: 41420027, // Jugement Solennel
+  bookOfMoon: 14087893, // Le Livre de la Lune (Magie Rapide)
+  banner: 10012614, // Bannière du Courage (Magie Continue)
+  sogen: 86318356, // Sogen (Magie de Terrain)
+  laJinn: 97590747, // La Jinn, 1800 ATK
+  ritual: 5405694, // Soldat du Lustre Noir
+  fusion: 23995346, // Dragon Ultime aux Yeux Bleus
+  stardust: 44508094,
+  utopia: 84013237,
+  oddEyes: 16178681,
+  decode: 1861629,
+} as const;
+
+/** Cartes de remplissage du Deck (pour ne pas le vider pendant la leçon). */
+const FILLER = [C.elf, C.celtic, C.elf, C.celtic, C.elf, C.celtic];
+
+export const LESSONS: Lesson[] = [
+  {
+    id: "plateau",
+    group: "bases",
+    title: "Le plateau, les phases et l'attaque",
+    summary: "Piocher, invoquer un monstre, attaquer, gagner",
+    cover: C.celtic,
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 300],
+      me: { deck: [C.ox, ...FILLER], hand: [C.blueEyes, C.elf] },
+      opp: { deck: FILLER, monsters: [C.celtic] },
+    },
+    steps: [
+      {
+        title: "Les deux terrains",
+        text: "En bas, **votre terrain** : vos monstres sur la première rangée, vos Magies et Pièges juste derrière. En haut, celui de l'**adversaire**, en miroir : il a déjà un monstre.",
+        focus: "field",
+      },
+      {
+        title: "Les Points de Vie",
+        text: "Chaque joueur a des **Points de Vie (LP)** : les vôtres en bas, ceux de l'adversaire en haut. Le premier à 0 perd. L'adversaire n'a plus que **300 LP** : gagnons ce duel !",
+        focus: "lp",
+      },
+      {
+        title: "Les phases du tour",
+        text: "Chaque tour suit les mêmes phases : **Draw** (piocher 1 carte), **Standby**, **Main 1** (jouer ses cartes), **Battle** (attaquer), **Main 2**, puis **Fin**. Vous venez de piocher **Bœuf de Combat** et vous êtes en Main Phase 1.",
+        focus: "phases",
+      },
+      {
+        title: "Invoquez votre premier monstre",
+        text: "**Bœuf de Combat** est de niveau 4 : il s'Invoque sans rien sacrifier (une Invocation Normale par tour). Cliquez sur la carte puis **Invoquer**, ou glissez-la sur le terrain.",
+        expect: { summon: C.ox },
+      },
+      {
+        title: "En route pour la bataille",
+        text: "Votre monstre est en Position d'Attaque. Passez en **Battle Phase** en cliquant sur **BP**.",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaquez !",
+        text: "Cliquez sur **Bœuf de Combat**, puis **Attaquer**.",
+        expect: { attack: C.ox },
+      },
+      {
+        title: "Choisissez la cible",
+        text: "Visez **Gardien Celte** : 1700 ATK contre 1400 ATK. Le plus faible est détruit et son joueur perd la différence, ici **300 LP**.",
+        expect: { pick: C.celtic },
+      },
+    ],
+  },
+  {
+    id: "magies-pieges",
+    group: "bases",
+    title: "Magies et Pièges",
+    summary: "Activer une Magie, poser un Piège, le déclencher au bon moment",
+    cover: C.mirror,
+    setup: {
+      goFirst: true,
+      me: { deck: FILLER, hand: [C.hinotama, C.mirror], spells: [C.trapHole] },
+      opp: { deck: FILLER, hand: [C.celtic], monsters: [C.skull, C.gaia] },
+      opponent: { summon: [C.celtic], attack: true },
+    },
+    steps: [
+      {
+        title: "Activer une Magie",
+        text: "Les cartes au cadre **vert** sont des **Magies** : elles s'activent pendant votre Main Phase. **Hinotama** inflige 500 points de dommages à l'adversaire : activez-la.",
+        expect: { activate: C.hinotama },
+      },
+      {
+        title: "Poser un Piège",
+        text: "Les cartes au cadre **rose** sont des **Pièges**. On les pose face verso, et ils ne s'activent qu'à partir du tour suivant, souvent pendant celui de l'adversaire. Posez **Force de Miroir**.",
+        expect: { set: C.mirror },
+      },
+      {
+        title: "Finissez votre tour",
+        text: "L'adversaire ne voit pas ce que vous avez posé. Passez en **End Phase** (**EP**) pour lui laisser la main.",
+        expect: { phase: "ep" },
+      },
+      {
+        title: "Répondre… ou pas",
+        text: "L'adversaire Invoque un monstre, et le jeu vous propose d'activer **Trappe**. Ce petit monstre n'en vaut pas la peine : cliquez **Laisser passer** (ou faites un **clic droit**).",
+        expect: { pass: true },
+      },
+      {
+        title: "Le piège se referme",
+        text: "Là, il attaque ! C'est le bon moment : activez **Force de Miroir**, elle détruit tous ses monstres en Position d'Attaque.",
+        expect: { activate: C.mirror },
+      },
+      {
+        title: "Terrain nettoyé",
+        text: "Tous ses monstres sont détruits et vous n'avez rien perdu. Un Piège bien placé, au bon moment, peut renverser une attaque.",
+        focus: "field",
+      },
+    ],
+  },
+  {
+    id: "sacrifice",
+    group: "bases",
+    title: "Invocation Sacrifice",
+    summary: "Monstres de niveau 5 et plus",
+    cover: C.skull,
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 1000],
+      me: { deck: FILLER, hand: [C.skull], monsters: [C.elf, C.ox] },
+      opp: { deck: FILLER, monsters: [C.celtic] },
+    },
+    steps: [
+      {
+        title: "Un monstre de niveau 6",
+        text: "Jusqu'au niveau 4, un monstre s'Invoque gratuitement. **Crâne Invoqué** est de niveau 6 : il faut **Sacrifier** 1 de vos monstres (2 à partir du niveau 7). Invoquez-le.",
+        expect: { summon: C.skull },
+      },
+      {
+        title: "Choisissez le Sacrifice",
+        text: "Sacrifiez **Elfe Mystique**, votre monstre le plus faible en attaque. Il part au Cimetière.",
+        expect: { pick: C.elf },
+      },
+      {
+        title: "En route pour la bataille",
+        text: "Passez en **Battle Phase** (**BP**).",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaquez avec le Crâne",
+        text: "Cliquez sur **Crâne Invoqué**, puis **Attaquer**.",
+        expect: { attack: C.skull },
+      },
+      {
+        title: "Visez le Gardien",
+        text: "2500 ATK contre 1400 : l'adversaire perd **1100 LP**, il ne lui en reste que 1000.",
+        expect: { pick: C.celtic },
+      },
+    ],
+  },
+  {
+    id: "positions",
+    group: "bases",
+    title: "Positions et face verso",
+    summary: "Défense, monstres posés, effets Flip",
+    cover: C.manEater,
+    setup: {
+      goFirst: true,
+      me: { deck: FILLER, hand: [C.manEater], monsters: [C.ox, { code: C.elf, position: OcgPosition.FACEUP_DEFENSE }] },
+      opp: { deck: FILLER, monsters: [C.gaia] },
+    },
+    steps: [
+      {
+        title: "Attaque ou Défense",
+        text: "Un monstre **debout** est en Attaque : il peut attaquer. **Couché**, il est en Défense : s'il est attaqué, vous ne perdez pas de LP. Bœuf de Combat attaque, Elfe Mystique défend.",
+        focus: "field",
+      },
+      {
+        title: "Poser un monstre",
+        text: "Au lieu de l'Invoquer, vous pouvez **Poser** un monstre : face verso, en Défense. L'adversaire ne sait pas ce que c'est. Posez **Insecte Mangeur d'Hommes**.",
+        expect: { set: C.manEater },
+      },
+      {
+        title: "Finissez votre tour",
+        text: "Passez en **End Phase** (**EP**).",
+        expect: { phase: "ep" },
+      },
+      {
+        title: "Retournez-le",
+        text: "C'est à nouveau votre tour. Retourner un monstre posé, c'est l'**Invocation Flip** : son effet **FLIP** s'applique. Cliquez sur votre carte face verso, puis **Changer de position**.",
+        expect: { position: C.manEater },
+      },
+      {
+        title: "Effet Flip",
+        text: "**Insecte Mangeur d'Hommes** détruit 1 monstre : choisissez **Gaïa le Chevalier Implacable**.",
+        expect: { pick: C.gaia },
+      },
+      {
+        title: "Changer de position",
+        text: "Une fois par tour, vous pouvez changer la position d'un monstre que vous n'avez pas Invoqué ce tour. Passez **Elfe Mystique** en Attaque.",
+        expect: { position: C.elf },
+      },
+    ],
+  },
+  {
+    id: "chaines",
+    group: "bases",
+    title: "Les chaînes",
+    summary: "Répondre à une carte : la dernière jouée se résout en premier",
+    cover: C.solemn,
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 3000],
+      // Le Piège sur le côté : la bulle qui le montre ne cache pas le Dragon.
+      me: { deck: FILLER, monsters: [C.blueEyes], spells: [{ code: C.solemn, zone: 4 }] },
+      opp: { deck: FILLER, hand: [C.darkHole] },
+      opponent: { activate: [C.darkHole] },
+    },
+    steps: [
+      {
+        title: "Une carte s'active",
+        text: "L'adversaire active **Trou Noir** : il va détruire votre Dragon. C'est le **maillon 1** d'une **chaîne**. Avant qu'il s'applique, vous pouvez répondre : activez **Jugement Solennel**, il devient le **maillon 2**.",
+        expect: { activate: C.solemn },
+      },
+      {
+        title: "La chaîne se résout à l'envers",
+        text: "Les maillons se résolvent du **dernier au premier** : votre Jugement Solennel d'abord, qui annule Trou Noir. Quand Trou Noir arrive, il n'a plus d'effet. Votre Dragon est toujours là !",
+        focus: "field",
+      },
+      {
+        title: "Contre-attaque",
+        text: "Passez en **Battle Phase** (**BP**).",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaque directe",
+        text: "L'adversaire n'a plus de monstre : attaquez directement avec le **Dragon Blanc aux Yeux Bleus** (3000 ATK).",
+        expect: { attack: C.blueEyes },
+      },
+    ],
+  },
+  {
+    id: "magie",
+    group: "types",
+    title: "Magie",
+    summary: "Normale, Équipement, Rapide, Continue, Terrain",
+    cover: C.pot,
+    color: "#1d9e75",
+  },
+  {
+    id: "magie-normale",
+    group: "types",
+    family: "magie",
+    short: "Normale",
+    title: "Magie Normale",
+    summary: "Un effet immédiat, puis au Cimetière",
+    cover: C.darkHole,
+    setup: {
+      goFirst: true,
+      me: { deck: [C.ox, C.hinotama, ...FILLER], hand: [C.pot, C.darkHole] },
+      opp: { deck: FILLER, monsters: [C.skull, C.gaia] },
+    },
+    steps: [
+      {
+        title: "Activer une Magie Normale",
+        text: "Une **Magie Normale** s'active pendant votre Main Phase, applique son effet, puis part au **Cimetière**. Activez **Pot de Cupidité** : vous piochez 2 cartes.",
+        expect: { activate: C.pot },
+      },
+      {
+        title: "Faites le ménage",
+        text: "L'adversaire a deux gros monstres. **Trou Noir** détruit TOUS les monstres du Terrain : activez-le.",
+        expect: { activate: C.darkHole },
+      },
+    ],
+  },
+  {
+    id: "magie-equipement",
+    group: "types",
+    family: "magie",
+    short: "Équipement",
+    title: "Magie d'Équipement",
+    summary: "Attachée à un monstre, elle le renforce",
+    cover: C.axe,
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 400],
+      me: { deck: FILLER, hand: [C.axe], monsters: [C.ox] },
+      opp: { deck: FILLER, monsters: [C.gaia] },
+    },
+    steps: [
+      {
+        title: "Équipez votre monstre",
+        text: "Une **Magie d'Équipement** reste sur le Terrain, attachée à un monstre. **Hache du Désespoir** donne **+1000 ATK** : activez-la.",
+        expect: { activate: C.axe },
+      },
+      {
+        title: "Choisissez qui l'équipe",
+        text: "Équipez **Bœuf de Combat** : il passe de 1700 à **2700 ATK**.",
+        expect: { pick: C.ox },
+      },
+      {
+        title: "En route pour la bataille",
+        text: "Passez en **Battle Phase** (**BP**).",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaquez",
+        text: "Cliquez sur **Bœuf de Combat**, puis **Attaquer**.",
+        expect: { attack: C.ox },
+      },
+      {
+        title: "Visez Gaïa",
+        text: "2700 contre 2300 ATK : sans la Hache, votre Bœuf aurait perdu.",
+        expect: { pick: C.gaia },
+      },
+    ],
+  },
+  {
+    id: "magie-rapide",
+    group: "types",
+    family: "magie",
+    short: "Rapide",
+    title: "Magie Rapide",
+    summary: "Jouable aussi pendant le tour adverse",
+    cover: C.bookOfMoon,
+    setup: {
+      goFirst: true,
+      me: { deck: FILLER, hand: [C.bookOfMoon], monsters: [C.elf] },
+      opp: { deck: FILLER, monsters: [C.skull] },
+      opponent: { attack: true },
+    },
+    steps: [
+      {
+        title: "Posez-la",
+        text: "Une **Magie Rapide** peut s'activer depuis la main pendant votre tour, mais aussi pendant le tour adverse si elle est **posée** (pas le tour où vous la posez). Posez **Le Livre de la Lune**.",
+        expect: { set: C.bookOfMoon },
+      },
+      {
+        title: "Finissez votre tour",
+        text: "Passez en **End Phase** (**EP**).",
+        expect: { phase: "ep" },
+      },
+      {
+        title: "Au tour de l'adversaire",
+        text: "Son **Crâne Invoqué** s'apprête à attaquer. Activez **Le Livre de la Lune** sans attendre.",
+        expect: { activate: C.bookOfMoon },
+      },
+      {
+        title: "Ciblez le Crâne",
+        text: "Il est retourné face verso en Défense : il ne peut plus attaquer.",
+        expect: { pick: C.skull },
+      },
+      {
+        title: "Attaque évitée",
+        text: "Le Crâne est resté retourné : votre Elfe est sauve. Les Magies Rapides servent surtout à **surprendre** l'adversaire pendant son tour.",
+        focus: "field",
+      },
+    ],
+  },
+  {
+    id: "magie-continue",
+    group: "types",
+    family: "magie",
+    short: "Continue",
+    title: "Magie Continue",
+    summary: "Elle reste sur le Terrain, son effet dure",
+    cover: C.banner,
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 100],
+      me: { deck: FILLER, hand: [C.banner], monsters: [C.ox] },
+      opp: { deck: FILLER, monsters: [C.laJinn] },
+    },
+    steps: [
+      {
+        title: "Une Magie qui reste",
+        text: "Une **Magie Continue** reste sur le Terrain après son activation : son effet dure tant qu'elle est là. Activez **Bannière du Courage**.",
+        expect: { activate: C.banner },
+      },
+      {
+        title: "En route pour la bataille",
+        text: "La Bannière donne **+200 ATK** à vos monstres pendant votre Battle Phase. Passez en **BP**.",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaquez",
+        text: "Bœuf de Combat a maintenant **1900 ATK**. Cliquez dessus, puis **Attaquer**.",
+        expect: { attack: C.ox },
+      },
+      {
+        title: "Visez La Jinn",
+        text: "1900 contre 1800 : grâce à la Bannière, c'est gagné.",
+        expect: { pick: C.laJinn },
+      },
+    ],
+  },
+  {
+    id: "magie-terrain",
+    group: "types",
+    family: "magie",
+    short: "Terrain",
+    title: "Magie de Terrain",
+    summary: "Sa propre zone, elle touche les deux joueurs",
+    cover: C.sogen,
+    goal: "win",
+    setup: {
+      goFirst: false,
+      lp: [8000, 300],
+      me: { deck: FILLER, hand: [C.sogen], monsters: [C.ox] },
+      opp: { deck: FILLER, monsters: [C.celtic] },
+    },
+    steps: [
+      {
+        title: "Activer un Terrain",
+        text: "Une **Magie de Terrain** se pose dans sa propre zone, à gauche, et change tout le Terrain. **Sogen** donne +200 ATK aux Guerriers et Bêtes-Guerriers. Activez-la.",
+        expect: { activate: C.sogen },
+      },
+      {
+        title: "Pour les deux joueurs",
+        text: "Attention : elle touche **tous** les monstres concernés, les vôtres comme ceux de l'adversaire. Votre Bœuf passe à 1900, son Gardien Celte à 1600. Passez en **BP**.",
+        expect: { phase: "bp" },
+      },
+      {
+        title: "Attaquez",
+        text: "Cliquez sur **Bœuf de Combat**, puis **Attaquer**.",
+        expect: { attack: C.ox },
+      },
+      {
+        title: "Visez le Gardien",
+        text: "1900 contre 1600 : l'adversaire perd ses 300 derniers LP.",
+        expect: { pick: C.celtic },
+      },
+    ],
+  },
+  { id: "piege", group: "types", title: "Piège", summary: "Normal, Continu, Contre-Piège", cover: C.mirror, color: "#c0397a", soon: true },
+  { id: "effet", group: "types", title: "Monstre à effet", summary: "Effets d'Invocation, Flip, rapides", cover: C.sangan, color: "#c96a2b", soon: true },
+  { id: "rituel", group: "types", title: "Rituel", summary: "Magie de Rituel + sacrifices", cover: C.ritual, color: "#3e6fd1", soon: true },
+  { id: "fusion", group: "types", title: "Fusion", summary: "Polymérisation et matériels", cover: C.fusion, color: "#8b4fc7", soon: true },
+  { id: "synchro", group: "types", title: "Synchro", summary: "Syntoniseur + non-Syntoniseurs", cover: C.stardust, color: "#d8d8d8", soon: true },
+  { id: "xyz", group: "types", title: "Xyz", summary: "Rangs et matériels Xyz", cover: C.utopia, color: "#5a5a5a", soon: true },
+  { id: "pendule", group: "types", title: "Pendule", summary: "Échelles et Invocation Pendule", cover: C.oddEyes, color: "#2fa79c", soon: true },
+  { id: "lien", group: "types", title: "Lien", summary: "Flèches Lien et zones", cover: C.decode, color: "#2e66c2", soon: true },
+];
+
+export function lessonById(id: string): Lesson | undefined {
+  return LESSONS.find((l) => l.id === id);
+}
+
+/** Zones occupées dans l'ordre : le centre d'abord. */
+const ZONES = [2, 1, 3, 0, 4];
+
+/**
+ * Duel d'une leçon pour le moteur : decks (non mélangés, dessus = dernière carte) et cartes placées
+ * avant le début (main, terrain, Cimetière). me : numéro moteur du joueur (0 s'il commence).
+ */
+export function lessonDuel(lesson: Lesson, me: 0 | 1): {
+  decks: [{ main: number[]; extra: number[] }, { main: number[]; extra: number[] }];
+  placements: CardPlacement[];
+} {
+  const setup = lesson.setup!;
+  const sides: [LessonSide, LessonSide] = me === 0 ? [setup.me, setup.opp] : [setup.opp, setup.me];
+  const placements: CardPlacement[] = [];
+  const decks = sides.map((s, p) => {
+    const player = p as 0 | 1;
+    for (const code of s.hand ?? []) placements.push({ player, code, location: OcgLocation.HAND, position: OcgPosition.FACEDOWN_DEFENSE });
+    (s.monsters ?? []).forEach((c, i) => placements.push({ player, location: OcgLocation.MZONE, ...placed(c, OcgPosition.FACEUP_ATTACK, ZONES[i]!) }));
+    (s.spells ?? []).forEach((c, i) => placements.push({ player, location: OcgLocation.SZONE, ...placed(c, OcgPosition.FACEDOWN_DEFENSE, ZONES[i]!) }));
+    for (const code of s.grave ?? []) placements.push({ player, code, location: OcgLocation.GRAVE, position: OcgPosition.FACEUP_ATTACK });
+    return { main: [...s.deck].reverse(), extra: s.extra ?? [] };
+  });
+  return { decks: [decks[0]!, decks[1]!], placements };
+}
+
+function placed(c: Placed, position: number, sequence: number): { code: number; position: number; sequence: number } {
+  return typeof c === "number" ? { code: c, position, sequence } : { code: c.code, position: c.position ?? position, sequence: c.zone ?? sequence };
+}
+
+/** Toutes les cartes d'une leçon (scripts à charger). */
+export function lessonCodes(lesson: Lesson): number[] {
+  const side = (s: LessonSide) => [...s.deck, ...(s.extra ?? []), ...(s.hand ?? []), ...(s.monsters ?? []), ...(s.spells ?? []), ...(s.grave ?? [])]
+    .map((c) => (typeof c === "number" ? c : c.code));
+  return lesson.setup ? [...new Set([...side(lesson.setup.me), ...side(lesson.setup.opp)])] : [];
+}

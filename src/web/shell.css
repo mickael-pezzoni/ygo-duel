@@ -590,3 +590,76 @@
   .livelist__item { grid-template-columns: 1fr auto; }
   .livelist__item .publist__meta { grid-column: 1; }
 }
+
+/* ---------- Tutoriel ---------- */
+.tuto { flex: 1; min-height: 0; overflow: auto; width: 100%; box-sizing: border-box; padding: 40px 32px 56px; }
+.tuto__in { max-width: 1520px; margin: 0 auto; }
+.tuto__eyebrow { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+.tuto__title { margin: 4px 0 6px; font-family: var(--display); font-size: 40px; font-weight: 600; color: #f3e7c6; }
+.tuto__lead { margin: 0 0 18px; color: var(--soft); }
+.tuto__h { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin: 30px 0 14px; font-family: var(--display); font-size: 22px; font-weight: 600; color: #f3e7c6; }
+.tuto__h span { font-family: Inter, system-ui, sans-serif; font-size: 13px; font-weight: 400; color: var(--faint); }
+/* Les bases : cinq leçons côte à côte, dans l'ordre. */
+.tuto__lessons { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.tlesson {
+  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 0 0 16px; border-radius: 16px; overflow: hidden;
+  text-align: left; cursor: pointer; color: #e8ecf3; background: var(--surface); border: 1px solid var(--edge); transition: border-color .15s, transform .15s;
+}
+.tlesson:not(:disabled):hover { border-color: var(--edge-2); transform: translateY(-3px); }
+.tlesson:disabled { cursor: default; }
+.tlesson:disabled .tlesson__art img { filter: grayscale(.6) brightness(.6); }
+.tlesson.is-next { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(217,173,85,.3), 0 0 32px rgba(217,173,85,.14); }
+.tlesson__art {
+  position: relative; display: grid; place-items: center; height: 190px;
+  background: radial-gradient(ellipse 70% 80% at 50% 60%, rgba(217,173,85,.13), transparent 70%), var(--surface-2); border-bottom: 1px solid var(--edge);
+}
+.tlesson__card { width: 112px; height: 164px; object-fit: cover; border-radius: 6px; box-shadow: 0 10px 24px rgba(0,0,0,.6); transform: rotate(-3deg); transition: transform .2s; }
+.tlesson:not(:disabled):hover .tlesson__card { transform: rotate(0) scale(1.04); }
+.tlesson__n {
+  position: absolute; top: 12px; left: 12px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: rgba(10,13,20,.85); border: 1px solid var(--edge-2); color: var(--soft); font-weight: 700;
+}
+.tlesson.is-next .tlesson__n { border-color: var(--gold); color: var(--gold); }
+.tlesson.is-done .tlesson__n { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.tlesson__text { display: flex; flex-direction: column; gap: 3px; padding: 0 16px; min-width: 0; }
+.tlesson__text b { color: #f3e7c6; font-size: 15px; }
+.tlesson__text small { color: var(--faint); font-size: 13px; }
+.tlesson:disabled .tlesson__text b { color: var(--soft); }
+.tlesson__time { display: flex; align-items: center; gap: 5px; margin-top: auto; padding: 0 16px; font-size: 12px; color: var(--faint); }
+.tlesson.is-next .tlesson__time { color: var(--gold); }
+/* Par type de carte : grille. */
+.tuto__types { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+.ttype {
+  display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: 14px; text-align: left; cursor: pointer; color: #e8ecf3;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c) 16%, var(--surface)), var(--surface) 60%);
+  border: 1px solid var(--edge); box-shadow: inset 3px 0 0 var(--c); transition: border-color .15s, transform .15s;
+}
+.ttype:not(:disabled):hover { border-color: var(--edge-2); transform: translateY(-2px); }
+.ttype:disabled { cursor: default; }
+.ttype:disabled .ttype__card { filter: grayscale(.6) brightness(.7); }
+.ttype__card { flex: none; width: 78px; height: 114px; object-fit: cover; border-radius: 5px; box-shadow: 0 6px 16px rgba(0,0,0,.5); transform: rotate(-3deg); }
+.ttype__text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.ttype__icon { display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 4px; border-radius: 6px; background: var(--c); color: #fff; font-size: 13px; }
+.ttype__text b { display: flex; align-items: center; gap: 6px; font-family: var(--display); font-size: 18px; font-weight: 600; color: #f3e7c6; }
+.ttype__text b svg { color: var(--gold); }
+.ttype__text small { color: var(--soft); font-size: 12.5px; }
+.ttype__text em { margin-top: 4px; font-style: normal; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+/* Type à plusieurs mini-leçons (Magie) : un clic déplie ses styles dessous, sur toute la largeur. */
+.tuto__types { grid-auto-flow: row dense; }
+.ttype--group { position: relative; }
+.ttype__chev { position: absolute; right: 14px; bottom: 14px; color: var(--soft); transition: transform .2s; }
+.ttype--group.is-open { border-color: var(--c); }
+.ttype--group.is-open .ttype__chev { transform: rotate(180deg); color: #fff; }
+.tparts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; padding: 14px;
+  border-radius: 14px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 8%, var(--surface));
+  animation: tparts-in .22s ease-out; }
+@keyframes tparts-in { from { opacity: 0; transform: translateY(-6px); } }
+.tpart { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; text-align: left; cursor: pointer; color: #e8ecf3;
+  background: var(--surface); border: 1px solid var(--edge); transition: border-color .15s, transform .15s; }
+.tpart:hover { border-color: var(--c); transform: translateY(-2px); }
+.tpart__card { flex: none; width: 46px; height: 67px; object-fit: cover; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,.5); }
+.tpart__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tpart__text b { display: flex; align-items: center; gap: 5px; font-size: 14.5px; color: #f3e7c6; }
+.tpart__text b svg { color: var(--gold); }
+.tpart__text small { color: var(--soft); font-size: 12px; }
+.tpart.is-done { border-color: color-mix(in srgb, var(--gold) 60%, transparent); }

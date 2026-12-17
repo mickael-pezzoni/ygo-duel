@@ -9,6 +9,7 @@
  *   /online      parties en ligne (hall)
  *   /party/<code>  une partie en ligne (salle d'attente, puis duel)
  *   /regarder/<code>  regarder une partie en ligne (spectateur)
+ *   /tutoriel      tutoriel (leçons guidées)
  *   /historique    historique et statistiques des parties (compte connecté)
  *   /replay/<id>   revoir une de ses parties
  *   /r/<jeton>     replay partagé par lien (lisible sans compte)
@@ -27,6 +28,7 @@ export type Route =
   | { page: "party"; code: string }
   | { page: "watch"; code: string }
   | { page: "history" }
+  | { page: "tutorial" }
   | { page: "replay"; id: number | null; token: string | null };
 
 function parse(pathname: string): Route {
@@ -35,6 +37,7 @@ function parse(pathname: string): Route {
   if (parts[0] === "duel") return { page: "duel" };
   if (parts[0] === "ia") return { page: "setup" };
   if (parts[0] === "historique") return { page: "history" };
+  if (parts[0] === "tutoriel") return { page: "tutorial" };
   if (parts[0] === "replay" && /^\d{1,12}$/.test(parts[1] ?? "")) return { page: "replay", id: Number(parts[1]), token: null };
   if (parts[0] === "r" && /^[\w-]{20,64}$/.test(parts[1] ?? "")) return { page: "replay", id: null, token: parts[1]! };
   if (parts[0] === "decks") return { page: "decks", deckId: parts[1] ?? null };
@@ -54,6 +57,7 @@ export function routePath(r: Route): string {
     : r.page === "watch" ? `/regarder/${r.code}`
     : r.page === "setup" ? "/ia"
     : r.page === "history" ? "/historique"
+    : r.page === "tutorial" ? "/tutoriel"
     : r.page === "replay" ? (r.token ? `/r/${r.token}` : `/replay/${r.id}`)
     : "/";
   return BASE + path;

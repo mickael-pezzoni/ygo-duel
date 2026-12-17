@@ -1,9 +1,13 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Eye, Flag, Gauge, Globe, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Bell, BellOff, Palette, MonitorCog } from "lucide-react";
+import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Eye, Flag, Gauge, Globe, GraduationCap, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Bell, BellOff, Palette, MonitorCog } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
+import { lessonById, type Lesson } from "../../tutorial/lessons.ts";
+import { coach, isCommand } from "../../tutorial/coach.ts";
+import { CoachBubble, LessonDone } from "./Coach.tsx";
+import { TutorialPage, markLessonDone, nextLesson } from "./Tutorial.tsx";
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, SeenCard, StartOptions } from "../protocol.ts";
 import { LogPanel, type LogPick } from "./LogPanel.tsx";
@@ -71,7 +75,7 @@ export function App() {
   const [gfx, setGfx] = useState(() => quality().id);
   const [route, navigate] = useRoute();
   const view = route.page === "home" ? "home" : route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" || route.page === "watch" ? "online"
-    : route.page === "history" || route.page === "replay" ? "history" : "play";
+    : route.page === "history" || route.page === "replay" ? "history" : route.page === "tutorial" ? "tutorial" : "play";
   const inDuel = state.status === "playing" || state.status === "ended";
   const onlineDuel = state.online && inDuel;
   /** Le plateau est affiché (contre l'IA, ou en ligne dans la page de la partie). */
@@ -85,7 +89,9 @@ export function App() {
     // Duel en ligne en cours : « Jouer » et /duel mènent à la partie.
     if ((route.page === "setup" || route.page === "duel") && state.status === "playing" && state.online && partyCode) navigate({ page: "party", code: partyCode }, { replace: true });
   }, [route.page, state.status]); // eslint-disable-line react-hooks/exhaustive-deps
-  const toSetup = () => { backToSetup(); navigate({ page: "setup" }); };
+  /** Leçon du tutoriel en cours (ou qui vient de finir). */
+  const lessonNow = inDuel ? lessonById(currentOptions()?.tutorial ?? "") : undefined;
+  const toSetup = () => { backToSetup(); navigate({ page: lessonNow ? "tutorial" : "setup" }); };
   // Duel contre l'IA terminé : ajouté à l'historique du compte (une fois par duel), avec de quoi le revoir.
   const recorded = useRef<StartOptions | null>(null);
   /** Duel contre l'IA perdu au chrono. */
@@ -93,7 +99,7 @@ export function App() {
   useEffect(() => {
     if (state.status !== "ended" || state.online || !state.result || account.status !== "user") return;
     const options = currentOptions(), moves = finishedMoves();
-    if (!options || !moves || recorded.current === options) return;
+    if (!options || !moves || recorded.current === options || options.tutorial) return;
     recorded.current = options;
     void recordAiMatch(options, state.result, moves, options.format, timedOut);
   }, [state.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -112,6 +118,14 @@ export function App() {
   const topbarRef = useCompactBar(onBoard, state.online, () => setToolsOpen(false));
   const [pictures, setPictures] = useState(loadPicturesSetting);
   const lastOptions = useRef<StartOptions | null>(null);
+
+  /** Lance une leçon du tutoriel (duel préparé par le worker à partir de la leçon). */
+  const launchLesson = (lesson: Lesson) => {
+    const deck = { name: lesson.title, main: [], extra: [] };
+    setTimedOut(false);
+    start({ myDeck: deck, oppDeck: deck, goFirst: !!lesson.setup?.goFirst, ai: "heuristic", seed: Math.floor(Math.random() * 2 ** 31), aiDelay: SPEEDS[speed]!.delay, tutorial: lesson.id });
+    navigate({ page: "duel" });
+  };
 
   const launch = (options: Omit<StartOptions, "seed" | "aiDelay">) => {
     const full = { ...options, seed: Math.floor(Math.random() * 2 ** 31), aiDelay: SPEEDS[speed]!.delay, startedAt: Date.now() };
@@ -138,6 +152,7 @@ export function App() {
                 <Globe {...ICON} />{onlineDuel && state.status === "playing" ? "Duel en ligne" : "En ligne"}
                 {invites > 0 && <span className="account__badge tabs__badge">{invites}</span>}
               </button>
+              <button className={view === "tutorial" ? "is-current" : ""} title="Tutoriel" onClick={() => navigate({ page: "tutorial" })}><GraduationCap {...ICON} />Tutoriel</button>
               <button className={view === "decks" ? "is-current" : ""} title="Mes decks" onClick={() => navigate({ page: "decks", deckId: null })}><Layers {...ICON} />Mes decks</button>
               {account.status === "user" && (
                 <button className={view === "history" ? "is-current" : ""} title="Historique des parties" onClick={() => navigate({ page: "history" })}><HistoryIcon {...ICON} />Historique</button>
@@ -220,11 +235,14 @@ export function App() {
       )}
       {view === "play" && inDuel && !state.online && (
         <Duel
+          key={lessonNow ? `lesson-${currentOptions()?.seed}` : "duel"}
+          lesson={lessonNow && { lesson: lessonNow, onNext: launchLesson, onRetry: () => launchLesson(lessonNow), onMenu: toSetup }}
           manualZones={manualZones}
           state={state}
           respond={respond}
           onCoinDone={endCoin}
           onReplay={() => {
+            if (lessonNow) return launchLesson(lessonNow);
             // Après un rechargement de la page, le duel a été repris : ses options viennent de la sauvegarde.
             const options = lastOptions.current ?? currentOptions();
             if (options) launch(options);
@@ -234,6 +252,7 @@ export function App() {
         />
       )}
       {route.page === "history" && state.status !== "loading" && <HistoryPage navigate={navigate} />}
+      {route.page === "tutorial" && state.status !== "loading" && state.status !== "error" && <TutorialPage onPlay={launchLesson} />}
       {route.page === "replay" && <ReplayScreen key={route.token ?? route.id} id={route.id} token={route.token} navigate={navigate} />}
       {route.page === "watch" && <WatchScreen key={route.code} code={route.code} navigate={navigate} />}
       {view !== "decks" && route.page !== "replay" && route.page !== "watch" && <CardZoom cards={state.cards} />}
@@ -541,7 +560,9 @@ export interface WatchDuel {
   result: ReactNode;
 }
 
-export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZones, online, replay, watch, aiClock }: {
+export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup, manualZones, online, replay, watch, aiClock, lesson }: {
+  /** Leçon du tutoriel : bulles d'aide, seuls les coups attendus sont permis. */
+  lesson?: { lesson: Lesson; onNext(lesson: Lesson): void; onMenu(): void; onRetry(): void };
   online?: OnlineDuel;
   watch?: WatchDuel;
   /** Contre l'IA avec chrono : votre temps restant pour ce tour, et duel perdu au temps. */
@@ -600,10 +621,41 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
   const [pile, setPile] = useState<{ player: 0 | 1; kind: PileKind } | null>(null);
   const boardRef = useCardSize();
 
+  // Tutoriel : étape en cours de la leçon et coups attendus.
+  const [stepIdx, setStepIdx] = useState(0);
+  const [wrong, setWrong] = useState(0);
+  const steps = lesson?.lesson.steps ?? [];
+  const step = lesson ? steps[stepIdx] : undefined;
+  const mine = !!request && !!board && request.player === board.me;
+  const coaching = step && mine ? coach(step, request) : null;
+  // Explication (pas de coup attendu) : montrée quand c'est au joueur d'agir, tout attend « Suivant ».
+  const explaining = !!step && !step.expect && mine && isCommand(request);
+  // Coup attendu ailleurs que dans cette demande de commande : rien d'autre n'est permis.
+  const blocked = explaining || (!!step?.expect && !coaching && mine && isCommand(request));
+  const respond = useCallback((r: DuelResponse) => {
+    if (blocked || (coaching && !coaching.allow(r))) { setWrong((w) => w + 1); return; }
+    if (coaching) { setStepIdx((i) => i + 1); setWrong(0); }
+    rawRespond(r);
+  }, [blocked, coaching, rawRespond]);
+  const lessonFinished = !!lesson && (lesson.lesson.goal === "win"
+    ? state.status === "ended" && !!board && state.result?.winner === board.me
+    : stepIdx >= steps.length);
+  useEffect(() => { if (lessonFinished && lesson) markLessonDone(lesson.lesson.id); }, [lessonFinished]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Tutoriel : une demande de réponse (chaîne) que l'étape n'attend pas passe toute seule, sans distraire.
+  const autoPass = !!lesson && mine && request?.type === OcgMessageType.SELECT_CHAIN && !request.forced && !coaching;
+  useEffect(() => { if (autoPass) rawRespond({ type: OcgResponseType.SELECT_CHAIN, index: null }); }, [autoPass, state.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Fin de leçon : on laisse l'animation du dernier coup (attaque, dommages) se terminer avant le bilan.
+  const [doneShown, setDoneShown] = useState(false);
+  useEffect(() => {
+    if (!lessonFinished) { setDoneShown(false); return; }
+    const id = setTimeout(() => setDoneShown(true), 1600);
+    return () => clearTimeout(id);
+  }, [lessonFinished]);
+
   // Nouvelle demande : on repart de zéro.
   useEffect(() => { setOpenMenu(null); setSelected([]); setPlaces([]); }, [state.requestId]);
 
-  const commands = useMemo(() => {
+  const allCommands = useMemo(() => {
     let c = request ? commandActions(request, cards) : null;
     // Réponse (chaîne) : chaque effet activable devient une action de sa carte.
     if (request?.type === OcgMessageType.SELECT_CHAIN) {
@@ -625,6 +677,20 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
     }
     return c;
   }, [request, cards, board?.phase]);
+  // Tutoriel : seules les actions attendues restent proposées.
+  const commands = useMemo(() => {
+    if (!lesson || !allCommands || !mine) return allCommands;
+    if (blocked) return { byCard: new Map<string, Action[]>(), global: [] };
+    if (!coaching) return allCommands;
+    const ok = (a: Action) => coaching.allow(a.response) && !a.skipBattle;
+    const byCard = new Map<string, Action[]>();
+    for (const [k, list] of allCommands.byCard) { const kept = list.filter(ok); if (kept.length) byCard.set(k, kept); }
+    return { byCard, global: allCommands.global.filter(ok) };
+  }, [allCommands, lesson, mine, blocked, coaching]);
+  // Tutoriel : les cartes attendues brillent sur le plateau, au-dessus d'un voile sombre.
+  const coachOn = !!lesson && openMenu === null && !lessonFinished;
+  const spotKey = coaching && coachOn ? coaching.focus.map(refKey).join("|") : "";
+  const spotlight = useMemo(() => (spotKey ? new Set(spotKey.split("|")) : undefined), [spotKey]);
   // Changements de phase → piste des phases (à gauche) ; le reste reste dans le panneau.
   const { phaseActions, otherActions } = useMemo(() => {
     const phaseActions: Partial<Record<PhaseKey, Action>> = {};
@@ -767,7 +833,11 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
     const several = request?.type === OcgMessageType.SELECT_CHAIN && (commands?.byCard.get(key)?.length ?? 0) > 1;
     if (idx >= 0 && !several) return toggle(idx);
     if (commands?.byCard.get(key)?.length) setOpenMenu((m) => (m === key ? null : key));
-    else setOpenMenu(null);
+    else {
+      setOpenMenu(null);
+      // Tutoriel : carte jouable d'habitude, mais pas celle que la leçon attend → la bulle le rappelle.
+      if (lesson && mine && (blocked || coaching) && allCommands?.byCard.get(key)?.length) setWrong((w) => w + 1);
+    }
   };
 
   const coin = state.coin && <CoinToss key={state.coin.id} meFirst={state.coin.meFirst} oppName={online ? online.oppName : "L'IA"} onDone={onCoinDone} />;
@@ -880,7 +950,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
         {online && online.watchers.length > 0 && <Watchers names={online.watchers} />}
         <PixiBoard
           board={board} cards={cards} actions={commands?.byCard ?? new Map()} selectable={selectable} places={placeMap}
-          openMenu={openMenu} onCard={onCard}
+          openMenu={openMenu} onCard={onCard} plain={!!lesson} spotlight={spotlight}
           onPlace={(r) => pickPlace({ player: r.controller, location: r.location as SelectFieldPlace["location"], sequence: r.sequence })}
           onAction={(a: Action) => send(a.response)}
           onDrop={(a: Action, r: CardRef, position?: number | null) => {
@@ -996,7 +1066,23 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
       {pile && <PileModal board={board} pile={pile} cards={cards} onClose={() => setPile(null)} onHover={setHover} />}
       {state.status === "ended" && state.result && online && <OnlineResult online={online} result={state.result} me={me} />}
       {state.status === "ended" && watch?.result}
-      {state.status === "ended" && state.result && !online && !watch && (
+      {lesson && lessonFinished && doneShown && (() => {
+        const next = nextLesson(lesson.lesson.id);
+        return <LessonDone title={lesson.lesson.title} next={next?.title} onNext={() => next && lesson.onNext(next)} onRetry={lesson.onRetry} onMenu={lesson.onMenu} />;
+      })()}
+      {lesson && !lessonFinished && step && (explaining || coaching || blocked) && (
+        <CoachBubble lesson={lesson.lesson.title} step={stepIdx} total={steps.length} title={step.title} text={step.text} wrong={wrong}
+          dim={openMenu === null}
+          anchors={(coaching?.focus ?? []).map((c) => `[data-ref="${c.controller}-${c.location}-${c.sequence}"]`)}
+          targets={[
+            ...(coaching?.phase ? [`.phase[data-phase="${coaching.phase}"]`] : []),
+            ...(coaching?.pass ? [".decisionbar__no"] : []),
+            ...(step.focus === "phases" ? [".phases__track"] : step.focus === "lp" ? [".lpcorner--me", ".lpcorner--opp"]
+              : step.focus === "field" && board ? [board.me, 1 - board.me].map((p) => [OcgLocation.MZONE, OcgLocation.SZONE].flatMap((l) => [0, 1, 2, 3, 4].map((q) => `[data-ref="${p}-${l}-${q}"]`)).join(", ")) : []),
+          ]}
+          onNext={explaining ? () => setStepIdx((i) => i + 1) : undefined} onQuit={lesson.onMenu} />
+      )}
+      {state.status === "ended" && state.result && !online && !watch && !lessonFinished && (
         <div className="overlay">
           <div className={`overlay__box result ${state.result.winner === null ? "result--draw" : state.result.winner === me ? "result--win" : "result--lose"}`}>
             <h2>{state.result.winner === null ? "Match nul" : state.result.winner === me ? "Victoire !" : "Défaite"}</h2>
@@ -1055,7 +1141,7 @@ function PhaseTrack({ phase, myTurn, actions, onAction, extra }: {
           // La phase en cours change de clé à chaque changement : son animation d'arrivée rejoue.
           const key = i === current ? `${p.short}-now-${myTurn}` : p.short;
           return action ? (
-            <button key={key} className={`phase phase--go ${state}`} onClick={() => onAction(action)}
+            <button key={key} data-phase={p.key} className={`phase phase--go ${state}`} onClick={() => onAction(action)}
               title={p.key === "ep" ? "Terminer le tour"
                 : p.key === "m2" && phase === OcgPhase.MAIN1 ? "Entrer en Battle Phase sans attaquer, puis Main Phase 2 (on ne peut pas sauter la Battle Phase)"
                 : `Passer en ${p.name} Phase`}>

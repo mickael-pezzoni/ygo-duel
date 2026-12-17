@@ -77,16 +77,17 @@ export class OcgcoreEngine implements DuelEngine {
   create(config: DuelConfig): void {
     if (this.handle) throw new Error("Un duel est déjà en cours sur ce moteur");
 
-    const team = {
-      startingLP: config.startingLP ?? 8000,
+    const lp: [number, number] = typeof config.startingLP === "object" ? config.startingLP : [config.startingLP ?? 8000, config.startingLP ?? 8000];
+    const team = (p: 0 | 1) => ({
+      startingLP: lp[p],
       startingDrawCount: config.startingHand ?? 5,
       drawCountPerTurn: config.drawPerTurn ?? 1,
-    };
+    });
     const handle = this.core.createDuel({
       flags: config.flags ?? OcgDuelMode.MODE_MR5,
       seed: config.seed,
-      team1: team,
-      team2: team,
+      team1: team(0),
+      team2: team(1),
       cardReader: config.cardReader,
       scriptReader: config.scriptReader,
       errorHandler: (type, text) => { if (!this.quiet) config.onLog?.(LOG_TYPES[type] ?? "other", text); },
@@ -121,6 +122,15 @@ export class OcgcoreEngine implements DuelEngine {
         });
       }
     });
+
+    for (const c of config.placements ?? []) {
+      const field = c.location === OcgLocation.MZONE || c.location === OcgLocation.SZONE;
+      this.core.duelNewCard(handle, {
+        team: c.player, duelist: 0, code: c.code, controller: c.player,
+        location: c.location as OcgLocation, sequence: c.sequence ?? 0,
+        position: (c.position ?? (field ? OcgPosition.FACEUP_ATTACK : OcgPosition.FACEDOWN_DEFENSE)) as OcgPosition,
+      });
+    }
 
     this.core.startDuel(handle);
   }

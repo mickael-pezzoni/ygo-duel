@@ -1,6 +1,8 @@
 /** Accueil : reprendre vite un duel contre l'IA, aller en ligne, retrouver ses decks. */
-import { ArrowRight, Globe, Layers, RotateCcw, Swords, Users } from "lucide-react";
+import { ArrowRight, Globe, GraduationCap, Layers, RotateCcw, Swords, Users } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type ReactNode, useRef } from "react";
+import { LESSONS } from "../../tutorial/lessons.ts";
+import { lessonsDone } from "./Tutorial.tsx";
 import type { DeckInfo, StartOptions } from "../protocol.ts";
 import { formatInfo } from "../formats.ts";
 import { api } from "../online/net.ts";
@@ -73,6 +75,18 @@ export function Home({ examples, playing, invites, onStart, onSetup, navigate, f
       </section>
 
       <section className="home__tiles">
+        {(() => {
+          const ready = LESSONS.filter((l) => !l.soon);
+          const done = ready.filter((l) => lessonsDone().has(l.id)).length;
+          return (
+            <button className="htile" onClick={() => navigate({ page: "tutorial" })}>
+              <span className="htile__label"><GraduationCap size={14} aria-hidden />Tutoriel</span>
+              <b className="htile__big">{done === 0 ? "Apprendre à jouer" : `${done} / ${ready.length} leçons`}</b>
+              <span className="htile__text">Des mini-duels guidés, des bases aux types de cartes.</span>
+              <span className="htile__go">{done === 0 ? "Commencer" : "Continuer"}<ArrowRight size={14} aria-hidden /></span>
+            </button>
+          );
+        })()}
         <button className="htile" onClick={() => navigate({ page: "decks", deckId: null })}>
           <span className="htile__label"><Layers size={14} aria-hidden />Mes decks</span>
           <b className="htile__big">{myDecks.length === 0 ? "Aucun deck" : myDecks.length === 1 ? "1 deck" : `${myDecks.length} decks`}</b>

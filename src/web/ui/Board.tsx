@@ -14,6 +14,10 @@ import type { CardIndex } from "./text.ts";
 export type PileKind = "grave" | "banished" | "extra";
 
 export interface BoardProps {
+  /** Pas de halo vert/jaune sur les cartes jouables (tutoriel : le contour doré les montre). */
+  plain?: boolean;
+  /** Tutoriel : cartes à mettre en lumière (clés slotKey), le reste du plateau assombri. */
+  spotlight?: ReadonlySet<string>;
   board: BoardState;
   cards: CardIndex;
   /** Actions par carte (menu au clic). */

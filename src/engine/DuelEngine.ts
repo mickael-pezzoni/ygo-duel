@@ -61,16 +61,33 @@ export interface DeckList {
   side: number[];
 }
 
+export interface CardPlacement {
+  player: 0 | 1;
+  code: number;
+  /** OcgLocation (HAND, MZONE, SZONE, GRAVE, REMOVED…). */
+  location: number;
+  /** Emplacement sur le terrain (zones de 0 à 4, 5 = Zone Terrain pour SZONE) ; 0 ailleurs. */
+  sequence?: number;
+  /** OcgPosition (défaut : face recto en Attaque sur le terrain, face verso ailleurs). */
+  position?: number;
+}
+
 export interface DuelConfig {
   /** Graine Xoshiro256** (ne pas utiliser [0,0,0,0]). */
   seed: [bigint, bigint, bigint, bigint];
   /** decks[0] = joueur 0 (commence), decks[1] = joueur 1. */
   decks: [DeckList, DeckList];
-  startingLP?: number;
+  /** Points de Vie de départ : les mêmes pour les deux joueurs, ou [joueur 0, joueur 1] (tutoriel). */
+  startingLP?: number | [number, number];
   startingHand?: number;
   drawPerTurn?: number;
   /** Mélanger les decks principaux avant le duel (défaut : true, déterministe selon la graine). */
   shuffleDecks?: boolean;
+  /**
+   * Cartes placées directement avant le début du duel (main, terrain, cimetière…) : situations
+   * préparées du tutoriel. Le dessus du Deck est la DERNIÈRE carte de decks[p].main quand shuffleDecks est false.
+   */
+  placements?: CardPlacement[];
   /** Règles (OcgDuelMode). Par défaut : Master Rule 5. */
   flags?: bigint;
   /** Lecture synchrone des stats d'une carte (passcode → données), null si inconnue. */
