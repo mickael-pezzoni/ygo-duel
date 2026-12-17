@@ -342,7 +342,25 @@
 /* Logo de Micka : marque de la barre du haut et emblème de l'accueil. */
 .logo__mark--img { width: auto; height: 40px; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; object-fit: contain; }
 .topbar--board .logo__mark--img { width: auto; height: 28px; }
-.home__emblem { width: min(340px, 80vw); height: auto; filter: drop-shadow(0 0 30px rgba(var(--glow),.25));}
+.emblem3d { position: relative; perspective: 900px; --rx: 7deg; --ry: -14deg; --gx: 30%; --gy: 25%; }
+.emblem3d::before { /* halo derrière, fixe : pas de filtre sur l'image qui bouge */
+  content: ""; position: absolute; inset: 8%; border-radius: 50%; background: radial-gradient(circle, rgba(var(--glow),.22), transparent 68%); transform: scale(1.25);
+}
+.emblem3d__tilt {
+  position: relative; transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform .6s cubic-bezier(.2,.8,.2,1); will-change: transform;
+}
+.emblem3d.is-tracking .emblem3d__tilt { transition-duration: .12s; }
+.home__emblem { display: block; width: min(340px, 80vw); height: auto; }
+/* Épaisseur : copies sombres décalées vers l'arrière, qui donnent du relief quand l'emblème s'incline. */
+.emblem3d__depth { position: absolute; inset: 0; transform: translateZ(calc(var(--z) * -7px)); filter: brightness(.28) saturate(1.4); }
+/* Reflet : suit la souris, découpé à la forme de l'emblème. */
+.emblem3d__glare {
+  position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
+  background: radial-gradient(circle at var(--gx) var(--gy), rgba(255,255,255,.35), transparent 45%);
+  -webkit-mask: url("/brand/emblem.webp") center / contain no-repeat; mask: url("/brand/emblem.webp") center / contain no-repeat;
+  transform: translateZ(1px);
+}
 
 /* Badge circulaire de Micka : historique (en-tête, invitation à se connecter, liste vide). */
 .hist__headl { display: flex; align-items: center; gap: 18px; }
