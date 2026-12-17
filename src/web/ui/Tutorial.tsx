@@ -39,6 +39,8 @@ export function TutorialPage({ onPlay }: { onPlay(lesson: Lesson): void }) {
   const done = lessonsDone();
   // Type déplié (ses mini-leçons s'affichent dessous).
   const [open, setOpen] = useState<string | null>(null);
+  // Style survolé dans l'éventail : son nom s'affiche dessous (un seul texte, rien ne se chevauche).
+  const [hoverPart, setHoverPart] = useState<Lesson | null>(null);
   const bases = LESSONS.filter((l) => l.group === "bases");
   const types = LESSONS.filter((l) => l.group === "types" && !l.family);
   const doneCount = bases.filter((l) => done.has(l.id)).length;
@@ -82,14 +84,20 @@ export function TutorialPage({ onPlay }: { onPlay(lesson: Lesson): void }) {
                   <b>{l.title}{all && <Check size={15} aria-label="terminée" />}</b>
                   <small>{l.summary}</small>
                 </span>
-                <span className="tfan">
+                <span className="tfan" style={{ "--n": parts.length } as React.CSSProperties}>
                   {parts.map((p, i) => (
                     <button key={p.id} className={`tfan__item ${done.has(p.id) ? "is-done" : ""}`} style={{ "--i": i, "--n": parts.length } as React.CSSProperties}
-                      title={`${p.title} : ${p.summary}`} onClick={(e) => { e.stopPropagation(); onPlay(p); }}>
+                      aria-label={`${p.title} : ${p.summary}`} onClick={(e) => { e.stopPropagation(); onPlay(p); }}
+                      onMouseEnter={() => setHoverPart(p)} onFocus={() => setHoverPart(p)} onMouseLeave={() => setHoverPart(null)}>
                       <img src={pictureUrl(p.cover)} alt="" loading="lazy" />
-                      <span>{done.has(p.id) && <Check size={11} aria-hidden />}{p.short ?? p.title}</span>
+                      {done.has(p.id) && <Check className="tfan__done" size={13} aria-hidden />}
                     </button>
                   ))}
+                  <span className="tfan__caption" aria-hidden>
+                    {hoverPart?.family === l.id
+                      ? <><b>{hoverPart.title}</b>{hoverPart.summary}</>
+                      : <><b>{l.title}</b>Choisissez un style</>}
+                  </span>
                 </span>
               </div>
             );

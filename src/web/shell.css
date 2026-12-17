@@ -648,21 +648,25 @@
 .ttype--group { position: relative; overflow: hidden; }
 .ttype--group .ttype__card, .ttype--group .ttype__text { transition: opacity .25s, transform .3s, filter .25s; }
 .tfan {
-  position: absolute; inset: 14px 22px 12px 22px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none;
+  position: absolute; inset: 14px 22px 12px 22px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 56px)); justify-content: center;
+  align-content: center; gap: 8px 6px; pointer-events: none;
 }
 .tfan__item {
-  flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer;
-  color: #f4ecd8; font: inherit; opacity: 0;
+  position: relative; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; opacity: 0;
   /* Chaque carte part de la carte de la tuile (à gauche) et glisse à sa place, l'une après l'autre. */
-  transform: translateX(calc(var(--i) * -100% - var(--i) * 8px)) rotate(-8deg) scale(.7);
+  transform: translateX(calc(var(--i) * -100% - var(--i) * 6px)) rotate(-8deg) scale(.7);
   transition: transform .38s cubic-bezier(.2,.9,.3,1.15), opacity .2s; transition-delay: calc(var(--i) * 45ms);
 }
-.tfan__item img { width: 54px; aspect-ratio: 59 / 86; object-fit: cover; border-radius: 4px; box-shadow: 0 6px 14px rgba(0,0,0,.55); transition: transform .18s, box-shadow .18s; }
-.tfan__item span { display: inline-flex; align-items: center; justify-content: center; gap: 2px; max-width: 100%; font-size: 13px; font-weight: 700; letter-spacing: 0; white-space: nowrap; }
-.tfan__item span svg { color: var(--gold); }
+.tfan__item img { display: block; width: 100%; aspect-ratio: 59 / 86; object-fit: cover; border-radius: 4px; box-shadow: 0 6px 14px rgba(0,0,0,.55); transition: transform .18s, box-shadow .18s; }
 .tfan__item:hover img, .tfan__item:focus-visible img { transform: translateY(-5px) scale(1.06); box-shadow: 0 10px 20px rgba(0,0,0,.6), 0 0 0 2px var(--gold); }
-.tfan__item:hover span { color: var(--gold-hi); }
 .tfan__item:focus-visible { outline: none; }
+.tfan__done { position: absolute; top: -5px; right: -5px; padding: 2px; border-radius: 50%; background: var(--gold); color: var(--on-gold); }
+.tfan__caption {
+  grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; opacity: 0; transition: opacity .25s .15s;
+  font-size: 13.5px; line-height: 1.2; color: var(--soft); text-align: center;
+}
+.tfan__caption b { color: var(--gold-hi); font-size: 15px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.ttype--group:is(:hover, :focus-within, .is-open) .tfan__caption { opacity: 1; }
 .ttype--group:is(:hover, :focus-within, .is-open) .tfan { pointer-events: auto; }
 .ttype--group:is(:hover, :focus-within, .is-open) .tfan__item { opacity: 1; transform: none; }
 .ttype--group:is(:hover, :focus-within, .is-open) .ttype__card { opacity: 0; transform: rotate(-3deg) scale(.85); }
