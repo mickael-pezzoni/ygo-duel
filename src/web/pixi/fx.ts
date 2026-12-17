@@ -1340,6 +1340,7 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T, outc
     g.scale.set(s0 * (1 + 0.18 * k));
     g.rotation = (ux > 0 ? -0.1 : 0.1) * k;
   }, EASE.out);
+  sfx("slash"); // élan : le coup part
   await animate(s, t(200), (k) => {
     g.position.set(a.x - ux * recoil * (1 - k) + dx * k, a.y - uy * recoil * (1 - k) + dy * k);
     g.scale.set(s0 * (1.18 + 0.07 * k));
@@ -1347,7 +1348,8 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T, outc
   }, EASE.in);
   // 3. Impact
   aim.destroy();
-  sfx(direct ? "direct" : "impact");
+  // Monstre en défense qui tient : le coup est arrêté net (choc sur une armure).
+  sfx(direct ? "direct" : target?.defense && !outcome.targetDies ? "block" : "impact");
   const hit = { x: a.x + dx, y: a.y + dy };
   flash(s, hit, 0xffd38a, 6, 380);
   ring(s, b, 0xff5a4f, 260);

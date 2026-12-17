@@ -1,14 +1,15 @@
 /**
  * Bruitages du duel, synthétisés à la volée (Web Audio). FILES peut en remplacer certains par des
  * enregistrements servis par /data/sounds (fichiers locaux, jamais versionnés : data/sounds/draw.mp3
- * pour la pioche). Fichier absent : son synthétisé à la place.
+ * pour la pioche, slash.mp3 pour l'élan d'une attaque, block.mp3 pour un monstre en défense qui tient).
+ * Fichier absent : son synthétisé à la place (rien pour slash).
  * Activés / coupés par le bouton « Sons » (mémorisé dans localStorage).
  */
 
 export type Sfx =
   | "draw" | "slide" | "place" | "set" | "destroy" | "tribute" | "material" | "banish" | "activate"
   | "fusion" | "synchro" | "xyz" | "link" | "ritual" | "flip" | "target" | "equip" | "shuffle" | "counter"
-  | "impact" | "direct" | "damage" | "bigDamage" | "heal"
+  | "slash" | "impact" | "block" | "direct" | "damage" | "bigDamage" | "heal"
   | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose";
 
 /**
@@ -17,6 +18,8 @@ export type Sfx =
  */
 const FILES: Record<string, { from: number; peak: number; max?: number }> = {
   draw: { from: 0.11, peak: 0.17 },
+  slash: { from: 0.05, peak: 0.22, max: 0.6 },
+  block: { from: 0.07, peak: 0.99, max: 0.9 },
 };
 const buffers = new Map<string, AudioBuffer>();
 let loading = false;
@@ -294,6 +297,12 @@ export function sfx(name: Sfx) {
       notes(c, [659, 988, 1319, 1760], 0.055, { dur: 0.4, vol: 0.13 });
       noise(c, { type: "highpass", f0: 5000, dur: 0.3, vol: 0.06, attack: 0.05 });
       break;
+    case "slash": // élan de l'attaque (le coup lui-même, pas ses conséquences) : seulement l'enregistrement
+      file(c, "slash");
+      break;
+    case "block": // coup arrêté par un monstre en défense qui tient : l'enregistrement, sinon l'impact synthétisé
+      if (file(c, "block")) break;
+    // fallthrough
     case "impact":
       tone(c, { type: "sine", f0: 160, f1: 40, dur: 0.3, vol: 0.6 });
       noise(c, { type: "lowpass", f0: 3000, f1: 300, dur: 0.22, vol: 0.55 });
@@ -357,6 +366,20 @@ const MOVE_SFX: Record<string, Sfx> = {
   destroy: "destroy", spent: "slide", tribute: "tribute", fusion: "material", synchro: "material", link: "material", material: "material", banish: "banish",
 };
 
+/**
+ * Sans animations : la cible d'une attaque a-t-elle tenu ? Ni elle ni l'attaquant ne sont détruits par ce
+ * combat, ce qui est le cas d'un monstre en défense plus solide que l'attaque.
+ */
+function holds(events: { kind: string; [k: string]: unknown }[], attack: { [k: string]: unknown }): boolean {
+  const id = (r: unknown) => { const f = r as { controller: number; location: number; sequence: number }; return `${f.controller}-${f.location}-${f.sequence}`; };
+  for (let i = events.indexOf(attack as never) + 1; i < events.length; i++) {
+    const e = events[i]!;
+    if (e.kind === "attack" || e.kind === "turn" || e.kind === "phase") break;
+    if (e.kind === "move" && e.cause === "destroy" && (id(e.from) === id(attack.from) || id(e.from) === id(attack.to))) return false;
+  }
+  return true;
+}
+
 /** Écart entre deux cartes piochées d'affilée (ms), pour que chaque son de pioche s'entende. */
 export const DRAW_STEP = 170;
 
@@ -389,7 +412,10 @@ export function sfxForEvents(events: { kind: string; [k: string]: unknown }[], m
     else if (k === "pileSwap") once("slide");
     else if (k === "counter") once("counter");
     else if (k === "negated") once("negated");
-    else if (k === "attack") once(e.to ? "impact" : "direct", 250);
+    else if (k === "attack") {
+      once("slash");
+      once(e.to ? (holds(events, e) ? "block" : "impact") : "direct", 250);
+    }
     else if (k === "move") once(MOVE_SFX[e.cause as string] ?? "place", 60);
     else if (k === "lp") once((e.delta as number) < 0 ? ((e.delta as number) <= -2000 ? "bigDamage" : "damage") : "heal", 120);
     else if (k === "coin" || k === "dice") once("chance");
