@@ -9,6 +9,7 @@ import { ActionLabel } from "../ui/icons.tsx";
 import type { BoardProps } from "../ui/Board.tsx";
 import { dropActions, dropChoice, type Action, type CardRef, type DropChoice } from "../ui/interaction.ts";
 import type { SeenCard } from "../protocol.ts";
+import { useTips, zoneTip } from "../ui/cardTips.ts";
 import { BoardScene, setCurrentScene, slotKey, type Layout, type Rect } from "./scene.ts";
 
 const rectStyle = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
@@ -118,6 +119,16 @@ export function PixiBoard(props: BoardProps) {
     zones: string[]; over: string | null; acts: Map<string, Action[]>; choice: DropChoice | null;
   } | null>(null);
   /** Ce que donnera le lâcher, affiché sous la carte tenue (zone visée, texte, autre possibilité). */
+  // Option « Conseils » : à quoi sert une zone vide ou une pile, après un court survol.
+  const tipsEnabled = useTips();
+  const [zoneHover, setZoneHover] = useState<{ key: string; r: Rect; location: number; sequence: number; mine: boolean } | null>(null);
+  const zoneTimer = useRef(0);
+  const hoverZone = (z: typeof zoneHover) => {
+    window.clearTimeout(zoneTimer.current);
+    if (!z) { setZoneHover(null); return; }
+    zoneTimer.current = window.setTimeout(() => setZoneHover(z), 300);
+  };
+  useEffect(() => () => window.clearTimeout(zoneTimer.current), []);
   const [hint, setHint] = useState<{ zone: string; label: string; other: string | null } | null>(null);
   /** Fin d'un glisser : le clic qui suit ne doit pas ouvrir le menu de la carte. */
   const dropped = useRef(0);
@@ -282,10 +293,26 @@ export function PixiBoard(props: BoardProps) {
       hits.push(
         <div key={key} data-ref={`${at.controller}-${at.location}-${at.sequence}`} data-quad={quadOf(layout, key, r)} style={rectStyle(r)}
           className={`pxhit ${place ? "pxhit--place" : ""} ${props.openMenu === key || dropMenu?.zone === key ? "is-open" : ""}`}
-          onClick={place ? () => props.onPlace(at) : undefined}>
+          onClick={place ? () => props.onPlace(at) : undefined}
+          onMouseEnter={tipsEnabled && !card ? () => hoverZone({ key, r, location: at.location, sequence: at.sequence, mine: at.controller === me }) : undefined}
+          onMouseLeave={() => hoverZone(null)}>
           {card && cardHit(card, at, key)}
           {card && linkSources.has(key) && <EquipMark />}
           {menu(key, at)}
+        </div>,
+      );
+    }
+    // Zone survolée occupée entre-temps (Invocation, carte posée) : plus de conseil, la carte a sa fiche.
+    const hovered = zoneHover && !zoneHover.key.startsWith("pile-") ? parseKey(zoneHover.key) : null;
+    const filled = hovered && (hovered.location === OcgLocation.MZONE ? board.players[hovered.controller as 0 | 1].mzone : board.players[hovered.controller as 0 | 1].szone)[hovered.sequence];
+    const tip = zoneHover && tipsEnabled && !hint && !dropMenu && !filled ? zoneTip(zoneHover.location, zoneHover.sequence, zoneHover.mine) : null;
+    if (tip && zoneHover) {
+      const zr = zoneHover.r;
+      hits.push(
+        // Rangées du haut : en dessous de la zone, pour ne pas sortir de l'écran.
+        <div key="zonetip" className={`pxzonetip ${zr.y < 140 ? "pxzonetip--below" : ""}`} style={{ left: zr.x + zr.w / 2, top: zr.y < 140 ? zr.y + zr.h + 8 : zr.y - 8 }}>
+          <b>{tip.label}</b>
+          <span>{tip.text}</span>
         </div>,
       );
     }
@@ -325,7 +352,8 @@ export function PixiBoard(props: BoardProps) {
         hits.push(
           <div key={`pile-${p}-${loc}`} data-pile={`${p}-${loc}`} data-quad={quadOf(layout, `${p}-${loc}`, r)} style={rectStyle(r)} className={`pxhit ${open ? "pxhit--open" : ""}`}
             onClick={open} data-code={known || undefined}
-            onMouseEnter={known ? () => props.onHover(known) : undefined} onMouseLeave={known ? () => props.onHover(null) : undefined} />,
+            onMouseEnter={() => { if (known) props.onHover(known); if (tipsEnabled) hoverZone({ key: `pile-${p}-${loc}`, r, location: loc, sequence: 0, mine: p === me }); }}
+            onMouseLeave={() => { if (known) props.onHover(null); hoverZone(null); }} />,
         );
       };
       pile(OcgLocation.GRAVE, "grave", side.grave, side.grave.length);
