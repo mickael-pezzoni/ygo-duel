@@ -24,16 +24,17 @@ export interface NodeDirs {
   db?: string;
 }
 
-function sqlite(path: string): Db {
+function sqlite(path: string): { db: Db; raw: DatabaseSync } {
   mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+  const raw = new DatabaseSync(path);
+  raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   const args = (p: unknown[]) => p as SQLInputValue[];
-  return {
-    get: async <T>(sql: string, ...p: unknown[]) => db.prepare(sql).get(...args(p)) as T | undefined,
-    all: async <T>(sql: string, ...p: unknown[]) => db.prepare(sql).all(...args(p)) as T[],
-    run: async (sql: string, ...p: unknown[]) => { db.prepare(sql).run(...args(p)); },
+  const db: Db = {
+    get: async <T>(sql: string, ...p: unknown[]) => raw.prepare(sql).get(...args(p)) as T | undefined,
+    all: async <T>(sql: string, ...p: unknown[]) => raw.prepare(sql).all(...args(p)) as T[],
+    run: async (sql: string, ...p: unknown[]) => { raw.prepare(sql).run(...args(p)); },
   };
+  return { db, raw };
 }
 
 /** Chemin sous `root` uniquement (pas de « ../ »). */
@@ -43,10 +44,12 @@ const inside = (root: string, rel: string) => {
 };
 
 export function nodePlatform(dirs: NodeDirs, env: Record<string, string | undefined> = process.env): Platform {
-  let db: Db | null = null;
+  let base: ReturnType<typeof sqlite> | null = null;
+  const open = () => (base ??= sqlite(dirs.db ?? join(dirs.cache, "ygo.sqlite")));
   return {
     env: (name) => env[name],
-    db: () => (db ??= sqlite(dirs.db ?? join(dirs.cache, "ygo.sqlite"))),
+    db: () => open().db,
+    authDb: () => open().raw,
     blobs: {
       get: async (key) => {
         const file = inside(dirs.cache, key);

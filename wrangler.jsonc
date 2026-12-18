@@ -5,6 +5,8 @@
 	"name": "ygo-duel",
 	"main": "server/worker.ts",
 	"compatibility_date": "2025-11-01",
+	// API Node (node:crypto…) dont a besoin Better Auth, la bibliothèque des comptes (server/auth.ts).
+	"compatibility_flags": ["nodejs_compat"],
 	"assets": {
 		"directory": "./dist-cf",
 		"binding": "ASSETS",
