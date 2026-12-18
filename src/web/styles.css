@@ -2440,6 +2440,19 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .hovercard--float .sheet--compact .sheet__stage { width: 150px; }
 @keyframes hovercard-pop { from { opacity: 0; transform: translateX(-10px) scale(.97); } }
 @keyframes hovercard-pop-left { from { opacity: 0; transform: translateX(10px) scale(.97); } }
+
+/* Fiche compacte (survol, épinglée, éditeur de decks) : carte en grand d'un côté, infos de l'autre.
+   L'image reste du côté de la carte survolée ; les infos défilent seules si le texte est long. */
+@media (min-width: 760px) and (min-height: 480px) {
+  .hovercard--float, .hovercard--pinned, .builder__float { width: min(580px, calc(100vw - 16px)); }
+  .hovercard--pinned { top: 70px; bottom: 70px; }
+  .sheet--compact { flex-direction: row; align-items: flex-start; gap: 16px; padding: 16px; }
+  .sheet--compact .sheet__stage,
+  .hovercard--float .sheet--compact .sheet__stage { width: min(250px, 44%); position: sticky; top: 0; }
+  .sheet--compact .sheet__stage::after { display: none; }
+  .sheet--compact .sheet__plate { flex: 1 1 auto; min-width: 0; align-self: stretch; }
+  .hovercard--float.is-left .sheet--compact, .hovercard--right .sheet--compact { flex-direction: row-reverse; }
+}
 .topbar__tools .toggle:disabled { opacity: .45; cursor: default; }
 
 /* Réglages du duel (menu) : vitesse de l'IA et qualité en blocs nets, titre au-dessus, choix en segments égaux. */
