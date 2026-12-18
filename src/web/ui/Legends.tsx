@@ -5,11 +5,14 @@
  * « Jouer avec » / « L'affronter » mènent à l'écran « Contre l'IA » avec les deux decks déjà choisis.
  * Onglet « Duels cultes » : un face-à-face par duel célèbre de la série, les deux decks l'un contre l'autre.
  */
-import { ArrowLeft, ArrowLeftRight, Check, ChevronLeft, ChevronRight, Download, Swords } from "lucide-react";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { OcgType } from "@n1xx1/ocgcore-wasm";
+import { ArrowLeft, ArrowLeftRight, Check, ChevronLeft, ChevronRight, Download, Eye, Swords, X } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { LEGEND_DUELS, SERIES, duelistById, seriesById, type Duelist, type LegendDuel, type Series } from "../legends.ts";
 import { saveMyDecks, useAccount } from "./account.ts";
+import { CardSheet } from "./CardSheet.tsx";
 import { ICON } from "./icons.tsx";
+import type { CardIndex } from "./text.ts";
 import { Pic } from "./Pic.tsx";
 import { pictureUrl, usePictures } from "./pictures.ts";
 import type { Route } from "./router.ts";
@@ -20,6 +23,9 @@ interface Actions {
   onChoose(myDeck: string, oppDeck: string): void;
   /** Duel direct entre deux duellistes (vous jouez le premier). */
   onLegendDuel(me: Duelist, opp: Duelist): void;
+  /** Cartes détaillées connues (types, textes) et demande de celles qui manquent. */
+  cards: CardIndex;
+  requestCards(codes: number[]): void;
 }
 
 export function LegendsPage({ series, ...actions }: Actions & { series: string | null }) {
@@ -64,7 +70,8 @@ function SeriesPicker({ navigate }: { navigate(r: Route): void }) {
   );
 }
 
-function SeriesScreen({ series, navigate, onChoose, onLegendDuel }: Actions & { series: Series }) {
+function SeriesScreen({ series, navigate, onChoose, onLegendDuel, cards, requestCards }: Actions & { series: Series }) {
+  const [viewing, setViewing] = useState<Duelist | null>(null);
   const art = useArt();
   const pictures = usePictures();
   const duels = LEGEND_DUELS.filter((d) => d.series === series.id);
@@ -94,6 +101,7 @@ function SeriesScreen({ series, navigate, onChoose, onLegendDuel }: Actions & { 
             onClick={() => onChoose(who.deck.id, rival(who).deck.id)}><Swords {...ICON} />Jouer avec</button>
           <button className="hbtn" title={`L'IA joue ${who.name}, vous jouez ${rival(who).name}`}
             onClick={() => onChoose(rival(who).deck.id, who.deck.id)}>L'affronter</button>
+          <button className="hbtn" title="Voir les cartes du deck" onClick={() => setViewing(who)}><Eye {...ICON} />Voir le deck</button>
           <ImportButton who={who} navigate={navigate} />
         </div>
       </div>
@@ -104,6 +112,61 @@ function SeriesScreen({ series, navigate, onChoose, onLegendDuel }: Actions & { 
             <small>{d.short}</small>
           </button>
         ))}
+      </div>
+      {viewing && <DeckViewer who={viewing} cards={cards} requestCards={requestCards} onClose={() => setViewing(null)} />}
+    </div>
+  );
+}
+
+/** Cartes du deck d'un duelliste, en lecture seule : la liste à gauche, la fiche de la carte survolée à droite. */
+function DeckViewer({ who, cards, requestCards, onClose }: { who: Duelist; cards: CardIndex; requestCards(codes: number[]): void; onClose(): void }) {
+  const pictures = usePictures();
+  const [shown, setShown] = useState<number>(who.ace);
+  const all = useMemo(() => [...new Set([...who.deck.main, ...who.deck.extra])], [who]);
+  useEffect(() => { const miss = all.filter((c) => !cards.get(c)?.desc); if (miss.length) requestCards(miss); }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
+  const group = (codes: number[]) => {
+    const counts = new Map<number, number>();
+    for (const c of codes) counts.set(c, (counts.get(c) ?? 0) + 1);
+    const level = (c: number) => (cards.get(c)?.level ?? 0) & 0xff;
+    return [...counts].sort(([a], [b]) => level(b) - level(a) || (cards.get(a)?.name ?? "").localeCompare(cards.get(b)?.name ?? ""));
+  };
+  const of = (mask: number) => who.deck.main.filter((c) => (cards.get(c)?.type ?? 0) & mask);
+  const known = who.deck.main.every((c) => cards.has(c));
+  const sections: [string, number[]][] = known
+    ? [["Monstres", of(OcgType.MONSTER)], ["Magies", of(OcgType.SPELL)], ["Pièges", of(OcgType.TRAP)], ["Extra Deck", who.deck.extra]]
+    : [["Main Deck", who.deck.main], ["Extra Deck", who.deck.extra]];
+  return (
+    <div className="overlay ldeck" onClick={onClose}>
+      <div className="ldeck__box" onClick={(e) => e.stopPropagation()}>
+        <header className="ldeck__head">
+          <div><p className="home__eyebrow">{who.name}</p><h2>{who.deck.name.replace(/^[^·]*·\s*/, "")}</h2></div>
+          <span className="ldeck__count">{who.deck.main.length} cartes{who.deck.extra.length > 0 && ` · Extra ${who.deck.extra.length}`}</span>
+          <button className="ldeck__close" onClick={onClose} aria-label="Fermer"><X size={22} /></button>
+        </header>
+        <div className="ldeck__body">
+          <div className="ldeck__list">
+            {sections.filter(([, codes]) => codes.length > 0).map(([title, codes]) => (
+              <section key={title}>
+                <h3>{title} <b>{codes.length}</b></h3>
+                <div className="ldeck__grid">
+                  {group(codes).map(([code, n]) => (
+                    <button key={code} className={`ldeck__card ${code === shown ? "is-on" : ""}`} onMouseEnter={() => setShown(code)} onFocus={() => setShown(code)} onClick={() => setShown(code)}
+                      title={cards.get(code)?.name}>
+                      {pictures ? <Pic src={pictureUrl(code, "small")} alt={cards.get(code)?.name ?? ""} /> : <span className="ldeck__name">{cards.get(code)?.name ?? code}</span>}
+                      {n > 1 && <span className="ldeck__n">×{n}</span>}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+          <aside className="ldeck__sheet"><CardSheet code={shown} cards={cards} /></aside>
+        </div>
       </div>
     </div>
   );

@@ -280,7 +280,7 @@ export function App() {
       )}
       {route.page === "history" && state.status !== "loading" && <HistoryPage navigate={navigate} />}
       {route.page === "legends" && state.status !== "loading" && state.status !== "error" && (
-        <LegendsPage series={route.series} navigate={navigate} onChoose={(myDeck, oppDeck) => {
+        <LegendsPage series={route.series} navigate={navigate} cards={state.cards} requestCards={requestCards} onChoose={(myDeck, oppDeck) => {
           // Decks des duellistes choisis à l'écran « Contre l'IA » (on peut encore les changer, et choisir qui commence).
           saveSetupPrefs({ ...setupPrefs(LEGEND_DECKS, LEGEND_DECKS, [], (_m, c) => c), myDeck, oppDeck });
           if (state.status === "ended" && !state.online) toSetup();
