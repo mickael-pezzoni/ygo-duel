@@ -2,7 +2,7 @@
  * Astuces de Lueur (la mascotte) dans la fiche de carte : comment se joue ce genre de carte,
  * en une ou deux phrases, sans supposer que le joueur connaît les règles.
  */
-import { OcgType } from "@n1xx1/ocgcore-wasm";
+import { OcgLocation, OcgType } from "@n1xx1/ocgcore-wasm";
 import { useSyncExternalStore } from "react";
 import { cardKind } from "./text.ts";
 
@@ -37,6 +37,24 @@ export function cardTip(type: number, level: number): { label: string; text: str
       return { label: "Piège Normal", text: "Posez-le face verso d'abord : il s'active dès le tour suivant, même pendant le tour adverse." };
   }
   return null;
+}
+
+/** Conseil au survol d'une zone vide ou d'une pile du plateau : à quoi elle sert. */
+export function zoneTip(location: number, sequence: number, mine: boolean): { label: string; text: string } | null {
+  const whose = mine ? "Votre" : "Son";
+  switch (location) {
+    case OcgLocation.MZONE:
+      if (sequence >= 5) return { label: "Zone Monstre Extra", text: "Partagée : chaque joueur peut en occuper une. Un monstre de l'Extra Deck peut s'y placer ; un monstre Lien doit y aller, sauf si une flèche Lien lui ouvre une autre case." };
+      return { label: "Zone Monstre", text: "Un monstre par case : face recto en Attaque, ou face verso en Défense." };
+    case OcgLocation.SZONE:
+      if (sequence === 5) return { label: "Zone Terrain", text: "Pour une Magie de Terrain, qui agit sur les deux joueurs. Une seule à la fois par joueur." };
+      return { label: "Zone Magie et Piège", text: `Une Magie ou un Piège, joué face recto ou posé face verso.${sequence === 0 || sequence === 4 ? " Les cases des deux bouts servent aussi de Zones Pendule." : ""}` };
+    case OcgLocation.DECK: return { label: mine ? "Votre Deck" : "Son Deck", text: "La pioche, face verso : une carte piochée à chaque tour. Qui ne peut plus piocher perd le duel." };
+    case OcgLocation.GRAVE: return { label: `${whose} Cimetière`, text: "Les cartes détruites, sacrifiées ou utilisées, face recto. Cliquez pour le consulter." };
+    case OcgLocation.REMOVED: return { label: mine ? "Vos cartes bannies" : "Ses cartes bannies", text: "Retirées du jeu, le plus souvent face recto : bien plus dures à récupérer qu'au Cimetière." };
+    case OcgLocation.EXTRA: return { label: `${whose} Extra Deck`, text: "Monstres Fusion, Synchro, Xyz et Lien, hors de la pioche : ils viennent par Invocation Spéciale en réunissant leurs conditions." };
+    default: return null;
+  }
 }
 
 /* Option « Conseils » (réglages du duel) : afficher ces astuces dans les vrais duels. Toujours affichées dans le tutoriel. */
