@@ -870,20 +870,26 @@
 .lduel__goal { margin: 0 0 12px; font-size: 14px; color: var(--soft); }
 .lduel__goal b { color: var(--gold-hi); }
 .lduel .lseries__cta { justify-content: center; }
-.lduel__arrow { position: absolute; top: 50%; z-index: 3; transform: translateY(-50%); border: 0; background: none; color: var(--soft); cursor: pointer; padding: 10px; }
-.lduel__arrow:hover { color: #fff; }
-.lduel__arrow--prev { left: 8px; }
-.lduel__arrow--next { right: 8px; }
+.lduel__arrow { position: absolute; top: 50%; z-index: 3; transform: translateY(-50%); display: grid; place-items: center; width: 54px; height: 54px; padding: 0; cursor: pointer;
+  color: #fff; background: rgba(8, 10, 18, .72); border: 1px solid color-mix(in srgb, var(--c) 70%, transparent); border-radius: 50%;
+  box-shadow: 0 0 0 4px rgba(8, 10, 18, .35), 0 0 18px color-mix(in srgb, var(--c) 35%, transparent); transition: background .15s, transform .15s, box-shadow .15s; }
+.lduel__arrow:hover { background: color-mix(in srgb, var(--c) 30%, rgba(8, 10, 18, .85)); box-shadow: 0 0 0 4px rgba(8, 10, 18, .35), 0 0 26px color-mix(in srgb, var(--c) 60%, transparent); }
+.lduel__arrow:active { transform: translateY(-50%) scale(.94); }
+.lduel__arrow:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.lduel__arrow--prev { left: 18px; }
+.lduel__arrow--next { right: 18px; }
 .lduel__pager { position: relative; z-index: 2; display: flex; gap: 10px; justify-content: center; }
-.lduel__pager button { width: 34px; height: 4px; padding: 0; border: 0; background: var(--edge-2); cursor: pointer; }
-.lduel__pager button.is-on { background: var(--gold); }
+.lduel__pager span { width: 34px; height: 4px; background: var(--edge-2); }
+.lduel__pager span.is-on { background: var(--gold); }
 
 @media (max-width: 760px) {
   .legends { padding: 20px 16px 24px; }
   .lduel__art { width: 60%; opacity: .5; }
   .lduel__names { margin-top: 40px; }
   .lduel__info { padding: 0 8px 20px; }
-  .lduel__arrow { top: 34%; }
+  .lduel__arrow { top: 34%; width: 42px; height: 42px; }
+  .lduel__arrow--prev { left: 8px; }
+  .lduel__arrow--next { right: 8px; }
   .lposters { flex-direction: column; gap: 10px; min-height: 0; }
   .lposter { --cut: 0px; margin-right: 0; flex: none; height: 110px; }
   .lposter:not(.is-soon):first-child { height: 300px; }
