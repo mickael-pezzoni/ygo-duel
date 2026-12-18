@@ -16,7 +16,8 @@ import {
 } from "../online/net.ts";
 import type { DeckInfo, StartOptions } from "../protocol.ts";
 import { openLogin, setAccountPseudo, useAccount } from "./account.ts";
-import { DeckFan, DeckPicker, Segmented, type OnlineDuel } from "./App.tsx";
+import { Segmented, type OnlineDuel } from "./App.tsx";
+import { VsStage } from "./VsStage.tsx";
 import { ICON } from "./icons.tsx";
 import type { useDuel } from "./useDuel.ts";
 import { useTurnClock } from "./turnClock.ts";
@@ -646,50 +647,36 @@ function WaitingRoom({ code, party, seat, builtIn, conn, connecting, onLeave }: 
   };
   const [editing, setEditing] = useState(false);
 
+  const head = (
+    <div className="party__head">
+      <small>{party.settings.public ? <><Globe size={12} aria-hidden /> Partie publique</> : <><Lock size={12} aria-hidden /> Partie sur invitation</>}</small>
+      <h2>Partie <span className="party__code">{showCode(code)}</span></h2>
+      <div className="party__share">
+        <button className="btn btn--small" onClick={() => copy("link")}>{copied === "link" ? <Check {...ICON} /> : <Link2 {...ICON} />}Copier le lien</button>
+        <button className="btn btn--small" onClick={() => copy("code")}>{copied === "code" ? <Check {...ICON} /> : <Copy {...ICON} />}Copier le code</button>
+      </div>
+      <p className="party__settings">
+        {settingsLine(party.settings)}
+        {host && <button className="linkbtn" onClick={() => setEditing(!editing)}>{editing ? "fermer" : "modifier"}</button>}
+      </p>
+      {host && editing && (
+        <div className="party__edit">
+          <PartySettingsForm settings={party.settings} onChange={(patch) => conn.send({ type: "settings", settings: { ...party.settings, ...patch } })} />
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="party">
-      <div className="party__head">
-        <small>{party.settings.public ? <><Globe size={12} aria-hidden /> Partie publique</> : <><Lock size={12} aria-hidden /> Partie sur invitation</>}</small>
-        <h2>Partie <span className="party__code">{showCode(code)}</span></h2>
-        <div className="party__share">
-          <button className="btn btn--small" onClick={() => copy("link")}>{copied === "link" ? <Check {...ICON} /> : <Link2 {...ICON} />}Copier le lien</button>
-          <button className="btn btn--small" onClick={() => copy("code")}>{copied === "code" ? <Check {...ICON} /> : <Copy {...ICON} />}Copier le code</button>
-        </div>
-        <p className="party__settings">
-          {settingsLine(party.settings)}
-          {host && <button className="linkbtn" onClick={() => setEditing(!editing)}>{editing ? "fermer" : "modifier"}</button>}
-        </p>
-        {host && editing && (
-          <div className="party__edit">
-            <PartySettingsForm settings={party.settings} onChange={(patch) => conn.send({ type: "settings", settings: { ...party.settings, ...patch } })} />
-          </div>
-        )}
-      </div>
-
-      <div className="vs party__vs">
-        <div className="party__seat">
-          <DeckPicker side="me" label={`${me.name} (vous)`} value={deckId} all={all} options={options} onChange={choose} />
-          {deckFormatOff && <small className="warn party__warn">Ce deck n'est pas au format {format.label}.</small>}
-        </div>
-        <div className="vs__mid"><span>VS</span></div>
-        <div className="party__seat">
-          {other ? (
-            <div className="vs__side vs__side--ai">
-              <div className="vs__who"><span className={`pdot ${other.online ? "dot--on" : ""}`} /> {other.name}</div>
-              <DeckFan deck={otherDeck[0]} />
-              <div className="vs__pick"><div className="vs__name"><span>{other.deck?.name ?? "Choisit son deck…"}</span></div></div>
-            </div>
-          ) : (
-            <div className="vs__side vs__side--ai party__empty">
-              <div className="vs__who">Adversaire</div>
-              <span className="spinner" />
-              <p>En attente d'un adversaire…</p>
-              <small>{party.settings.public ? "La partie est visible dans la liste publique. " : ""}Partagez le lien ou le code {showCode(code)}.</small>
-            </div>
-          )}
-        </div>
-      </div>
-
+    <div className="party party--stage">
+      <VsStage
+        top={head}
+        me={{ label: `${me.name} (vous)`, deck, pick: { all, options, onChange: choose },
+          extra: deckFormatOff && <small className="warn party__warn">Ce deck n'est pas au format {format.label}.</small> }}
+        opp={other
+          ? { label: <><span className={`pdot ${other.online ? "dot--on" : ""}`} /> {other.name}</>, deck: otherDeck[0], placeholder: "Choisit son deck…" }
+          : { label: "Adversaire", deck: undefined, placeholder: "En attente…",
+              extra: <small className="party__wait"><span className="spinner" /> {party.settings.public ? "Partie visible dans la liste publique. " : ""}Partagez le lien ou le code {showCode(code)}.</small> }}>
       <div className="party__ready">
         <span className={`pchip ${me.ready ? "pchip--on" : ""}`}>{me.ready ? <><Check size={13} aria-hidden /> Vous êtes prêt</> : "Vous n'êtes pas prêt"}</span>
         {other && <span className={`pchip ${other.ready ? "pchip--on" : ""}`}>{other.ready ? <><Check size={13} aria-hidden /> {other.name} est prêt</> : `${other.name} n'est pas prêt`}</span>}
@@ -706,6 +693,7 @@ function WaitingRoom({ code, party, seat, builtIn, conn, connecting, onLeave }: 
         {account.status === "user" && !other && <FriendsPanel inviteCode={code} />}
         <button className="btn party__leave" onClick={onLeave}><LogOut {...ICON} />{host ? "Fermer la partie" : "Quitter la partie"}</button>
       </div>
+      </VsStage>
     </div>
   );
 }
