@@ -769,6 +769,10 @@
 }
 
 /* ---------- Légendes (duellistes de l'animé) : affiches des séries, puis un duelliste en grand ---------- */
+/* Illustrations des cartes : 624 px de côté. Plus grandes à l'écran, elles deviennent floues : on ne dépasse pas
+   624 px, et sur les écrans haute densité (2 pixels par point) 440 px, un léger agrandissement qui reste net. */
+.legends, .lseries { --art-max: 624px; }
+@media (min-resolution: 1.5dppx) { .legends, .lseries { --art-max: 440px; } }
 .legends { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 22px; padding: 30px 40px 32px; box-sizing: border-box; overflow: auto; }
 .legends__head { display: flex; flex-direction: column; gap: 4px; }
 .legends .home__title { font-size: clamp(30px, 4vw, 40px); }
@@ -781,7 +785,8 @@
 .lposter:last-child { margin-right: 0; }
 .lposter__art {
   /* Illustrations des cartes : 624 px de côté au plus, jamais agrandies (elles deviendraient floues). */
-  position: absolute; inset: 0; background: var(--art) center top / auto min(100%, 624px) no-repeat, linear-gradient(160deg, var(--surface-2), var(--ink));
+  position: absolute; inset: 0 0 auto; height: min(100%, var(--art-max)); background: var(--art) center top / auto 100% no-repeat;
+  -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent);
   filter: saturate(.5) brightness(.55); transition: filter .3s;
 }
 .lposter::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(var(--ink-rgb), .96) 90%); pointer-events: none; }
@@ -803,7 +808,7 @@
 .lseries { position: relative; flex: 1; min-height: 560px; overflow: hidden; display: flex; flex-direction: column; padding: 28px 56px 30px; box-sizing: border-box; }
 .lseries__art {
   /* À sa taille d'origine (624 px) : agrandie, l'illustration serait floue. */
-  position: absolute; top: 50%; right: max(0px, calc((100% - 1300px) / 2)); width: min(640px, 60%); aspect-ratio: 1; transform: translateY(-50%); background: var(--art) center / contain no-repeat;
+  position: absolute; top: 50%; right: max(0px, calc((100% - 1300px) / 2)); width: min(var(--art-max), 60%); aspect-ratio: 1; transform: translateY(-50%); background: var(--art) center / contain no-repeat;
   -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
   mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
   mask-composite: intersect; animation: lseries-in .4s ease backwards;
@@ -844,7 +849,7 @@
 .lduel { align-items: center; text-align: center; }
 .lduel .lseries__top { align-self: stretch; }
 .lduel__art {
-  position: absolute; top: 0; width: min(624px, 46%); aspect-ratio: 1; background: var(--art) center / contain no-repeat; animation: lseries-in .4s ease backwards;
+  position: absolute; top: 0; width: min(var(--art-max), 46%); aspect-ratio: 1; background: var(--art) center / contain no-repeat; animation: lseries-in .4s ease backwards;
 }
 .lduel__art--me { left: 0; -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); mask-image: linear-gradient(90deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); -webkit-mask-composite: source-in; mask-composite: intersect; }
 .lduel__art--opp { right: 0; -webkit-mask-image: linear-gradient(270deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); mask-image: linear-gradient(270deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); -webkit-mask-composite: source-in; mask-composite: intersect; }
