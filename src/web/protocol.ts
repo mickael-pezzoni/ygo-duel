@@ -206,6 +206,8 @@ export interface StartOptions {
   startedAt?: number;
   /** Leçon du tutoriel (id de src/tutorial/lessons.ts) : duel préparé, adversaire passif, decks de la leçon. */
   tutorial?: string;
+  /** Duel culte de la page Légendes (id de src/web/legends.ts) : situation préparée, puis la vraie IA. */
+  legendDuel?: string;
 }
 
 export type ToWorker =

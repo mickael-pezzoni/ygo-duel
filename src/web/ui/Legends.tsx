@@ -1,24 +1,30 @@
 /**
  * Légendes : les duellistes de l'animé, par série.
  *   /legendes          les séries en grandes affiches (celle survolée s'ouvre)
- *   /legendes/<série>  un duelliste en grand (illustration de sa carte phare), les autres en losanges
+ *   /legendes/<série>  un duelliste en grand (illustration de sa carte phare), les autres en petites cartes
  * « Jouer avec » / « L'affronter » mènent à l'écran « Contre l'IA » avec les deux decks déjà choisis.
+ * Onglet « Duels cultes » : un face-à-face par duel célèbre, repris au moment clé (situation préparée) ou en entier.
  */
-import { ArrowLeft, Swords } from "lucide-react";
-import { useState, type CSSProperties } from "react";
-import { SERIES, seriesById, type Duelist, type Series } from "../legends.ts";
+import { ArrowLeft, ChevronLeft, ChevronRight, Swords } from "lucide-react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { LEGEND_DUELS, SERIES, duelistById, seriesById, type Duelist, type LegendDuel, type Series } from "../legends.ts";
 import { ICON } from "./icons.tsx";
+import { Pic } from "./Pic.tsx";
 import { pictureUrl, usePictures } from "./pictures.ts";
 import type { Route } from "./router.ts";
 
-export function LegendsPage({ series, navigate, onChoose }: {
-  series: string | null;
+interface Actions {
   navigate(r: Route): void;
   /** Duel contre l'IA avec ces deux decks (le vôtre, celui de l'IA). */
   onChoose(myDeck: string, oppDeck: string): void;
-}) {
+  /** Duel culte repris au moment clé. */
+  onLegendDuel(duel: LegendDuel): void;
+}
+
+export function LegendsPage({ series, ...actions }: Actions & { series: string | null }) {
   const current = seriesById(series);
-  if (current && current.duelists.length > 0) return <SeriesScreen series={current} navigate={navigate} onChoose={onChoose} />;
+  if (current && current.duelists.length > 0) return <SeriesScreen series={current} {...actions} />;
+  const { navigate } = actions;
   return <SeriesPicker navigate={navigate} />;
 }
 
@@ -57,15 +63,26 @@ function SeriesPicker({ navigate }: { navigate(r: Route): void }) {
   );
 }
 
-function SeriesScreen({ series, navigate, onChoose }: { series: Series; navigate(r: Route): void; onChoose(myDeck: string, oppDeck: string): void }) {
+function SeriesScreen({ series, navigate, onChoose, onLegendDuel }: Actions & { series: Series }) {
   const art = useArt();
+  const pictures = usePictures();
+  const duels = LEGEND_DUELS.filter((d) => d.series === series.id);
+  const [tab, setTab] = useState<"duelists" | "duels">("duelists");
   const [pickedId, setPicked] = useState(series.duelists[0]!.id);
+  const switcher = duels.length > 0 && (
+    <div className="lseries__tabs" role="tablist">
+      <button role="tab" aria-selected={tab === "duelists"} className={tab === "duelists" ? "is-on" : ""} onClick={() => setTab("duelists")}>Duellistes</button>
+      <button role="tab" aria-selected={tab === "duels"} className={tab === "duels" ? "is-on" : ""} onClick={() => setTab("duels")}>Duels cultes</button>
+    </div>
+  );
+  const back = <button className="lseries__back" onClick={() => navigate({ page: "legends", series: null })}><ArrowLeft {...ICON} />Séries</button>;
+  if (tab === "duels") return <DuelsScreen series={series} duels={duels} top={<div className="lseries__top">{back}{switcher}</div>} onChoose={onChoose} onLegendDuel={onLegendDuel} />;
   const who = series.duelists.find((d) => d.id === pickedId) ?? series.duelists[0]!;
   const rival = (d: Duelist) => series.duelists.find((x) => x.id === d.rival) ?? series.duelists.find((x) => x.id !== d.id) ?? d;
   return (
     <div className="lseries" style={{ "--c": series.color } as CSSProperties}>
       <div key={who.id} className="lseries__art" style={{ "--art": art(who.ace) } as CSSProperties} />
-      <button className="lseries__back" onClick={() => navigate({ page: "legends", series: null })}><ArrowLeft {...ICON} />Séries</button>
+      <div className="lseries__top">{back}{switcher}</div>
       <div className="lseries__hero">
         <p className="home__eyebrow">{series.name}</p>
         <h2 className="lseries__name">{who.name}</h2>
@@ -81,11 +98,50 @@ function SeriesScreen({ series, navigate, onChoose }: { series: Series; navigate
       <div className="lroster" role="list">
         {series.duelists.map((d) => (
           <button key={d.id} role="listitem" className={`lroster__who ${d.id === who.id ? "is-on" : ""}`} onClick={() => setPicked(d.id)} title={d.name}>
-            <span className="lroster__gem"><span style={{ "--art": art(d.ace) } as CSSProperties} /></span>
+            <span className="lroster__card">{pictures ? <Pic src={pictureUrl(d.ace, "small")} alt="" /> : <span className="lroster__back" />}</span>
             <small>{d.short}</small>
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Duels cultes : un face-à-face à la fois (flèches et points pour passer au suivant). */
+function DuelsScreen({ series, duels, top, onChoose, onLegendDuel }: Pick<Actions, "onChoose" | "onLegendDuel"> & { series: Series; duels: LegendDuel[]; top: ReactNode }) {
+  const art = useArt();
+  const [i, setI] = useState(0);
+  const duel = duels[i]!;
+  const me = duelistById(duel.me)!, opp = duelistById(duel.opp)!;
+  const step = (k: number) => setI((i + k + duels.length) % duels.length);
+  return (
+    <div className="lseries lduel" style={{ "--c": series.color } as CSSProperties}>
+      <div key={`l-${duel.id}`} className="lduel__art lduel__art--me" style={{ "--art": art(me.ace) } as CSSProperties} />
+      <div key={`r-${duel.id}`} className="lduel__art lduel__art--opp" style={{ "--art": art(opp.ace) } as CSSProperties} />
+      <div className="lduel__bolt" />
+      {top}
+      <div className="lduel__names">
+        <span className="lduel__name lduel__name--me"><small>Vous</small>{me.short}</span>
+        <span className="lduel__vs">VS</span>
+        <span className="lduel__name lduel__name--opp"><small>L'IA</small>{opp.short}</span>
+      </div>
+      <div className="lduel__info">
+        <p className="home__eyebrow">{duel.arc}</p>
+        <h2 className="lduel__title">{duel.title}</h2>
+        <p className="lduel__blurb">{duel.blurb}</p>
+        <p className="lduel__goal">Objectif : <b>{duel.goal}</b> · vous {duel.setup.lp[0]} LP, {opp.short} {duel.setup.lp[1]} LP</p>
+        <div className="lseries__cta">
+          <button className="hbtn hbtn--gold" onClick={() => onLegendDuel(duel)}><Swords {...ICON} />Relever le défi</button>
+          <button className="hbtn" title="Le duel depuis le début, decks complets" onClick={() => onChoose(me.deck.id, opp.deck.id)}>Duel complet</button>
+        </div>
+      </div>
+      {duels.length > 1 && (
+        <>
+          <button className="lduel__arrow lduel__arrow--prev" onClick={() => step(-1)} aria-label="Duel précédent"><ChevronLeft size={36} /></button>
+          <button className="lduel__arrow lduel__arrow--next" onClick={() => step(1)} aria-label="Duel suivant"><ChevronRight size={36} /></button>
+          <div className="lduel__pager">{duels.map((d, k) => <button key={d.id} className={k === i ? "is-on" : ""} onClick={() => setI(k)} aria-label={d.title} />)}</div>
+        </>
+      )}
     </div>
   );
 }

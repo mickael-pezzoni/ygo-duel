@@ -35,7 +35,7 @@ import { OnlineLobby, PartyScreen, useInviteCount } from "./Online.tsx";
 import { Home } from "./Home.tsx";
 import { HistoryPage } from "./History.tsx";
 import { LegendsPage } from "./Legends.tsx";
-import { LEGEND_DECKS } from "../legends.ts";
+import { LEGEND_DECKS, duelistById } from "../legends.ts";
 import { ReplayScreen } from "./Replay.tsx";
 import { WatchScreen } from "./Watch.tsx";
 import { ThemePicker } from "./ThemePicker.tsx";
@@ -285,6 +285,11 @@ export function App() {
           saveSetupPrefs({ ...setupPrefs(LEGEND_DECKS, LEGEND_DECKS, [], (_m, c) => c), myDeck, oppDeck });
           if (state.status === "ended" && !state.online) toSetup();
           else navigate({ page: state.status === "playing" && !state.online ? "duel" : "setup" });
+        }} onLegendDuel={(duel) => {
+          // Duel culte : la situation préparée (worker), contre la vraie IA, règles de l'époque.
+          const deck = (id: string) => { const d = duelistById(id)!.deck; return { name: d.name, main: d.main, extra: d.extra }; };
+          launch({ myDeck: deck(duel.me), oppDeck: deck(duel.opp), ai: "simulation", rules: "GOAT", format: "goat",
+            goFirst: duel.setup.goFirst, coinToss: false, legendDuel: duel.id });
         }} />
       )}
       {route.page === "tutorial" && !route.lesson && state.status !== "loading" && state.status !== "error" && <TutorialPage onPlay={(l, at) => launchLesson(l, false, at)} />}

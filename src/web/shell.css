@@ -780,7 +780,8 @@
 }
 .lposter:last-child { margin-right: 0; }
 .lposter__art {
-  position: absolute; inset: 0; background: var(--art) center 30% / cover no-repeat, linear-gradient(160deg, var(--surface-2), var(--ink));
+  /* Illustrations des cartes : 624 px de côté au plus, jamais agrandies (elles deviendraient floues). */
+  position: absolute; inset: 0; background: var(--art) center top / auto min(100%, 624px) no-repeat, linear-gradient(160deg, var(--surface-2), var(--ink));
   filter: saturate(.5) brightness(.55); transition: filter .3s;
 }
 .lposter::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(var(--ink-rgb), .96) 90%); pointer-events: none; }
@@ -801,9 +802,10 @@
 
 .lseries { position: relative; flex: 1; min-height: 560px; overflow: hidden; display: flex; flex-direction: column; padding: 28px 56px 30px; box-sizing: border-box; }
 .lseries__art {
-  position: absolute; top: 0; right: 0; bottom: 0; width: min(1000px, 72%); background: var(--art) center / cover no-repeat;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.15) 15%, rgba(0,0,0,.6) 35%, #000 55%), linear-gradient(0deg, transparent 0, #000 25%);
-  -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.15) 15%, rgba(0,0,0,.6) 35%, #000 55%), linear-gradient(0deg, transparent 0, #000 25%);
+  /* À sa taille d'origine (624 px) : agrandie, l'illustration serait floue. */
+  position: absolute; top: 50%; right: max(0px, calc((100% - 1300px) / 2)); width: min(640px, 60%); aspect-ratio: 1; transform: translateY(-50%); background: var(--art) center / contain no-repeat;
+  -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
   mask-composite: intersect; animation: lseries-in .4s ease backwards;
 }
 @keyframes lseries-in { from { opacity: 0; } }
@@ -820,15 +822,64 @@
 .lseries__cta { display: flex; flex-wrap: wrap; gap: 12px; }
 .lroster { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 22px; }
 .lroster__who { width: 92px; padding: 6px 0 0; border: 0; background: none; color: var(--soft); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
-.lroster__gem { width: 74px; height: 74px; transform: rotate(45deg); overflow: hidden; border: 2px solid var(--edge-2); background: var(--surface); transition: border-color .15s, box-shadow .15s; }
-.lroster__gem span { display: block; width: 106px; height: 106px; margin: -16px; transform: rotate(-45deg); background: var(--art) center / cover no-repeat; }
-.lroster__who small { margin-top: 16px; font-size: 13px; font-weight: 700; letter-spacing: .08em; }
-.lroster__who:hover .lroster__gem { border-color: var(--c); }
+.lroster__card { display: block; width: 76px; aspect-ratio: 59 / 86; border-radius: 3px; box-shadow: 0 6px 14px rgba(0,0,0,.6); transition: transform .15s, box-shadow .15s; }
+.lroster__card img { display: block; width: 100%; height: 100%; border-radius: 3px; }
+.lroster__back { display: block; width: 100%; height: 100%; border-radius: 3px; background: linear-gradient(160deg, #5a3a1a, #2a1a0a); }
+.lroster__who small { margin-top: 10px; font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+.lroster__who:hover .lroster__card { transform: translateY(-3px); }
 .lroster__who.is-on { color: #fff; }
-.lroster__who.is-on .lroster__gem { border-color: var(--c); box-shadow: 0 0 22px var(--c); }
+.lroster__who.is-on .lroster__card { transform: translateY(-6px); box-shadow: 0 0 0 2px var(--c), 0 0 22px var(--c); }
+
+/* En-tête d'une série : retour, onglets Duellistes / Duels cultes. */
+.lseries__top { position: relative; z-index: 3; display: flex; align-items: center; gap: 26px; flex-wrap: wrap; }
+.lseries__tabs { display: flex; gap: 4px; padding: 4px; background: rgba(var(--ink-rgb), .7); border: 1px solid var(--edge); }
+.lseries__tabs button {
+  padding: 7px 16px; border: 0; background: none; color: var(--soft); font: inherit; font-weight: 700; font-size: 13px;
+  letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
+}
+.lseries__tabs button:hover { color: #fff; }
+.lseries__tabs button.is-on { background: var(--gold); color: var(--on-gold); }
+
+/* Duels cultes : face-à-face, les deux cartes phares à leur taille d'origine, fondues vers le centre. */
+.lduel { align-items: center; text-align: center; }
+.lduel .lseries__top { align-self: stretch; }
+.lduel__art {
+  position: absolute; top: 0; width: min(624px, 46%); aspect-ratio: 1; background: var(--art) center / contain no-repeat; animation: lseries-in .4s ease backwards;
+}
+.lduel__art--me { left: 0; -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); mask-image: linear-gradient(90deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); -webkit-mask-composite: source-in; mask-composite: intersect; }
+.lduel__art--opp { right: 0; -webkit-mask-image: linear-gradient(270deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); mask-image: linear-gradient(270deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); -webkit-mask-composite: source-in; mask-composite: intersect; }
+.lduel::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(90deg, rgba(40,90,200,.22), transparent 35%, transparent 65%, rgba(200,40,40,.22)); }
+.lduel__bolt {
+  position: absolute; left: 50%; top: 0; height: 58%; width: 5px; z-index: 1; transform: translateX(-50%) skewX(-14deg);
+  background: linear-gradient(180deg, transparent, #fff8e0 30%, var(--gold) 70%, transparent); box-shadow: 0 0 28px 6px rgba(var(--glow), .5);
+}
+.lduel__names { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; width: 100%; margin-top: 70px; }
+.lduel__name { display: flex; flex-direction: column; font-family: var(--display); font-weight: 900; font-size: clamp(32px, 4vw, 48px); color: #f4ecd8; text-shadow: 0 4px 24px #000; text-align: left; }
+.lduel__name small { align-self: flex-start; margin-bottom: 4px; padding: 2px 10px; background: rgba(var(--ink-rgb), .8); font-family: "Rajdhani", sans-serif; font-size: 14px; letter-spacing: .3em; font-weight: 700; text-transform: uppercase; color: #7fb2ff; text-shadow: none; }
+.lduel__name--opp { text-align: right; }
+.lduel__name--opp small { align-self: flex-end; color: #ff8a8a; }
+.lduel__vs { font-family: var(--display); font-weight: 900; font-size: clamp(64px, 8vw, 104px); color: #fff8e0; text-shadow: 0 0 40px rgba(var(--glow), .9), 0 6px 0 var(--gold-deep); }
+.lduel__info { position: relative; z-index: 2; margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 70px 34px; }
+.lduel .home__eyebrow { color: var(--c); }
+.lduel__title { margin: 0; font-family: var(--display); font-weight: 900; font-size: clamp(30px, 3.4vw, 42px); color: #f4ecd8; text-shadow: 0 4px 20px #000; }
+.lduel__blurb { margin: 0; max-width: 640px; font-size: 18px; line-height: 1.4; color: #ddd5e8; text-shadow: 0 2px 10px #000; }
+.lduel__goal { margin: 0 0 12px; font-size: 14px; color: var(--soft); }
+.lduel__goal b { color: var(--gold-hi); }
+.lduel .lseries__cta { justify-content: center; }
+.lduel__arrow { position: absolute; top: 50%; z-index: 3; transform: translateY(-50%); border: 0; background: none; color: var(--soft); cursor: pointer; padding: 10px; }
+.lduel__arrow:hover { color: #fff; }
+.lduel__arrow--prev { left: 8px; }
+.lduel__arrow--next { right: 8px; }
+.lduel__pager { position: relative; z-index: 2; display: flex; gap: 10px; justify-content: center; }
+.lduel__pager button { width: 34px; height: 4px; padding: 0; border: 0; background: var(--edge-2); cursor: pointer; }
+.lduel__pager button.is-on { background: var(--gold); }
 
 @media (max-width: 760px) {
   .legends { padding: 20px 16px 24px; }
+  .lduel__art { width: 60%; opacity: .5; }
+  .lduel__names { margin-top: 40px; }
+  .lduel__info { padding: 0 8px 20px; }
+  .lduel__arrow { top: 34%; }
   .lposters { flex-direction: column; gap: 10px; min-height: 0; }
   .lposter { --cut: 0px; margin-right: 0; flex: none; height: 110px; }
   .lposter:not(.is-soon):first-child { height: 300px; }
@@ -836,11 +887,10 @@
   .lposter::after { background: linear-gradient(180deg, rgba(var(--ink-rgb), .15) 0, rgba(var(--ink-rgb), .92) 75%); }
   .lposter__text { left: 20px; bottom: 18px; }
   .lseries { padding: 18px 18px 24px; }
-  .lseries__art { width: 100%; opacity: .3; }
+  .lseries__art { width: 100%; right: 0; opacity: .3; }
   .lroster { gap: 6px; justify-content: space-between; flex-wrap: nowrap; }
   .lroster__who { width: 72px; }
-  .lroster__gem { width: 54px; height: 54px; }
-  .lroster__gem span { width: 78px; height: 78px; margin: -12px; }
+  .lroster__card { width: 54px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .lposter, .lseries__art { transition: none; animation: none; }
