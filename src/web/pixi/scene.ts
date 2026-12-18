@@ -411,10 +411,12 @@ export class CardNode extends Container {
   }
 
   private refreshStats(seen?: SeenCard) {
+    // ATK/DEF « ? » (Dieux Égyptiens…) : -2, que le moteur envoie en entier non signé (d'où les « | 0 »).
+    const statText = (v: number) => (v < 0 ? "?" : String(v));
     const meta = this.meta;
     const show = !!meta && !this.faceDown && isMonster(meta.type) && !!seen;
-    const atk = show ? (seen!.attack || seen!.defense || seen!.level ? seen!.attack : meta!.attack) : 0;
-    const def = show ? (seen!.attack || seen!.defense || seen!.level ? seen!.defense : meta!.defense) : 0;
+    const atk = show ? (seen!.attack || seen!.defense || seen!.level ? seen!.attack : meta!.attack) | 0 : 0;
+    const def = show ? (seen!.attack || seen!.defense || seen!.level ? seen!.defense : meta!.defense) | 0 : 0;
     const key = show ? `${atk}/${def}` : "";
     this.power = show ? { atk, def } : null;
     if (key === this.statKey) return;
@@ -423,9 +425,9 @@ export class CardNode extends Container {
     if (!show) return;
     const size = Math.max(9, Math.round(this.cw * 0.135));
     const color = (v: number, base: number) => (v > base ? 0x6ee7a0 : v < base ? 0xff7a6a : 0xffffff);
-    const a = new Text({ text: String(atk), style: statStyle(size, color(atk, meta!.attack)) });
+    const a = new Text({ text: statText(atk), style: statStyle(size, color(atk, meta!.attack | 0)) });
     const s = new Text({ text: "/", style: statStyle(size * 0.8, 0xb8c2cc) });
-    const d = new Text({ text: String(def), style: statStyle(size, color(def, meta!.defense)) });
+    const d = new Text({ text: statText(def), style: statStyle(size, color(def, meta!.defense | 0)) });
     const w = a.width + s.width + d.width + 4;
     const bar = new Graphics().roundRect(-w / 2 - 3, -size * 0.62, w + 6, size * 1.25, 3).fill({ color: 0x000000, alpha: 0.72 });
     a.anchor.set(0, 0.5); s.anchor.set(0, 0.5); d.anchor.set(0, 0.5);
