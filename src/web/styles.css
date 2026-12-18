@@ -2692,7 +2692,7 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
   font-family: "Rajdhani", Inter, system-ui, sans-serif;
 }
-.chapmap li { position: relative; display: flex; flex-direction: column; align-items: center; width: 80px; }
+.chapmap li { position: relative; display: flex; flex-direction: column; align-items: center; width: 108px; }
 .chapmap li:not(:last-child)::after { content: ""; position: absolute; top: 13px; left: calc(50% + 21px); width: calc(100% - 42px); height: 3px; background: #3a3156; }
 .chapmap li.is-done:not(:last-child)::after { background: linear-gradient(90deg, #c9972f, #f0cd84); }
 .chapmap i {
@@ -2700,7 +2700,7 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   background: #2a2340; box-shadow: inset 0 0 0 2px #4a3f66; color: #8d84a3; transition: background .3s, box-shadow .3s;
 }
 .chapmap i span { display: grid; place-items: center; transform: rotate(-45deg); }
-.chapmap b { margin-top: 7px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #8d84a3; white-space: nowrap; }
+.chapmap b { margin-top: 7px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #8d84a3; white-space: nowrap; }
 .chapmap li.is-done i { background: linear-gradient(180deg, #f0cd84, #c9972f); box-shadow: none; color: #1a1305; }
 .chapmap li.is-done b { color: #e8d6a8; }
 .chapmap li.is-current i { background: #3b2a12; box-shadow: inset 0 0 0 2px #f0cd84, 0 0 16px rgba(240,205,132,.65); color: #f0cd84; }
