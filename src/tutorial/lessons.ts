@@ -41,6 +41,8 @@ export interface LessonStep {
   chapterCover?: number;
   /** Seconde carte, glissée derrière la première sur la tuile (ex. une Magie derrière un Piège). */
   chapterCover2?: number;
+  /** Tuile en forme de chaîne : ces cartes empilées en escalier, numérotées comme des maillons (1 = le premier joué). */
+  chapterChain?: number[];
   /** Duel guidé : les chapitres sont finis, cette étape ouvre la fin du duel (son nom, dans la bulle). */
   epilogue?: string;
 }
@@ -980,6 +982,7 @@ export const LESSONS: Lesson[] = [
         chapter: "Les chaînes",
         chapterSummary: "Quand les joueurs se répondent, les cartes s'empilent et la dernière jouée s'applique en premier. C'est ainsi qu'on contre une carte.",
         chapterCover: C.solemn,
+        chapterChain: [C.cylinder, C.sevenTools, C.solemn],
         title: "L'adversaire répond",
         text: "Votre Cylindre est le **maillon 1** d'une **chaîne** : avant qu'il s'applique, chacun peut y répondre. L'adversaire répond avec **Sept Outils du Bandit**, qui l'annulerait : **maillon 2**. Répondez à votre tour avec **Jugement Solennel** : **maillon 3**.",
         expect: { activate: C.solemn },

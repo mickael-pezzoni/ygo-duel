@@ -27,12 +27,12 @@ export function markLessonDone(id: string) {
 /** Le duel guidé : un seul duel complet, découpé en chapitres (mis en avant en haut de la page). */
 export const GUIDE = LESSONS.find((l) => l.group === "guide")!;
 
-export interface Chapter { n: number; name: string; start: number; end: number; summary: string; cover: number; cover2?: number }
+export interface Chapter { n: number; name: string; start: number; end: number; summary: string; cover: number; cover2?: number; chain?: number[] }
 /** Chapitres d'une leçon (duel guidé) : nom, étapes [start, end), tuile. La fin du duel (epilogue) n'en est pas un. */
 export function chapters(lesson: Lesson): Chapter[] {
   const steps = lesson.steps ?? [];
   const outro = steps.findIndex((st) => st.epilogue);
-  const list = steps.flatMap((st, i) => (st.chapter ? [{ name: st.chapter, start: i, summary: st.chapterSummary ?? "", cover: st.chapterCover ?? lesson.cover, cover2: st.chapterCover2 }] : []));
+  const list = steps.flatMap((st, i) => (st.chapter ? [{ name: st.chapter, start: i, summary: st.chapterSummary ?? "", cover: st.chapterCover ?? lesson.cover, cover2: st.chapterCover2, chain: st.chapterChain }] : []));
   return list.map((c, i) => ({ ...c, n: i + 1, end: list[i + 1]?.start ?? (outro >= 0 ? outro : steps.length) }));
 }
 /** Chapitre fait (clé dans les leçons terminées). */
@@ -84,7 +84,17 @@ export function TutorialPage({ onPlay }: { onPlay(lesson: Lesson, atStep?: numbe
         {chaps.map((c) => (
           <button key={c.name} className={`tlesson ${isDone(c) ? "is-done" : ""} ${next === c ? "is-next" : ""}`} onClick={() => onPlay(GUIDE, c.start)}>
             <span className="tlesson__art">
-              {c.cover2 ? (
+              {c.chain ? (
+                // Une chaîne : les maillons s'empilent, le dernier joué au-dessus (il s'appliquera en premier).
+                <span className="tlesson__chain">
+                  {c.chain.map((code, i) => (
+                    <span key={i} className="tlesson__link" style={{ "--i": i } as React.CSSProperties}>
+                      <img src={pictureUrl(code)} alt="" loading="lazy" />
+                      <b><i>{i + 1}</i></b>
+                    </span>
+                  ))}
+                </span>
+              ) : c.cover2 ? (
                 <span className="tlesson__stack">
                   <img className="tlesson__card tlesson__card--back" src={pictureUrl(c.cover2)} alt="" loading="lazy" />
                   <img className="tlesson__card tlesson__card--front" src={pictureUrl(c.cover)} alt="" loading="lazy" />
