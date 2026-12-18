@@ -85,7 +85,9 @@ Avec un compte, les decks sont enregistrés sur le serveur (`server/accounts.ts`
 navigateur sont ajoutés au compte.
 
 - Connexion sans mot de passe : un code à 6 chiffres envoyé par e-mail (Resend), valable 10 minutes
-  (5 essais, envois limités), puis cookie de session HttpOnly de 180 jours.
+  (5 essais, envois limités), puis cookie de session HttpOnly de 180 jours, prolongé quand le joueur revient.
+  Codes et sessions sont gérés par [Better Auth](https://better-auth.com) (`server/auth.ts`, plugin emailOTP) ;
+  sa clé de signature vient de `BETTER_AUTH_SECRET`, ou à défaut est tirée au hasard et gardée en base.
 - Comptes sur invitation : rôles `admin` et `user` ; seuls les administrateurs invitent (menu du compte →
   « Joueurs et invitations »), changent un rôle ou suppriment un compte. Les premiers administrateurs
   viennent de `ADMIN_EMAILS`.

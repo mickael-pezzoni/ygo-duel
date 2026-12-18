@@ -23,6 +23,8 @@ export interface Platform {
   /** Variables de configuration (ADMIN_EMAILS, RESEND_API_KEY…). */
   env(name: string): string | undefined;
   db(): Db;
+  /** La même base, brute, pour Better Auth (server/auth.ts) : DatabaseSync de node:sqlite ou binding D1. */
+  authDb(): unknown;
   blobs: BlobStore;
   /** Script Lua d'une carte ; absent : servi ailleurs (fichiers statiques). */
   script?(folder: "official" | "pre-release", file: string): Promise<string | null>;

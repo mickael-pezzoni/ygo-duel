@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Image de production de ygo-duel : le jeu compilé + un petit serveur Node sans dépendance.
+# Image de production de ygo-duel : le jeu compilé + un petit serveur Node (seule dépendance : Better Auth, les comptes).
 #
 #   docker build -t ygo-duel .
 #   docker run -p 8080:8080 -v ygo-cache:/app/cache ygo-duel
@@ -30,6 +30,9 @@ FROM node:24-alpine
 ENV NODE_ENV=production PORT=8080 \
     DIST_DIR=/app/dist SCRIPTS_DIR=/app/cardscripts CACHE_DIR=/app/cache
 WORKDIR /app
+# Dépendances du serveur (Better Auth) : celles de production, sans les scripts d'installation (moteur du navigateur).
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 COPY --from=build /src/dist ./dist
 COPY --from=data /src/data/CardScripts/official ./cardscripts/official
 COPY --from=data /src/data/CardScripts/pre-release ./cardscripts/pre-release

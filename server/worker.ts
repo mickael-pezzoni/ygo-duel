@@ -108,6 +108,7 @@ export default {
       const platform: Platform = {
         env: (name) => (typeof env[name] === "string" ? (env[name] as string) : undefined),
         db: () => d1(env.DB),
+        authDb: () => env.DB,
         blobs: withSnapshot(blobStore(env), env.ASSETS),
         // Bruitages déposés à la main dans R2 (sounds/<nom>.mp3).
         sound: env.BLOBS ? async (name) => { const o = await env.BLOBS!.get(`sounds/${name}.mp3`); return o ? new Uint8Array(await o.arrayBuffer()) : null; } : undefined,

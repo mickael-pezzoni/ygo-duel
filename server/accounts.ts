@@ -1,6 +1,7 @@
 /**
  * Comptes joueurs : connexion par code à usage unique envoyé par e-mail (Resend), session par cookie,
  * et decks rattachés au compte. Base SQLite : node:sqlite (Node) ou D1 (Cloudflare), voir server/platform.ts.
+ * Codes et sessions : Better Auth (server/auth.ts) ; ce fichier garde les comptes sur invitation, le pseudo et les decks.
  *
  *   POST   /api/auth/code    { email }         envoie un code à 6 chiffres (valable 10 min)
  *   POST   /api/auth/verify  { email, code }   ouvre la session (cookie HttpOnly)
@@ -26,25 +27,29 @@
  *   RESEND_API_KEY  clé Resend ; sans elle, les e-mails sont écrits dans la console du serveur (développement)
  *   MAIL_FROM       expéditeur, sur un domaine vérifié chez Resend (« Duel <duel@mondomaine.fr> »)
  *   APP_URL         adresse publique du jeu, pour le lien des invitations (sinon : déduite de la requête)
+ *   BETTER_AUTH_SECRET  clé de signature des cookies de session ; sans elle, une clé tirée au hasard est gardée en base
  */
+import { isAPIError } from "better-auth/api";
+import { createAuth, type Auth } from "./auth.ts";
 import type { App, Db, Platform } from "./platform.ts";
-import { clientIp, cookie, isHttps, json, readJson as readJsonRaw, same, sha256, token } from "./util.ts";
+import { clientIp, cookie, isHttps, json, readJson as readJsonRaw, sha256, token } from "./util.ts";
 
 const readJson = (req: Request) => readJsonRaw(req, MAX_BODY);
 
-const CODE_TTL = 10 * 60_000;
-const CODE_ATTEMPTS = 5;
 /** Délai minimal entre deux envois de code à la même adresse, et nombre maximal par heure. */
 const RESEND_DELAY = 45_000;
 const CODES_PER_HOUR = 6;
-const SESSION_TTL = 180 * 86_400_000;
-const COOKIE = "ygo_session";
+/** Cookie de l'ancien système de sessions (avant Better Auth) : repris à la visite suivante, voir adoptLegacy. */
+const LEGACY_COOKIE = "ygo_session";
 const MAX_DECKS = 500;
 const MAX_BODY = 256 * 1024;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Tables (créées au premier appel ; même schéma pour SQLite et D1). */
+/**
+ * Tables (créées au premier appel ; même schéma pour SQLite et D1). Les colonnes email_verified, image et updated_at
+ * de users, et les tables auth_*, sont celles qu'attend Better Auth (server/auth.ts) ; ses dates (DATE) sont en texte ISO.
+ */
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY,
@@ -52,17 +57,60 @@ export const SCHEMA = [
     created_at INTEGER NOT NULL,
     last_login INTEGER,
     role TEXT NOT NULL DEFAULT 'user',
-    invited_by INTEGER
+    invited_by INTEGER,
+    email_verified INTEGER NOT NULL DEFAULT 0,
+    image TEXT,
+    updated_at DATE
   )`,
-  `CREATE TABLE IF NOT EXISTS login_codes (
+  `CREATE TABLE IF NOT EXISTS auth_session (
+    id INTEGER PRIMARY KEY,
+    expiresAt DATE NOT NULL,
+    token TEXT NOT NULL UNIQUE,
+    createdAt DATE NOT NULL,
+    updatedAt DATE NOT NULL,
+    ipAddress TEXT,
+    userAgent TEXT,
+    userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS auth_session_userId_idx ON auth_session (userId)`,
+  `CREATE TABLE IF NOT EXISTS auth_account (
+    id INTEGER PRIMARY KEY,
+    accountId TEXT NOT NULL,
+    providerId TEXT NOT NULL,
+    userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    accessToken TEXT,
+    refreshToken TEXT,
+    idToken TEXT,
+    accessTokenExpiresAt DATE,
+    refreshTokenExpiresAt DATE,
+    scope TEXT,
+    password TEXT,
+    createdAt DATE NOT NULL,
+    updatedAt DATE NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS auth_account_userId_idx ON auth_account (userId)`,
+  `CREATE TABLE IF NOT EXISTS auth_verification (
+    id INTEGER PRIMARY KEY,
+    identifier TEXT NOT NULL,
+    value TEXT NOT NULL,
+    expiresAt DATE NOT NULL,
+    createdAt DATE NOT NULL,
+    updatedAt DATE NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS auth_verification_identifier_idx ON auth_verification (identifier)`,
+  /** Envois de codes par adresse (limites : délai entre deux envois, nombre par heure). */
+  `CREATE TABLE IF NOT EXISTS login_throttle (
     email TEXT PRIMARY KEY,
-    code_hash TEXT NOT NULL,
-    expires_at INTEGER NOT NULL,
-    attempts INTEGER NOT NULL DEFAULT 0,
     sent_at INTEGER NOT NULL,
     sent_count INTEGER NOT NULL DEFAULT 1,
     window_start INTEGER NOT NULL
   )`,
+  /** Réglages gardés par le serveur (clé de Better Auth à défaut de BETTER_AUTH_SECRET). */
+  `CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  )`,
+  // Ancien système (avant Better Auth) : sessions encore ouvertes, reprises une à une à la visite suivante.
   `CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -92,6 +140,18 @@ async function prepare(db: Db, adminEmails: string | undefined) {
   if (!cols.includes("name")) await db.run("ALTER TABLE users ADD COLUMN name TEXT");
   if (!cols.includes("last_seen")) await db.run("ALTER TABLE users ADD COLUMN last_seen INTEGER");
   await db.run("CREATE UNIQUE INDEX IF NOT EXISTS users_name ON users (name COLLATE NOCASE)");
+  // Passage à Better Auth : colonnes qu'il attend. Une adresse qui s'est déjà connectée par code est vérifiée.
+  if (!cols.includes("email_verified")) {
+    await db.run("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0");
+    await db.run("UPDATE users SET email_verified = 1 WHERE last_login IS NOT NULL");
+  }
+  if (!cols.includes("image")) await db.run("ALTER TABLE users ADD COLUMN image TEXT");
+  if (!cols.includes("updated_at")) {
+    await db.run("ALTER TABLE users ADD COLUMN updated_at DATE");
+    await db.run("UPDATE users SET updated_at = ?", new Date().toISOString());
+  }
+  // Codes de l'ancien système : remplacés par auth_verification (Better Auth) et login_throttle.
+  await db.run("DROP TABLE IF EXISTS login_codes");
   // Administrateurs déclarés par la configuration.
   for (const email of (adminEmails ?? "").split(",").map((e) => e.trim().toLowerCase()).filter((e) => EMAIL.test(e))) {
     await db.run("INSERT INTO users (email, created_at, role) VALUES (?, ?, 'admin') ON CONFLICT(email) DO UPDATE SET role = 'admin'", email, Date.now());
@@ -100,17 +160,23 @@ async function prepare(db: Db, adminEmails: string | undefined) {
 
 // --- Petits outils ---
 
-/** Code à 6 chiffres uniformément tiré. */
-const sixDigits = () => {
-  const limit = Math.floor(2 ** 32 / 1_000_000) * 1_000_000;
-  for (;;) {
-    const n = crypto.getRandomValues(new Uint32Array(1))[0]!;
-    if (n < limit) return String(n % 1_000_000).padStart(6, "0");
-  }
+/** Efface le cookie de l'ancien système. */
+const legacyCookieGone = (req: Request) => `${LEGACY_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps(req) ? "; Secure" : ""}`;
+
+/** Réponse JSON avec des cookies (plusieurs en-têtes Set-Cookie). */
+const withCookies = (res: Response, cookies: string[]) => {
+  for (const c of cookies) res.headers.append("Set-Cookie", c);
+  return res;
 };
 
-const sessionCookie = (req: Request, value: string, maxAge: number) =>
-  `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAge / 1000)}${isHttps(req) ? "; Secure" : ""}`;
+/** Message d'une erreur de Better Auth pour le joueur ; expired : il faut redemander un code. */
+const codeError = (err: unknown): { error: string; expired?: boolean } | null => {
+  if (!isAPIError(err)) return null;
+  const code = (err.body as { code?: string } | undefined)?.code;
+  if (code === "INVALID_OTP") return { error: "Code incorrect : vérifiez-le, ou demandez-en un nouveau" };
+  if (code === "OTP_EXPIRED" || code === "TOO_MANY_ATTEMPTS") return { error: "Code expiré : demandez-en un nouveau", expired: true };
+  return null;
+};
 
 const normEmail = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : "");
 
@@ -173,6 +239,32 @@ export function accountsService(p: Platform): Accounts {
   /** Demandes de code par adresse IP (en mémoire) : limite les envois en masse. */
   const perIp = new Map<string, number[]>();
 
+  /** Clé de Better Auth : BETTER_AUTH_SECRET, sinon tirée au hasard une fois et gardée en base. */
+  const authSecret = async (d: Db) => {
+    const fixed = p.env("BETTER_AUTH_SECRET");
+    if (fixed) return fixed;
+    await d.run("INSERT INTO settings (key, value) VALUES ('auth_secret', ?) ON CONFLICT(key) DO NOTHING", token());
+    return (await d.get<{ value: string }>("SELECT value FROM settings WHERE key = 'auth_secret'"))!.value;
+  };
+  /** Better Auth, une instance par protocole (cookie « __Secure- » en HTTPS). */
+  const auths = new Map<boolean, Promise<Auth>>();
+  const authFor = (req: Request) => {
+    const secure = isHttps(req);
+    let a = auths.get(secure);
+    if (!a) {
+      a = db().then(async (d) => createAuth({
+        database: p.authDb(),
+        secret: await authSecret(d),
+        baseURL: p.env("APP_URL") || undefined,
+        secure,
+        sendCode: async (email, code) => { if (!(await sendCode(email, code))) throw new Error("e-mail non envoyé"); },
+      }));
+      a.catch(() => auths.delete(secure));
+      auths.set(secure, a);
+    }
+    return a;
+  };
+
   /** Envoie un e-mail (Resend), ou l'écrit dans la console si aucune clé n'est configurée. */
   const sendMail = async (to: string, subject: string, html: string, text: string): Promise<boolean> => {
     const key = p.env("RESEND_API_KEY");
@@ -231,13 +323,36 @@ export function accountsService(p: Platform): Accounts {
     return `${isHttps(req) ? "https" : "http"}://${host}/`;
   };
 
-  const userOf = async (req: Request): Promise<User | null> => {
-    const t = cookie(req, COOKIE);
+  /** Compte d'une session de l'ancien système (cookie ygo_session), encore valable. */
+  const legacyUser = async (req: Request): Promise<User | null> => {
+    const t = cookie(req, LEGACY_COOKIE);
     if (!t) return null;
     const row = await (await db()).get<User>(
       "SELECT u.id, u.email, u.role, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
       await sha256(t), Date.now());
     return row ?? null;
+  };
+
+  /** Session Better Auth : compte et cookies à renvoyer (session prolongée). */
+  const sessionOf = async (req: Request): Promise<{ user: User; cookies: string[] } | null> => {
+    const { headers, response } = await (await authFor(req)).api.getSession({ headers: req.headers, returnHeaders: true });
+    if (!response) return null;
+    const u = response.user as { id: number | string; email: string; role?: string | null; name?: string | null };
+    const user: User = { id: Number(u.id), email: u.email, role: u.role === "admin" ? "admin" : "user", name: u.name || null };
+    return { user, cookies: headers.getSetCookie() };
+  };
+
+  const userOf = async (req: Request): Promise<User | null> => (await sessionOf(req))?.user ?? (await legacyUser(req));
+
+  /**
+   * Joueur encore connecté avec l'ancien système : session Better Auth ouverte à sa place (cookies renvoyés), sans
+   * ressaisir de code ; l'ancienne session est supprimée.
+   */
+  const adoptLegacy = async (req: Request, user: User): Promise<string[]> => {
+    const { headers } = await (await authFor(req)).api.adoptLegacySession({ body: { userId: user.id } as never, returnHeaders: true });
+    const t = cookie(req, LEGACY_COOKIE);
+    if (t) await (await db()).run("DELETE FROM sessions WHERE token_hash = ?", await sha256(t));
+    return [...headers.getSetCookie(), legacyCookieGone(req)];
   };
 
   const requestCode = async (req: Request) => {
@@ -247,20 +362,23 @@ export function accountsService(p: Platform): Accounts {
     if (!(await d.get("SELECT 1 AS x FROM users WHERE email = ?", email))) return json(403, { error: NO_ACCOUNT, noAccount: true });
     const now = Date.now();
     const prev = await d.get<{ sent_at: number; sent_count: number; window_start: number }>(
-      "SELECT sent_at, sent_count, window_start FROM login_codes WHERE email = ?", email);
+      "SELECT sent_at, sent_count, window_start FROM login_throttle WHERE email = ?", email);
     if (prev && now - prev.sent_at < RESEND_DELAY) {
       return json(429, { error: "Un code vient d'être envoyé : patientez un peu avant d'en redemander un", retryIn: Math.ceil((RESEND_DELAY - (now - prev.sent_at)) / 1000) });
     }
     const sameWindow = prev && now - prev.window_start < 3_600_000;
     if (sameWindow && prev.sent_count >= CODES_PER_HOUR) return json(429, { error: "Trop de codes demandés : réessayez dans une heure" });
     if (!ipAllowed(req, 20)) return json(429, { error: "Trop de demandes : réessayez plus tard" });
-    const code = sixDigits();
-    await d.run(`INSERT INTO login_codes (email, code_hash, expires_at, attempts, sent_at, sent_count, window_start)
-      VALUES (?, ?, ?, 0, ?, 1, ?)
-      ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0,
-        sent_at = excluded.sent_at, sent_count = ?, window_start = ?`,
-      email, await sha256(`${email}:${code}`), now + CODE_TTL, now, now, sameWindow ? prev.sent_count + 1 : 1, sameWindow ? prev.window_start : now);
-    if (!(await sendCode(email, code))) return json(502, { error: "L'e-mail n'a pas pu être envoyé : réessayez" });
+    await d.run(`INSERT INTO login_throttle (email, sent_at, sent_count, window_start) VALUES (?, ?, 1, ?)
+      ON CONFLICT(email) DO UPDATE SET sent_at = excluded.sent_at, sent_count = ?, window_start = ?`,
+      email, now, now, sameWindow ? prev.sent_count + 1 : 1, sameWindow ? prev.window_start : now);
+    // Code tiré, gardé (haché) et envoyé par Better Auth ; l'envoi passe par sendCode.
+    try {
+      await (await authFor(req)).api.sendVerificationOTP({ body: { email, type: "sign-in" }, headers: req.headers });
+    } catch (err) {
+      console.error("[comptes] code non envoyé :", err);
+      return json(502, { error: "L'e-mail n'a pas pu être envoyé : réessayez" });
+    }
     return json(200, { ok: true });
   };
 
@@ -296,32 +414,36 @@ export function accountsService(p: Platform): Accounts {
     const body = await readJson(req);
     const email = normEmail(body?.email);
     const code = typeof body?.code === "string" ? body.code.replace(/\s+/g, "") : "";
-    const row = await d.get<{ code_hash: string; expires_at: number; attempts: number }>(
-      "SELECT code_hash, expires_at, attempts FROM login_codes WHERE email = ?", email);
-    const now = Date.now();
-    if (!row || row.expires_at < now || row.attempts >= CODE_ATTEMPTS) {
-      return json(400, { error: "Code expiré : demandez-en un nouveau", expired: true });
-    }
-    if (!/^\d{6}$/.test(code) || !same(row.code_hash, await sha256(`${email}:${code}`))) {
-      await d.run("UPDATE login_codes SET attempts = attempts + 1 WHERE email = ?", email);
-      const left = CODE_ATTEMPTS - row.attempts - 1;
-      return json(400, left > 0 ? { error: `Code incorrect (${left} essai${left > 1 ? "s" : ""} restant${left > 1 ? "s" : ""})` } : { error: "Code incorrect : demandez-en un nouveau", expired: true });
-    }
-    // Code utilisé : il ne sert plus (mais on garde l'historique des envois pour les limites).
-    await d.run("UPDATE login_codes SET expires_at = 0 WHERE email = ?", email);
+    if (!email || !/^\d{6}$/.test(code)) return json(400, { error: "Code incorrect : 6 chiffres attendus" });
     const user = await d.get<{ id: number; role: Role }>("SELECT id, role FROM users WHERE email = ?", email);
     if (!user) return json(403, { error: NO_ACCOUNT, noAccount: true });
+    let cookies: string[];
+    try {
+      const { headers } = await (await authFor(req)).api.signInEmailOTP({ body: { email, otp: code }, headers: req.headers, returnHeaders: true });
+      cookies = headers.getSetCookie();
+    } catch (err) {
+      const e = codeError(err);
+      if (!e) throw err;
+      // Plus aucun code en attente (déjà utilisé, ou remplacé) : il faut en redemander un.
+      if (!e.expired && !(await d.get("SELECT 1 AS x FROM auth_verification WHERE identifier = ?", `sign-in-otp-${email}`))) {
+        return json(400, { error: "Code expiré : demandez-en un nouveau", expired: true });
+      }
+      return json(400, e);
+    }
+    const now = Date.now();
     await d.run("UPDATE users SET last_login = ? WHERE id = ?", now, user.id);
-    const t = token();
-    await d.run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", await sha256(t), user.id, now, now + SESSION_TTL);
+    // Sessions de l'ancien système arrivées à échéance.
     await d.run("DELETE FROM sessions WHERE expires_at < ?", now);
-    return json(200, { email, role: user.role }, { "Set-Cookie": sessionCookie(req, t, SESSION_TTL) });
+    if (cookie(req, LEGACY_COOKIE)) cookies.push(legacyCookieGone(req));
+    return withCookies(json(200, { email, role: user.role }), cookies);
   };
 
   const logout = async (req: Request) => {
-    const t = cookie(req, COOKIE);
+    const t = cookie(req, LEGACY_COOKIE);
     if (t) await (await db()).run("DELETE FROM sessions WHERE token_hash = ?", await sha256(t));
-    return json(200, { ok: true }, { "Set-Cookie": sessionCookie(req, "", 0) });
+    const { headers } = await (await authFor(req)).api.signOut({ headers: req.headers, returnHeaders: true })
+      .catch(() => ({ headers: new Headers() }));
+    return withCookies(json(200, { ok: true }), [...headers.getSetCookie(), ...(t ? [legacyCookieGone(req)] : [])]);
   };
 
   const listUsers = async () => (await db()).all(`SELECT u.id, u.email, u.role, u.created_at AS createdAt, u.last_login AS lastLogin,
@@ -373,6 +495,8 @@ export function accountsService(p: Platform): Accounts {
       // Données liées supprimées explicitement (les clés étrangères ne sont pas actives partout).
       await d.run("DELETE FROM decks WHERE user_id = ?", id);
       await d.run("DELETE FROM sessions WHERE user_id = ?", id);
+      await d.run("DELETE FROM auth_session WHERE userId = ?", id);
+      await d.run("DELETE FROM auth_account WHERE userId = ?", id);
       await d.run("DELETE FROM users WHERE id = ?", id);
       return json(200, await listUsers());
     }
@@ -392,14 +516,19 @@ export function accountsService(p: Platform): Accounts {
       if (path === "/api/auth/verify" && method === "POST") return await verify(req);
       if (path === "/api/auth/logout" && method === "POST") return await logout(req);
       if (path === "/api/auth/signup" && method === "POST") return await signup(req);
-      const user = await userOf(req);
       if (path === "/api/me" && method === "GET") {
+        // Session prolongée (cookies renvoyés), ou reprise d'une session de l'ancien système.
+        const session = await sessionOf(req);
+        const legacy = session ? null : await legacyUser(req);
+        const user = session?.user ?? legacy;
         if (!user) return json(401, { error: "Non connecté" });
+        const cookies = session ? session.cookies : await adoptLegacy(req, user);
         const pending = user.role === "admin" ? ((await (await db()).get<{ n: number }>("SELECT COUNT(*) AS n FROM signup_requests"))?.n ?? 0) : 0;
         // Dernière activité, au plus une écriture par minute.
         await (await db()).run("UPDATE users SET last_seen = ? WHERE id = ? AND (last_seen IS NULL OR last_seen < ?)", Date.now(), user.id, Date.now() - 60_000);
-        return json(200, { id: user.id, email: user.email, role: user.role, name: displayName(user), pseudo: user.name, pending });
+        return withCookies(json(200, { id: user.id, email: user.email, role: user.role, name: displayName(user), pseudo: user.name, pending }), cookies);
       }
+      const user = await userOf(req);
       if (path === "/api/me/name" && method === "PUT") {
         if (!user) return json(401, { error: "Non connecté" });
         const name = cleanPseudo((await readJson(req))?.name);
