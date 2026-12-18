@@ -331,7 +331,7 @@ export function DeckFan({ deck }: { deck: DeckInfo | undefined }) {
 }
 
 /**
- * Glisser horizontal (doigt ou souris) : l'élément suit le geste, et au-delà de 50 px on passe au suivant
+ * Glisser horizontal au doigt : l'élément suit le geste, et au-delà de 50 px on passe au suivant
  * (vers la gauche) ou au précédent (vers la droite). Le défilement vertical de la page reste possible.
  */
 export function useSwipe(onStep: ((k: 1 | -1) => void) | null) {
@@ -349,13 +349,18 @@ export function useSwipe(onStep: ((k: 1 | -1) => void) | null) {
     style: dx ? { transform: `translateX(${dx * 0.5}px) rotate(${dx * 0.02}deg)`, transition: "none" } : undefined,
     handlers: onStep ? {
       onPointerDown: (e: React.PointerEvent) => {
-        if (e.button !== 0) return;
+        // Au doigt seulement : à la souris, il y a les flèches et la liste (un clic dans la liste ouverte
+        // ne doit pas passer pour un glisser).
+        if (e.button !== 0 || e.pointerType === "mouse") return;
         start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
-        try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
       },
       onPointerMove: (e: React.PointerEvent) => {
         const s = start.current;
-        if (s && e.pointerId === s.id) setDx(Math.max(-160, Math.min(160, e.clientX - s.x)));
+        if (!s || e.pointerId !== s.id) return;
+        const d = e.clientX - s.x;
+        // Capture seulement une fois le geste engagé : un simple clic (flèches, liste) reste un clic.
+        if (Math.abs(d) > 8) try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* pointeur déjà relâché */ }
+        setDx(Math.max(-160, Math.min(160, d)));
       },
       onPointerUp: end,
       onPointerCancel: end,
