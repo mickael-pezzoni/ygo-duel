@@ -946,7 +946,7 @@ export const LESSONS: Lesson[] = [
     setup: {
       goFirst: false,
       lp: [8000, 4300],
-      me: { deck: FILLER, hand: [C.stargazer, C.timegazer, C.oddEyes, C.garoozis] },
+      me: { deck: [C.blueEyes, ...FILLER], hand: [C.stargazer, C.timegazer, C.oddEyes, C.garoozis] },
       opp: { deck: FILLER },
     },
     steps: [
@@ -967,18 +967,13 @@ export const LESSONS: Lesson[] = [
       },
       {
         title: "Les monstres",
-        text: "Choisissez **Dragon Pendule aux Yeux Impairs** (Niveau 7)…",
+        text: "Seuls les Niveaux 2 à 7 sont proposés : **Dragon Blanc aux Yeux Bleus**, pioché ce tour, est Niveau 8 et reste en main. Choisissez **Dragon Pendule aux Yeux Impairs** (Niveau 7)…",
         expect: { pick: C.oddEyes },
       },
       {
         title: "Les monstres",
         text: "… et **Garoozis** (Niveau 5).",
         expect: { pick: C.garoozis },
-      },
-      {
-        title: "Les monstres",
-        text: "C'est tout : cliquez sur **Terminer**.",
-        expect: { pass: true },
       },
       {
         title: "En route pour la bataille",
