@@ -1131,12 +1131,14 @@ function makeLink(s: BoardScene, chain: number, code: number, mine: boolean): Li
   const gem = new Graphics().circle(-w / 2 + h * 0.5, 0, h * 0.34).fill(0x1a1206).stroke({ width: 2, color: COLORS.gold });
   const num = embossed(String(chain), h * 0.42, 0xfff3c9, 0xe0b04f);
   num.position.set(-w / 2 + h * 0.5, 0);
-  const tex = cardFace(code) ?? Texture.WHITE;
-  const art = new Sprite(tex);
+  const art = new Sprite(Texture.WHITE);
   art.anchor.set(0.5);
-  art.height = h * 0.8;
-  art.width = art.height / 1.46;
-  if (tex === Texture.WHITE) art.tint = 0x3a4a5e;
+  art.tint = 0x3a4a5e;
+  const fit = () => { art.height = h * 0.8; art.width = art.height / 1.46; };
+  // Image pas encore chargée (reprise d'un duel, première activation de la carte) : posée dès qu'elle arrive.
+  const show = (t: Texture | null) => { if (t && !art.destroyed) { art.texture = t; art.tint = 0xffffff; fit(); } };
+  show(cardFace(code, () => show(cardFace(code))));
+  fit();
   art.position.set(-w / 2 + h * 1.25, 0);
   const meta = s.props!.cards.get(code);
   const name = new Text({ text: meta?.name ?? "?", style: { fontFamily: "system-ui, sans-serif", fontSize: Math.round(h * 0.3), fontWeight: "700", fill: 0xe6edf4, wordWrap: true, wordWrapWidth: w - h * 1.8, breakWords: true, lineHeight: h * 0.34 } });
@@ -1208,6 +1210,14 @@ function chainBadge(s: BoardScene, chain: number, at: Pt) {
   popBadge(s, c);
   const first = chainBadges.get(1);
   if (chain === 2 && first && !first.destroyed && !first.visible) popBadge(s, first);
+}
+/** Numéro de chaîne d'un maillon annulé : croix rouge. */
+function negateBadge(b: Container) {
+  const [bg, txt] = b.children as [Graphics, Text];
+  bg.clear().circle(0, 0, b.width / 2 / b.scale.x).fill(0x3a0d0d).stroke({ width: 2.5, color: 0xff4d3d });
+  txt.text = "✕";
+  txt.style.fill = 0xff6a5a;
+  b.visible = true;
 }
 function popBadge(s: BoardScene, c: Container) {
   c.visible = true;
@@ -1722,16 +1732,25 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           const b = chainBadges.get(e.chain);
           sfx("negated");
           if (b && !b.destroyed) {
-            const [bg, txt] = b.children as [Graphics, Text];
-            bg.clear().circle(0, 0, b.width / 2 / b.scale.x).fill(0x3a0d0d).stroke({ width: 2.5, color: 0xff4d3d });
-            txt.text = "✕";
-            b.visible = true;
-            txt.style.fill = 0xff6a5a;
+            negateBadge(b);
             emit(s, { x: b.x, y: b.y }, { color: 0xff4d3d, n: 12, speed: 3 });
           }
           await wait(t(300));
           break;
         }
+        case "chainRestore":
+          // Reprise au milieu d'une chaîne : maillons et numéros remis tels quels, sans rejouer les activations.
+          for (const l of e.links) {
+            chainAdd(s, l.chain, l.code, l.player === ctx.me);
+            const r = rectOf(s, l.at);
+            if (r) chainBadge(s, l.chain, mid(r));
+            if (l.negated) {
+              chainNegate(s, l.chain);
+              const b = chainBadges.get(l.chain);
+              if (b && !b.destroyed) negateBadge(b);
+            }
+          }
+          break;
         case "chainEnd":
           for (const b of chainBadges.values()) {
             if (!b.destroyed) void animate(s, 250, (k) => { b.alpha = 1 - k; }).then(() => { if (!b.destroyed) b.destroy({ children: true }); });
