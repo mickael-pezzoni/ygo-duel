@@ -948,9 +948,9 @@
 @media (min-resolution: 1.5dppx) { .vstage { --art-max: 440px; } }
 .vstage::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, rgba(var(--me),.2), transparent 35%, transparent 65%, rgba(var(--opp),.2)); }
 /* À sa taille d'origine au plus (624 px) : agrandie, l'illustration serait floue. */
-.vstage__art { position: absolute; top: 0; z-index: -2; width: min(var(--art-max), 46%); aspect-ratio: 1; background: var(--art) center / contain no-repeat; animation: lseries-in .4s ease backwards; }
-.vstage__art--me { left: 0; -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); mask-image: linear-gradient(90deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); -webkit-mask-composite: source-in; mask-composite: intersect; }
-.vstage__art--opp { right: 0; -webkit-mask-image: linear-gradient(270deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); mask-image: linear-gradient(270deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 40%); -webkit-mask-composite: source-in; mask-composite: intersect; }
+.vstage__art { position: absolute; top: 50%; transform: translateY(-50%); z-index: -2; width: min(var(--art-max), 46%); aspect-ratio: 1; background: var(--art) center / contain no-repeat; animation: lseries-in .4s ease backwards; }
+.vstage__art--me { left: 0; -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 25%, #000 75%, transparent); mask-image: linear-gradient(90deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 25%, #000 75%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
+.vstage__art--opp { right: 0; -webkit-mask-image: linear-gradient(270deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 25%, #000 75%, transparent); mask-image: linear-gradient(270deg, #000 45%, transparent), linear-gradient(0deg, transparent, #000 25%, #000 75%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
 .vstage__bolt {
   position: absolute; left: 50%; top: 190px; height: calc(56% - 120px); width: 5px; z-index: -1; transform: translateX(-50%) skewX(-14deg);
   background: linear-gradient(180deg, transparent, #fff8e0 30%, var(--gold) 70%, transparent); box-shadow: 0 0 28px 6px rgba(var(--glow), .5);
@@ -1007,3 +1007,6 @@
   .vstage__info { margin-top: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { .vstage__art, .vstage__enter { animation: none; } }
+/* Illustrations centrées : les réglages passent dessus, sur un fond sombre pour rester lisibles. */
+.app--shell .vstage .seg__opts button:not(.is-on) { background: rgba(var(--ink-rgb), .78); }
+.vstage .pchip { background: rgba(var(--ink-rgb), .78); }
