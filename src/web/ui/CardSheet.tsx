@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 import { missingPictures, pictureUrl, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import { Lueur } from "./Lueur.tsx";
-import { cardTip } from "./cardTips.ts";
+import { cardTip, useTips } from "./cardTips.ts";
 import { ATTRIBUTES, RACES, cardKind, isMonster, type CardIndex } from "./text.ts";
 
 const KIND_LABELS: Record<string, string> = {
@@ -59,7 +59,12 @@ function useTilt(track: DOMRect | null | undefined, key: unknown) {
   return ref;
 }
 
-export function CardSheet({ code, cards, compact, track }: { code: number | null; cards: CardIndex; compact?: boolean; track?: DOMRect | null }) {
+export function CardSheet({ code, cards, compact, track, tips }: {
+  code: number | null; cards: CardIndex; compact?: boolean; track?: DOMRect | null;
+  /** Astuce de Lueur : forcée (tutoriel), sinon selon l'option « Conseils ». */
+  tips?: boolean;
+}) {
+  const tipsSetting = useTips();
   const card = code ? cards.get(code) : undefined;
   const pictures = usePictures();
   const tilt = useTilt(track, card?.code);
@@ -72,7 +77,7 @@ export function CardSheet({ code, cards, compact, track }: { code: number | null
   const kindLabel = monster
     ? (kind === "normal" ? "Monstre Normal" : kind === "effect" ? "Monstre à Effet" : `Monstre ${KIND_LABELS[kind]}`)
     : `${KIND_LABELS[kind]}${spellTrapKind(t) ? ` · ${spellTrapKind(t)}` : ""}`;
-  const tip = cardTip(t, level);
+  const tip = (tips ?? tipsSetting) ? cardTip(t, level) : null;
   const extras = monster
     ? [race, t & OcgType.TUNER ? "Syntoniseur" : "", t & OcgType.FLIP ? "Flip" : "", kind !== "normal" && kind !== "effect" && t & OcgType.EFFECT ? "Effet" : ""].filter(Boolean)
     : [];

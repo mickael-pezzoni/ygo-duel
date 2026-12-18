@@ -3,6 +3,7 @@
  * en une ou deux phrases, sans supposer que le joueur connaît les règles.
  */
 import { OcgType } from "@n1xx1/ocgcore-wasm";
+import { useSyncExternalStore } from "react";
 import { cardKind } from "./text.ts";
 
 function summonRule(level: number): string {
@@ -36,4 +37,19 @@ export function cardTip(type: number, level: number): { label: string; text: str
       return { label: "Piège Normal", text: "Posez-le face verso d'abord : il s'active dès le tour suivant, même pendant le tour adverse." };
   }
   return null;
+}
+
+/* Option « Conseils » (réglages du duel) : afficher ces astuces dans les vrais duels. Toujours affichées dans le tutoriel. */
+const KEY = "ygo.conseils";
+let enabled = (() => { try { return localStorage.getItem(KEY) !== "0"; } catch { return true; } })();
+const listeners = new Set<() => void>();
+
+export function tipsOn(): boolean { return enabled; }
+export function setTips(on: boolean) {
+  enabled = on;
+  try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* stockage indisponible */ }
+  listeners.forEach((f) => f());
+}
+export function useTips(): boolean {
+  return useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, tipsOn);
 }

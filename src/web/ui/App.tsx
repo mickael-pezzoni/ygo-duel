@@ -23,6 +23,8 @@ import { CardSheet } from "./CardSheet.tsx";
 import { LinkModal, myExtra } from "./LinkModal.tsx";
 import { isExtraType, linkedExtra } from "./links.ts";
 import { setSounds, sfx, soundsOn } from "./sounds.ts";
+import { setTips, useTips } from "./cardTips.ts";
+import { Lueur } from "./Lueur.tsx";
 import { cardName, describeEffect, HINT_ATTACK_TARGET, hintText, yesNoText, type CardIndex } from "./text.ts";
 import { useDuel } from "./useDuel.ts";
 import { useAccount } from "./account.ts";
@@ -69,6 +71,7 @@ export function App() {
   const [partyCode, setPartyCode] = useState<string | null>(null);
   const invites = useInviteCount();
   const [sounds, setSoundsState] = useState(soundsOn);
+  const tips = useTips();
   const [, setNotifyTick] = useState(0);
   const notify = notifyOn();
   const [terrain, setTerrain] = useState(() => matTheme().id);
@@ -192,6 +195,9 @@ export function App() {
                 title={notifyBlocked() ? "Notifications bloquées par le navigateur : autorisez-les dans les réglages du site (icône à gauche de l'adresse)"
                   : "Notification « À vous de jouer » quand le jeu est en arrière-plan (onglet caché, fenêtre réduite)"}
                 onClick={() => { void toggleNotify().then(() => setNotifyTick((n) => n + 1)); }}>{notify ? <Bell {...ICON} /> : <BellOff {...ICON} />}Notifs</button>}
+              <button className={`toggle ${tips ? "is-on" : ""}`}
+                title="Conseils de Lueur dans la fiche des cartes : ce qu'est la carte et comment elle se joue en général (jamais quoi jouer)"
+                onClick={() => setTips(!tips)}><Lueur size={16} />Conseils</button>
               <button className={`toggle ${manualZones ? "is-on" : ""}`}
                 title="Choisir soi-même la zone où poser chaque carte (sinon : automatiquement, du centre vers les bords)"
                 onClick={() => setManualZones(!manualZones)}><Grid3x3 {...ICON} />Zones manuelles</button>
@@ -1028,13 +1034,13 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
               <span>Épinglée</span>
               <button onClick={() => togglePin(code)} title="Désépingler"><PinOff size={14} aria-hidden /></button>
             </div>
-            <CardSheet code={code} cards={cards} compact />
+            <CardSheet code={code} cards={cards} compact tips={lesson ? true : undefined} />
           </div>
         </div>
       ))}
       {hoverShown && (
         <FloatingCard anchor={hoverAnchor.current} inHand={hoverInHand.current} taken={[pins[0] != null, pins[1] != null]}>
-          <CardSheet code={hover} cards={cards} compact track={hoverAnchor.current} />
+          <CardSheet code={hover} cards={cards} compact track={hoverAnchor.current} tips={lesson ? true : undefined} />
           {!!hoverCounters?.length && (
             <div className="hovercard__counters">
               {hoverCounters.map((c) => (
