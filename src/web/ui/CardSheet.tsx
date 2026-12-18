@@ -3,6 +3,7 @@
  * pastilles (type, race, niveau), texte de la carte, ATK (orange) et DEF (bleu) comme pendant les combats.
  */
 import { OcgType } from "@n1xx1/ocgcore-wasm";
+import { useEffect, useRef } from "react";
 import { missingPictures, pictureUrl, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
 import { ATTRIBUTES, RACES, cardKind, isMonster, type CardIndex } from "./text.ts";
@@ -22,9 +23,44 @@ function spellTrapKind(t: number): string {
   return t & OcgType.COUNTER ? "Contre" : t & OcgType.CONTINUOUS ? "Continue" : "";
 }
 
-export function CardSheet({ code, cards, compact }: { code: number | null; cards: CardIndex; compact?: boolean }) {
+/**
+ * Inclinaison de la grande carte vers la souris, avec un reflet, comme les cartes du plateau.
+ * track : rectangle suivi à la place de l'image (la carte survolée sur le plateau, quand la fiche est posée ailleurs).
+ * Sans track, l'image ne réagit que quand la souris passe dessus (fiche épinglée).
+ */
+function useTilt(track: DOMRect | null | undefined, key: unknown) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !window.matchMedia("(hover: hover)").matches) return;
+    let raf = 0;
+    const apply = (x: number, y: number, on: boolean) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        el.style.setProperty("--ry", `${(x * 14).toFixed(2)}deg`);
+        el.style.setProperty("--rx", `${(-y * 11).toFixed(2)}deg`);
+        el.style.setProperty("--gx", `${((x + 1) * 50).toFixed(1)}%`);
+        el.style.setProperty("--gy", `${((y + 1) * 50).toFixed(1)}%`);
+        el.style.setProperty("--ga", (on ? Math.min(1, Math.hypot(x, y) * 1.3) : 0).toFixed(2));
+      });
+    };
+    const move = (e: PointerEvent) => {
+      const r = track ?? el.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * 2 - 1, y = ((e.clientY - r.top) / r.height) * 2 - 1;
+      if (track) apply(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y)), true);
+      else if (Math.abs(x) <= 1 && Math.abs(y) <= 1) apply(x, y, true);
+      else apply(0, 0, false);
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("pointermove", move); };
+  }, [track, key]);
+  return ref;
+}
+
+export function CardSheet({ code, cards, compact, track }: { code: number | null; cards: CardIndex; compact?: boolean; track?: DOMRect | null }) {
   const card = code ? cards.get(code) : undefined;
   const pictures = usePictures();
+  const tilt = useTilt(track, card?.code);
   if (!card) return <div className="sheet sheet--empty"><div className="sheet__ghost" /><p>Survolez une carte pour l'examiner</p></div>;
   const t = card.type;
   const kind = cardKind(t);
@@ -40,9 +76,12 @@ export function CardSheet({ code, cards, compact }: { code: number | null; cards
   return (
     <div className={`sheet sheet--${kind} ${compact ? "sheet--compact" : ""}`}>
       <div className="sheet__stage">
-        {pictures && !missingPictures.has(card.code)
-          ? <Pic className="sheet__pic" src={pictureUrl(card.code, "full")} />
-          : <div className={`sheet__pic sheet__pic--none card--${kind}`} />}
+        <div className="sheet__tilt" ref={tilt}>
+          {pictures && !missingPictures.has(card.code)
+            ? <Pic className="sheet__pic" src={pictureUrl(card.code, "full")} />
+            : <div className={`sheet__pic sheet__pic--none card--${kind}`} />}
+          <span className="sheet__glare" />
+        </div>
       </div>
       <div className="sheet__plate">
         <div className="sheet__name">
