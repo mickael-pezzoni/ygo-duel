@@ -236,7 +236,7 @@ export function PixiBoard(props: BoardProps) {
   const cardHit = (card: SeenCard, at: CardRef, key: string) => {
     const known = card.code && cards.has(card.code) ? card.code : 0;
     return (
-      <div className="card pxcard" data-code={known || undefined}
+      <div className="card pxcard" data-code={known || undefined} data-hand={at.location === OcgLocation.HAND || undefined}
         data-state={props.selectable.get(key) ?? (props.actions.get(key)?.length ? "actionable" : undefined)}
         onClick={() => { if (Date.now() - dropped.current > 400) props.onCard(at); }}
         onMouseEnter={() => { sceneRef.current?.setHover(key); setLinkHover(key); props.onHoverCounters?.(card.counters ?? null); if (known) props.onHover(known); }}

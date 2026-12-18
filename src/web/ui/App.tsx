@@ -747,12 +747,14 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.requestId, manualZones]);
 
-  // Élément survolé (carte du plateau, pile, ligne du journal…) : la fiche de survol s'affiche juste à côté.
+  // Élément survolé (carte du plateau, pile, ligne du journal…) : la fiche de survol se place pour ne pas le cacher.
   const hoverAnchor = useRef<DOMRect | null>(null);
+  const hoverInHand = useRef(false);
   useEffect(() => {
     const over = (e: PointerEvent) => {
       const el = (e.target as HTMLElement | null)?.closest?.("[data-code], .jl__card");
       hoverAnchor.current = el ? el.getBoundingClientRect() : new DOMRect(e.clientX - 10, e.clientY - 10, 20, 20);
+      hoverInHand.current = !!el?.closest("[data-hand], .jl__card");
     };
     window.addEventListener("pointerover", over, { passive: true });
     return () => window.removeEventListener("pointerover", over);
@@ -955,7 +957,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
         </div>
       ))}
       {hoverShown && (
-        <FloatingCard taken={[pins[0] != null, pins[1] != null]}>
+        <FloatingCard anchor={hoverAnchor.current} inHand={hoverInHand.current} taken={[pins[0] != null, pins[1] != null]}>
           <CardSheet code={hover} cards={cards} compact track={hoverAnchor.current} />
           {!!hoverCounters?.length && (
             <div className="hovercard__counters">
@@ -1317,12 +1319,18 @@ function useCompactBar(onBoard: boolean, online: boolean, close: () => void) {
 }
 
 /**
- * Fiche de survol toujours au même endroit, aux places des deux fiches épinglées : à gauche, centrée en hauteur,
- * ou à droite quand une fiche épinglée occupe la gauche (par-dessus la gauche si les deux places sont prises).
+ * Fiche de survol aux places des deux fiches épinglées, centrée en hauteur.
+ * Carte de la main (ou hors du plateau) : toujours au même endroit, à gauche (à droite si une fiche épinglée
+ * occupe la gauche). Carte du terrain : du côté qui ne la cache pas (l'autre côté si la gauche la couvrirait).
  */
-function FloatingCard({ taken, children }: { taken: [boolean, boolean]; children: ReactNode }) {
-  const side = taken[0] && !taken[1] ? "right" : "left";
-  return <div className={`hovercard hovercard--float hovercard--${side}`}><div className="hovercard__box">{children}</div></div>;
+function FloatingCard({ anchor, inHand, taken, children }: { anchor: DOMRect | null; inHand: boolean; taken: [boolean, boolean]; children: ReactNode }) {
+  let side: 0 | 1 = taken[0] && !taken[1] ? 1 : 0;
+  if (!inHand && anchor) {
+    const vw = window.innerWidth, w = Math.min(580, vw - 16);
+    const covers = (s: 0 | 1) => (s === 0 ? anchor.left < 72 + w : anchor.right > vw - 18 - w);
+    if (covers(side)) side = covers((1 - side) as 0 | 1) ? (anchor.left + anchor.width / 2 < vw / 2 ? 1 : 0) : (1 - side) as 0 | 1;
+  }
+  return <div className={`hovercard hovercard--float hovercard--${side ? "right" : "left"}`}><div className="hovercard__box">{children}</div></div>;
 }
 
 /** Valeur affichée qui « défile » jusqu'à la nouvelle valeur (compteur de LP). */
