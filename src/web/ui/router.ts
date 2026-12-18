@@ -11,6 +11,8 @@
  *   /regarder/<code>  regarder une partie en ligne (spectateur)
  *   /tutoriel      tutoriel (leçons guidées)
  *   /tutoriel/<id> une leçon en cours (reprise au même endroit après un rechargement)
+ *   /legendes      duellistes de l'animé, par série
+ *   /legendes/<série>  les duellistes d'une série
  *   /historique    historique et statistiques des parties (compte connecté)
  *   /replay/<id>   revoir une de ses parties
  *   /r/<jeton>     replay partagé par lien (lisible sans compte)
@@ -29,6 +31,7 @@ export type Route =
   | { page: "party"; code: string }
   | { page: "watch"; code: string }
   | { page: "history" }
+  | { page: "legends"; series: string | null }
   | { page: "tutorial"; lesson?: string | null }
   | { page: "replay"; id: number | null; token: string | null };
 
@@ -38,6 +41,7 @@ function parse(pathname: string): Route {
   if (parts[0] === "duel") return { page: "duel" };
   if (parts[0] === "ia") return { page: "setup" };
   if (parts[0] === "historique") return { page: "history" };
+  if (parts[0] === "legendes") return { page: "legends", series: parts[1] ?? null };
   if (parts[0] === "tutoriel") return { page: "tutorial", lesson: parts[1] ?? null };
   if (parts[0] === "replay" && /^\d{1,12}$/.test(parts[1] ?? "")) return { page: "replay", id: Number(parts[1]), token: null };
   if (parts[0] === "r" && /^[\w-]{20,64}$/.test(parts[1] ?? "")) return { page: "replay", id: null, token: parts[1]! };
@@ -58,6 +62,7 @@ export function routePath(r: Route): string {
     : r.page === "watch" ? `/regarder/${r.code}`
     : r.page === "setup" ? "/ia"
     : r.page === "history" ? "/historique"
+    : r.page === "legends" ? `/legendes${r.series ? `/${encodeURIComponent(r.series)}` : ""}`
     : r.page === "tutorial" ? `/tutoriel${r.lesson ? `/${encodeURIComponent(r.lesson)}` : ""}`
     : r.page === "replay" ? (r.token ? `/r/${r.token}` : `/replay/${r.id}`)
     : "/";
