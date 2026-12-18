@@ -27,6 +27,28 @@ export function markLessonDone(id: string) {
 /** Le duel guidé : un seul duel complet, découpé en chapitres (mis en avant en haut de la page). */
 export const GUIDE = LESSONS.find((l) => l.group === "guide")!;
 
+/**
+ * Les bases mènent au duel guidé, à l'étape qui en parle (titre de l'étape d'entrée).
+ * Une base est faite quand le duel guidé passe l'entrée de la base suivante.
+ */
+const BASE_ENTRY: Record<string, string> = {
+  plateau: "Votre premier duel",
+  "magies-pieges": "Posez un Piège",
+  sacrifice: "Bien renvoyé !",
+  chaines: "Trou Noir !",
+  positions: "Un monstre caché",
+};
+export function baseEntry(id: string): number | null {
+  const title = BASE_ENTRY[id];
+  const i = title ? (GUIDE.steps ?? []).findIndex((st) => st.title === title) : -1;
+  return i < 0 ? null : i;
+}
+/** Bases faites quand le duel guidé arrive à l'étape step (ou le finit). */
+export function basesReached(step: number): string[] {
+  const entries = Object.keys(BASE_ENTRY).map((id) => ({ id, at: baseEntry(id) ?? 0 })).sort((a, b) => a.at - b.at);
+  return entries.filter((e, i) => step >= (entries[i + 1]?.at ?? (GUIDE.steps ?? []).length)).map((e) => e.id);
+}
+
 /** Chapitres d'une leçon (duel guidé) : nom et index de la première étape. */
 export function chapters(lesson: Lesson): { name: string; start: number }[] {
   return (lesson.steps ?? []).flatMap((st, i) => (st.chapter ? [{ name: st.chapter, start: i }] : []));
@@ -43,7 +65,7 @@ const ICONS: Record<string, string> = {
   magie: "✦", piege: "⚑", effet: "⚔", rituel: "◈", fusion: "⬡", synchro: "◇", xyz: "▮", pendule: "⇋", lien: "⬢",
 };
 
-export function TutorialPage({ onPlay }: { onPlay(lesson: Lesson): void }) {
+export function TutorialPage({ onPlay }: { onPlay(lesson: Lesson, atStep?: number): void }) {
   const done = lessonsDone();
   const guideDone = done.has(GUIDE.id);
   // Type déplié (ses mini-leçons s'affichent dessous).
@@ -81,7 +103,7 @@ export function TutorialPage({ onPlay }: { onPlay(lesson: Lesson): void }) {
       <div className="tuto__lessons">
         {bases.map((l, i) => (
           <button key={l.id} className={`tlesson ${done.has(l.id) ? "is-done" : ""} ${next === l ? "is-next" : ""}`}
-            disabled={l.soon} onClick={() => onPlay(l)}>
+            disabled={l.soon} onClick={() => { const at = baseEntry(l.id); if (at === null) onPlay(l); else onPlay(GUIDE, at); }}>
             <span className="tlesson__art">
               <img className="tlesson__card" src={pictureUrl(l.cover)} alt="" loading="lazy" />
               <span className="tlesson__n">{done.has(l.id) ? <Check size={15} aria-hidden /> : i + 1}</span>

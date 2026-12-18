@@ -82,6 +82,8 @@ export interface Lesson {
     opponent?: TutorialScript;
   };
   steps?: LessonStep[];
+  /** Graine fixe de la partie (duel guidé : on peut y entrer à une étape en rejouant des coups enregistrés). */
+  seed?: number;
   /** La leçon est réussie en gagnant le duel (sinon : à la fin des étapes). */
   goal?: "win";
 }
@@ -1064,6 +1066,7 @@ export const LESSONS: Lesson[] = [
     summary: "Un vrai duel du début à la fin, chapitre par chapitre : poser, répondre, sacrifier, enchaîner, fusionner, synchroniser… et gagner.",
     cover: C.gaiaDragon,
     goal: "win",
+    seed: 7,
     setup: {
       goFirst: true,
       lp: [8000, 8000],

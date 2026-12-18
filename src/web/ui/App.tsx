@@ -7,7 +7,8 @@ import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import { lessonById, type Lesson } from "../../tutorial/lessons.ts";
 import { coach, isCommand } from "../../tutorial/coach.ts";
 import { ChapterMap, CoachBubble, LessonDone } from "./Coach.tsx";
-import { TutorialPage, chapters, markLessonDone, nextLesson } from "./Tutorial.tsx";
+import { TutorialPage, basesReached, chapters, markLessonDone, nextLesson } from "./Tutorial.tsx";
+import guideReplay from "../../tutorial/guide-replay.json" with { type: "json" };
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, SeenCard, StartOptions } from "../protocol.ts";
 import { LogPanel, type LogPick } from "./LogPanel.tsx";
@@ -26,7 +27,7 @@ import { setSounds, sfx, soundsOn } from "./sounds.ts";
 import { setTips, useTips } from "./cardTips.ts";
 import { Lueur } from "./Lueur.tsx";
 import { cardName, describeEffect, HINT_ATTACK_TARGET, hintText, yesNoText, type CardIndex } from "./text.ts";
-import { useDuel } from "./useDuel.ts";
+import { loadSavedDuel, useDuel } from "./useDuel.ts";
 import { useAccount } from "./account.ts";
 import { AccountButton, AccountPill } from "./AccountPanel.tsx";
 import { DeckBuilder } from "./DeckBuilder.tsx";
@@ -78,7 +79,7 @@ export function App() {
   const [gfx, setGfx] = useState(() => quality().id);
   const [route, navigate] = useRoute();
   const view = route.page === "home" ? "home" : route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" || route.page === "watch" ? "online"
-    : route.page === "history" || route.page === "replay" ? "history" : route.page === "tutorial" ? "tutorial" : "play";
+    : route.page === "history" || route.page === "replay" ? "history" : route.page === "tutorial" ? (route.lesson ? "play" : "tutorial") : "play";
   const inDuel = state.status === "playing" || state.status === "ended";
   const onlineDuel = state.online && inDuel;
   /** Le plateau est affiché (contre l'IA, ou en ligne dans la page de la partie). */
@@ -88,10 +89,18 @@ export function App() {
   useEffect(() => {
     if (state.status === "loading" || state.status === "error") return;
     if (route.page === "duel" && state.status === "setup" && !resume()) navigate({ page: "setup" }, { replace: true });
+    // Leçon du tutoriel (/tutoriel/<id>) : au rechargement, on reprend la partie sauvegardée, sinon on la relance.
+    if (route.page === "tutorial" && route.lesson && state.status === "setup") {
+      const lesson = lessonById(route.lesson);
+      if (!lesson) navigate({ page: "tutorial" }, { replace: true });
+      else if (loadSavedDuel()?.options.tutorial !== lesson.id || !resume()) launchLesson(lesson, true);
+    }
+    // Leçon reprise depuis /duel : on la remet à son adresse.
+    if (route.page === "duel" && state.status === "playing" && currentOptions()?.tutorial) navigate({ page: "tutorial", lesson: currentOptions()!.tutorial }, { replace: true });
     if (route.page === "setup" && state.status === "playing" && !state.online) navigate({ page: "duel" }, { replace: true });
     // Duel en ligne en cours : « Jouer » et /duel mènent à la partie.
     if ((route.page === "setup" || route.page === "duel") && state.status === "playing" && state.online && partyCode) navigate({ page: "party", code: partyCode }, { replace: true });
-  }, [route.page, state.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [route.page, route.page === "tutorial" && route.lesson, state.status]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Leçon du tutoriel en cours (ou qui vient de finir). */
   const lessonNow = inDuel ? lessonById(currentOptions()?.tutorial ?? "") : undefined;
   const toSetup = () => { backToSetup(); navigate({ page: lessonNow ? "tutorial" : "setup" }); };
@@ -121,14 +130,21 @@ export function App() {
   const topbarRef = useCompactBar(onBoard, state.online, () => setToolsOpen(false));
   const [pictures, setPictures] = useState(loadPicturesSetting);
   const lastOptions = useRef<StartOptions | null>(null);
+  /** Leçons lancées : le duel guidé a toujours la même graine, le plateau repart quand même de zéro. */
+  const lessonLaunch = useRef(0);
 
   /** Lance une leçon du tutoriel (duel préparé par le worker à partir de la leçon). */
-  const launchLesson = (lesson: Lesson) => {
+  /** atStep : entrer dans la leçon à cette étape (duel guidé), en rejouant les coups enregistrés jusque-là. */
+  function launchLesson(lesson: Lesson, replace = false, atStep = 0) {
     const deck = { name: lesson.title, main: [], extra: [] };
     setTimedOut(false);
-    start({ myDeck: deck, oppDeck: deck, goFirst: !!lesson.setup?.goFirst, ai: "heuristic", seed: Math.floor(Math.random() * 2 ** 31), aiDelay: SPEEDS[speed]!.delay, tutorial: lesson.id });
-    navigate({ page: "duel" });
-  };
+    const seed = lesson.seed ?? Math.floor(Math.random() * 2 ** 31);
+    const moves = atStep > 0 && lesson.group === "guide" ? (guideReplay.responses as unknown as DuelResponse[]).slice(0, (guideReplay.at as Record<string, number>)[atStep] ?? 0) : undefined;
+    lessonLaunch.current++;
+    saveStep(seed, moves?.length ? atStep : 0);
+    start({ myDeck: deck, oppDeck: deck, goFirst: !!lesson.setup?.goFirst, ai: "heuristic", seed, aiDelay: SPEEDS[speed]!.delay, tutorial: lesson.id }, moves);
+    navigate({ page: "tutorial", lesson: lesson.id }, { replace });
+  }
 
   const launch = (options: Omit<StartOptions, "seed" | "aiDelay">) => {
     const full = { ...options, seed: Math.floor(Math.random() * 2 ** 31), aiDelay: SPEEDS[speed]!.delay, startedAt: Date.now() };
@@ -222,7 +238,7 @@ export function App() {
           onOpenDeck={(id) => navigate({ page: "decks", deckId: id })}
           onPlay={() => { if (state.status === "ended") toSetup(); else navigate({ page: inDuel ? "duel" : "setup" }); }} />
       )}
-      {route.page === "duel" && state.status === "setup" && <div className="center"><span className="spinner" /> Reprise du duel…</div>}
+      {(route.page === "duel" || (route.page === "tutorial" && route.lesson)) && state.status === "setup" && <div className="center"><span className="spinner" /> Reprise du duel…</div>}
       {route.page === "setup" && state.status === "setup" && (
         <Setup decks={state.decks} loadMs={state.loadMs} error={state.setupError} onStart={launch} onManageDecks={() => navigate({ page: "decks", deckId: null })} />
       )}
@@ -241,8 +257,8 @@ export function App() {
       )}
       {view === "play" && inDuel && !state.online && (
         <Duel
-          key={lessonNow ? `lesson-${currentOptions()?.seed}` : "duel"}
-          lesson={lessonNow && { lesson: lessonNow, onNext: launchLesson, onRetry: () => launchLesson(lessonNow), onMenu: toSetup,
+          key={lessonNow ? `lesson-${currentOptions()?.seed}-${lessonLaunch.current}` : "duel"}
+          lesson={lessonNow && { lesson: lessonNow, seed: currentOptions()?.seed ?? 0, onNext: (l) => launchLesson(l), onRetry: () => launchLesson(lessonNow), onMenu: toSetup,
             onDuel: () => { backToSetup(); navigate({ page: "setup" }); } }}
           manualZones={manualZones}
           state={state}
@@ -259,7 +275,7 @@ export function App() {
         />
       )}
       {route.page === "history" && state.status !== "loading" && <HistoryPage navigate={navigate} />}
-      {route.page === "tutorial" && state.status !== "loading" && state.status !== "error" && <TutorialPage onPlay={launchLesson} />}
+      {route.page === "tutorial" && !route.lesson && state.status !== "loading" && state.status !== "error" && <TutorialPage onPlay={(l, at) => launchLesson(l, false, at)} />}
       {route.page === "replay" && <ReplayScreen key={route.token ?? route.id} id={route.id} token={route.token} navigate={navigate} />}
       {route.page === "watch" && <WatchScreen key={route.code} code={route.code} navigate={navigate} />}
       {view !== "decks" && route.page !== "replay" && route.page !== "watch" && <CardZoom cards={state.cards} />}
@@ -569,7 +585,7 @@ export interface WatchDuel {
 
 export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup, manualZones, online, replay, watch, aiClock, lesson }: {
   /** Leçon du tutoriel : bulles d'aide, seuls les coups attendus sont permis. */
-  lesson?: { lesson: Lesson; onNext(lesson: Lesson): void; onMenu(): void; onRetry(): void; onDuel(): void };
+  lesson?: { lesson: Lesson; seed: number; onNext(lesson: Lesson): void; onMenu(): void; onRetry(): void; onDuel(): void };
   online?: OnlineDuel;
   watch?: WatchDuel;
   /** Contre l'IA avec chrono : votre temps restant pour ce tour, et duel perdu au temps. */
@@ -629,7 +645,14 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
   const boardRef = useCardSize();
 
   // Tutoriel : étape en cours de la leçon et coups attendus.
-  const [stepIdx, setStepIdx] = useState(0);
+  // Étape gardée (par partie) : au rechargement de la page, la leçon reprend à la même étape.
+  const [stepIdx, setStepIdx] = useState(() => savedStep(lesson?.seed));
+  useEffect(() => {
+    if (!lesson) return;
+    saveStep(lesson.seed, stepIdx);
+    // Duel guidé : chaque base dont on a passé l'étape compte comme faite.
+    if (lesson.lesson.group === "guide") basesReached(stepIdx).forEach(markLessonDone);
+  }, [stepIdx]); // eslint-disable-line react-hooks/exhaustive-deps
   const [wrong, setWrong] = useState(0);
   const steps = lesson?.lesson.steps ?? [];
   const step = lesson ? steps[stepIdx] : undefined;
@@ -1476,4 +1499,16 @@ function useCountUp(value: number, ms = 600): number {
     return () => cancelAnimationFrame(raf);
   }, [value, ms]);
   return shown;
+}
+
+/** Étape de la leçon en cours, gardée avec la graine de sa partie (reprise après un rechargement). */
+const STEP_KEY = "ygo.tutoriel.etape";
+function savedStep(seed: number | undefined): number {
+  try {
+    const s = JSON.parse(localStorage.getItem(STEP_KEY) ?? "null") as { seed: number; step: number } | null;
+    return s && seed !== undefined && s.seed === seed ? s.step : 0;
+  } catch { return 0; }
+}
+function saveStep(seed: number, step: number) {
+  try { localStorage.setItem(STEP_KEY, JSON.stringify({ seed, step })); } catch { /* stockage indisponible */ }
 }
