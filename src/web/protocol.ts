@@ -135,6 +135,11 @@ export type FxEvent =
   /** Reprise d'un duel au milieu d'une chaîne : ses maillons encore ouverts, réaffichés sans animation. */
   | { kind: "chainRestore"; links: { chain: number; code: number; player: number; at: FxRef; negated: boolean }[] }
   | { kind: "attack"; from: FxRef; to: FxRef | null }
+  /**
+   * Calcul des dégâts d'un combat entre monstres (après le retournement d'un monstre posé) : ATK de l'attaquant,
+   * ATK ou DEF de la cible selon sa position à ce moment, destructions prévues. -1 : valeur « ? ».
+   */
+  | { kind: "battle"; from: FxRef; to: FxRef; atk: number; value: number; defense: boolean; attackerDestroyed: boolean; targetDestroyed: boolean }
   | { kind: "lp"; player: number; delta: number }
   | { kind: "coin"; player: number; results: boolean[] }
   | { kind: "dice"; player: number; results: number[] };

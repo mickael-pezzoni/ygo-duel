@@ -296,6 +296,7 @@ function placeStandIns(s: BoardScene, events: readonly FxEvent[]) {
     }
     const look = lookBefore(events, id, arrival + 1, i) ?? { faceDown: e.fromFaceDown, defense: e.fromDefense };
     const g = ghost(s, e.code, look.faceDown, s.standLayer);
+    g.defense = look.defense;
     g.body.rotation = look.defense ? -Math.PI / 2 : 0;
     const d = s.layout!.depth.get(r);
     const c = d ?? boxCenter(r);
@@ -1227,12 +1228,14 @@ function popBadge(s: BoardScene, c: Container) {
 
 /** Attaque : flèche de visée, élan, charge, impact (étincelles, secousse), retour. */
 /** Issue d'une attaque, lue dans les événements qui la suivent (destructions). */
-interface Outcome { attackerDies: boolean; targetDies: boolean }
+type Battle = Extract<FxEvent, { kind: "battle" }>;
+interface Outcome { attackerDies: boolean; targetDies: boolean; battle?: Battle }
 function battleOutcome(events: readonly FxEvent[], index: number, from: FxRef, to: FxRef | null): Outcome {
-  const out = { attackerDies: false, targetDies: false };
+  const out: Outcome = { attackerDies: false, targetDies: false };
   for (let i = index + 1; i < events.length; i++) {
     const e = events[i]!;
     if (e.kind === "attack" || e.kind === "turn" || e.kind === "phase") break;
+    if (e.kind === "battle" && to) out.battle = e;
     if (e.kind !== "move" || e.cause !== "destroy") continue;
     if (refId(e.from) === refId(from)) out.attackerDies = true;
     if (to && refId(e.from) === refId(to)) out.targetDies = true;
@@ -1240,11 +1243,19 @@ function battleOutcome(events: readonly FxEvent[], index: number, from: FxRef, t
   return out;
 }
 
+/** Une attaque plus tôt dans ces effets, dont ce calcul des dégâts est la suite. */
+function attackBefore(events: readonly FxEvent[], index: number): boolean {
+  for (let i = index - 1; i >= 0; i--) {
+    const k = events[i]!.kind;
+    if (k === "attack") return true;
+    if (k === "battle" || k === "turn" || k === "phase") return false;
+  }
+  return false;
+}
+
 /** Valeur de combat au-dessus d'une carte (ATK en orange, DEF en bleu, « ? » si inconnue). */
-function powerTag(s: BoardScene, n: CardNode, defense: boolean): Container {
+function powerTag(s: BoardScene, n: CardNode, defense: boolean, value: string): Container {
   const l = s.layout!;
-  const p = n.power;
-  const value = p ? String(defense ? p.def : p.atk) : "?";
   const c = new Container();
   const t = embossed(value, Math.max(16, l.ch * 0.3), 0xffffff, defense ? 0x8fd0ff : 0xffb070);
   const tag = embossed(defense ? "DEF" : "ATK", Math.max(9, l.ch * 0.12), defense ? 0x8fd0ff : 0xffc890, defense ? 0x4f9fdf : 0xe07a30);
@@ -1283,6 +1294,59 @@ function shield(s: BoardScene, at: Pt, r: number, breaks: boolean, t: T) {
     if (breaks) emit(s, at, { color: 0x9fd8ff, n: 26, speed: 6, life: 600, size: 0.9 });
     g.destroy();
   });
+}
+
+/**
+ * Les deux valeurs qui s'affrontent au calcul des dégâts : ATK de l'attaquant, ATK ou DEF de la cible selon sa
+ * position. Elles viennent du moteur, pas du terrain affiché : une carte détruite n'y est plus qu'une copie.
+ */
+function battleTags(s: BoardScene, attacker: CardNode, target: CardNode, battle: Battle, outcome: Outcome, t: T) {
+  const shown = (v: number) => (v < 0 ? "?" : String(v));
+  // Monstre posé face verso : « ? » jusqu'à l'impact, où sa DEF est dévoilée.
+  const hidden = target.faceDown;
+  const atkTag = powerTag(s, attacker, false, shown(battle.atk));
+  const defTag = powerTag(s, target, battle.defense, hidden ? "?" : shown(battle.value));
+  const all = [atkTag, defTag];
+  // Qui perd le combat : la valeur la plus faible (égalité en ATK : les deux), même si un effet empêche la destruction.
+  let atkLost = outcome.attackerDies || battle.attackerDestroyed, defLost = outcome.targetDies || battle.targetDestroyed;
+  if (battle.atk >= 0 && battle.value >= 0) {
+    atkLost ||= battle.defense ? battle.atk < battle.value : battle.atk <= battle.value;
+    defLost ||= battle.defense ? battle.atk > battle.value : battle.value <= battle.atk;
+  }
+  // La valeur qui l'emporte grossit et brille ; celle qui perd ternit et tombe.
+  const judge = (c: Container, lost: boolean) => {
+    const y0 = c.y;
+    void animate(s, t(520), (k) => {
+      if (lost) { c.y = y0 + k * 14; c.rotation = k * 0.18; c.alpha = 1 - k * 0.55; for (const ch of c.children) (ch as Text).tint = 0x8a8a8a; }
+      else c.scale.set(1 + 0.3 * Math.sin(Math.PI * Math.min(1, k * 1.6)));
+    });
+    if (!lost) emit(s, { x: c.x, y: c.y }, { color: 0xffe08a, n: 10, speed: 2.5, life: 450 });
+  };
+  return {
+    show: () => animate(s, t(260), (k) => { for (const c of all) { c.alpha = k; c.scale.set(1.5 - 0.5 * EASE.out(k)); } }),
+    reveal: () => {
+      if (!hidden) return;
+      const value = defTag.children[1] as Text;
+      value.text = shown(battle.value);
+      void animate(s, t(240), (k) => value.scale.set(1.6 - 0.6 * EASE.out(k)));
+    },
+    judge: () => { judge(atkTag, atkLost); judge(defTag, defLost); },
+    hide: () => animate(s, t(300), (k) => { for (const c of all) if (!c.destroyed) c.alpha = Math.min(c.alpha, 1 - k); })
+      .then(() => { for (const c of all) c.destroy({ children: true }); }),
+  };
+}
+
+/** Calcul des dégâts arrivé après l'attaque (une réponse était attendue entre les deux) : les valeurs seules. */
+async function battleFx(s: BoardScene, e: Battle, t: T) {
+  const attacker = nodeAt(s, e.from), target = nodeAt(s, e.to);
+  if (!attacker || !target) return;
+  const tags = battleTags(s, attacker, target, e, { attackerDies: false, targetDies: false }, t);
+  await tags.show();
+  await wait(t(220));
+  tags.reveal();
+  tags.judge();
+  await wait(t(620));
+  await tags.hide();
 }
 
 async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T, outcome: Outcome = { attackerDies: false, targetDies: false }) {
@@ -1337,16 +1401,13 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T, outc
       aim.circle(b.x, b.y, 3 + 2 * pulse).fill({ color: hot, alpha: lock });
     }
   });
-  // Combat entre monstres : les valeurs qui s'affrontent apparaissent au-dessus des deux cartes.
+  // Combat entre monstres : les valeurs du calcul des dégâts apparaissent au-dessus des deux cartes. Si le
+  // moteur ne l'a pas encore fait (une réponse est attendue avant), elles viendront avec lui (battleFx).
   const target = to ? nodeAt(s, to) : undefined;
-  const tags: Container[] = [];
-  let atkTag: Container | null = null, defTag: Container | null = null;
-  if (!direct && target) {
-    atkTag = powerTag(s, node, false);
-    defTag = powerTag(s, target, target.defense);
-    tags.push(atkTag, defTag);
-    await animate(s, t(260), (k) => { for (const c of tags) { c.alpha = k; c.scale.set(1.5 - 0.5 * EASE.out(k)); } });
-  }
+  const battle = outcome.battle;
+  const defending = battle ? battle.defense : !!target?.defense;
+  const tags = battle && target ? battleTags(s, node, target, battle, outcome, t) : null;
+  if (tags) await tags.show();
   // 2. Une copie de la carte charge au-dessus de tout.
   const g = ghost(s, node.code, node.faceDown);
   g.body.rotation = node.body.rotation;
@@ -1370,7 +1431,7 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T, outc
   // 3. Impact
   aim.destroy();
   // Monstre en défense qui tient : le coup est arrêté net (choc sur une armure).
-  sfx(direct ? "direct" : target?.defense && !outcome.targetDies ? "block" : "impact");
+  sfx(direct ? "direct" : defending && !outcome.targetDies ? "block" : "impact");
   const hit = { x: a.x + dx, y: a.y + dy };
   flash(s, hit, 0xffd38a, 6, 380);
   ring(s, b, 0xff5a4f, 260);
@@ -1380,24 +1441,14 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T, outc
   if (direct) directHit(s, hit, 1 - from.controller, ux, uy);
   const tn = target;
   if (tn && !direct) {
-    if (tn.defense) void shield(s, { x: hit.x + (b.x - hit.x) * 0.35, y: hit.y + (b.y - hit.y) * 0.35 }, s.layout!.cw * 0.75, outcome.targetDies, t);
+    tags?.reveal();
+    if (defending) void shield(s, { x: hit.x + (b.x - hit.x) * 0.35, y: hit.y + (b.y - hit.y) * 0.35 }, s.layout!.cw * 0.75, outcome.targetDies, t);
     else {
       // Choc frontal : éclair blanc entre les deux cartes, étincelles des deux couleurs.
       flash(s, hit, 0xffffff, 8, 420);
       emit(s, hit, { color: 0xffe08a, n: 24, speed: 9, life: 500, size: 0.8 });
     }
-    // La valeur qui l'emporte grossit et brille ; celle qui perd ternit et tombe.
-    const judge = (c: Container | null, lost: boolean) => {
-      if (!c) return;
-      const y0 = c.y;
-      void animate(s, t(520), (k) => {
-        if (lost) { c.y = y0 + k * 14; c.rotation = k * 0.18; c.alpha = 1 - k * 0.55; for (const ch of c.children) (ch as Text).tint = 0x8a8a8a; }
-        else c.scale.set(1 + 0.3 * Math.sin(Math.PI * Math.min(1, k * 1.6)));
-      });
-      if (!lost) emit(s, { x: c.x, y: c.y }, { color: 0xffe08a, n: 10, speed: 2.5, life: 450 });
-    };
-    judge(atkTag, outcome.attackerDies);
-    judge(defTag, outcome.targetDies);
+    tags?.judge();
   }
   if (tn) {
     const ox = tn.x, oy = tn.y;
@@ -1407,7 +1458,7 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T, outc
   }
   await wait(t(160));
   // 4. Retour (repoussé par un bouclier qui tient : il rebondit en arrière)
-  const bounced = !!tn && !direct && tn.defense && !outcome.targetDies;
+  const bounced = !!tn && !direct && defending && !outcome.targetDies;
   await animate(s, t(bounced ? 380 : 300), (k) => {
     const back = bounced ? Math.sin(Math.PI * Math.min(1, k * 1.4)) * s.layout!.ch * 0.12 : 0;
     g.position.set(hit.x + (a.x - hit.x) * k - ux * back, hit.y + (a.y - hit.y) * k - uy * back);
@@ -1415,10 +1466,7 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T, outc
     g.rotation = bounced ? Math.sin(k * Math.PI * 3) * 0.08 * (1 - k) : 0;
   }, EASE.inOut);
   g.destroy();
-  if (tags.length) {
-    void animate(s, t(300), (k) => { for (const c of tags) if (!c.destroyed) c.alpha = Math.min(c.alpha, 1 - k); })
-      .then(() => { for (const c of tags) c.destroy({ children: true }); });
-  }
+  if (tags) void tags.hide();
   back();
 }
 
@@ -1763,6 +1811,10 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
           break;
         case "attack":
           await attackFx(s, e.from, e.to, t, battleOutcome(events, index, e.from, e.to));
+          break;
+        case "battle":
+          // Déjà montré avec l'attaque quand les deux sont dans ces mêmes effets.
+          if (!attackBefore(events, index)) await battleFx(s, e, t);
           break;
         case "lp": {
           sfx(e.delta < 0 ? (e.delta <= -2000 ? "bigDamage" : "damage") : "heal");
