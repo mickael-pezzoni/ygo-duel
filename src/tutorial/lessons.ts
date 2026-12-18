@@ -952,17 +952,17 @@ export const LESSONS: Lesson[] = [
     steps: [
       {
         title: "Première Échelle",
-        text: "Un monstre **Pendule** (moitié vert) peut s'activer comme une Magie dans une **Zone Pendule**. Activez **Magicien Observateur des Étoiles** : son **Échelle** est 1.",
+        text: "Un monstre **Pendule** (moitié vert) peut s'activer comme une Magie dans une **Zone Pendule**. Activez **Magicien Observateur des Étoiles** : son **Échelle Pendule** est 1 (le chiffre imprimé de chaque côté de la carte, sous l'illustration).",
         expect: { activate: C.stargazer },
       },
       {
         title: "Seconde Échelle",
-        text: "Activez **Magicien Observateur du Temps**, Échelle 8, dans l'autre Zone Pendule.",
+        text: "Activez **Magicien Observateur du Temps** dans l'autre Zone Pendule : son Échelle est 8.",
         expect: { activate: C.timegazer },
       },
       {
         title: "Invocation Pendule",
-        text: "Entre 1 et 8, vous pouvez Invoquer **tous** les monstres de Niveau 2 à 7 de votre main, en une fois. Lancez l'Invocation Pendule.",
+        text: "Vos deux Échelles sont 1 et 8 : vous pouvez Invoquer en une fois **tous** les monstres de votre main dont le Niveau est **entre les deux**, donc de 2 à 7. Lancez l'Invocation Pendule.",
         expect: { special: C.stargazer },
       },
       {
