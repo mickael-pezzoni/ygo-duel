@@ -287,12 +287,9 @@ export function App() {
           if (state.status === "ended" && !state.online) toSetup();
           else navigate({ page: state.status === "playing" && !state.online ? "duel" : "setup" });
         }} onLegendDuel={(me, opp) => {
-          // Duel culte : les decks des deux duellistes, pile ou face pour commencer. Règles GOAT si les deux
-          // decks sont de l'époque Duel Monsters, sinon règles actuelles (Synchro, Xyz, Lien…).
-          const deck = (d: typeof me.deck) => ({ name: d.name, main: d.main, extra: d.extra });
-          const goat = me.deck.format === "goat" && opp.deck.format === "goat";
-          launch({ myDeck: deck(me.deck), oppDeck: deck(opp.deck), ai: "simulation", rules: goat ? "GOAT" : "MR5",
-            ...(goat ? { format: "goat" as const } : {}), goFirst: Math.random() < 0.5, coinToss: true });
+          // Duel culte : les decks joués dans ce duel, règles actuelles, pile ou face pour commencer.
+          const deck = (d: typeof me) => ({ name: d.name, main: d.main, extra: d.extra });
+          launch({ myDeck: deck(me), oppDeck: deck(opp), ai: "simulation", rules: "MR5", goFirst: Math.random() < 0.5, coinToss: true });
         }} />
       )}
       {route.page === "tutorial" && !route.lesson && state.status !== "loading" && state.status !== "error" && <TutorialPage onPlay={(l, at) => launchLesson(l, false, at)} />}

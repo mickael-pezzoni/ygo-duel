@@ -8,7 +8,8 @@
 import { OcgType } from "@n1xx1/ocgcore-wasm";
 import { ArrowLeft, ArrowLeftRight, Check, ChevronLeft, ChevronRight, Download, Eye, Swords, X } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { LEGEND_DUELS, SERIES, duelistById, seriesById, type Duelist, type LegendDuel, type Series } from "../legends.ts";
+import type { DeckInfo } from "../protocol.ts";
+import { LEGEND_DUELS, SERIES, duelDeck, duelistById, seriesById, type Duelist, type LegendDuel, type Series } from "../legends.ts";
 import { saveMyDecks, useAccount } from "./account.ts";
 import { CardSheet } from "./CardSheet.tsx";
 import { ICON } from "./icons.tsx";
@@ -22,7 +23,7 @@ interface Actions {
   /** Duel contre l'IA avec ces deux decks (le vôtre, celui de l'IA). */
   onChoose(myDeck: string, oppDeck: string): void;
   /** Duel direct entre deux duellistes (vous jouez le premier). */
-  onLegendDuel(me: Duelist, opp: Duelist): void;
+  onLegendDuel(myDeck: DeckInfo, oppDeck: DeckInfo): void;
   /** Cartes détaillées connues (types, textes) et demande de celles qui manquent. */
   cards: CardIndex;
   requestCards(codes: number[]): void;
@@ -95,7 +96,7 @@ function SeriesScreen({ series, navigate, onChoose, onLegendDuel, cards, request
         <p className="home__eyebrow">{series.name}</p>
         <h2 className="lseries__name">{who.name}</h2>
         <p className="lseries__blurb">{who.blurb}</p>
-        <p className="lseries__src">Deck officiel · {who.source} · {who.deck.main.length + who.deck.extra.length} cartes</p>
+        <p className="lseries__src">Deck de l'animé · {who.source} · {who.deck.main.length + who.deck.extra.length} cartes</p>
         <div className="lseries__cta">
           <button className="hbtn hbtn--gold" title={`Vous jouez ${who.name}, l'IA joue ${rival(who).name}`}
             onClick={() => onChoose(who.deck.id, rival(who).deck.id)}><Swords {...ICON} />Jouer avec</button>
@@ -195,7 +196,8 @@ function DuelsScreen({ series, duels, top, onLegendDuel }: Pick<Actions, "onLege
   /** Côtés inversés : vous jouez le second duelliste. */
   const [swapped, setSwapped] = useState(false);
   const duel = duels[i]!;
-  const [me, opp] = swapped ? [duelistById(duel.b)!, duelistById(duel.a)!] : [duelistById(duel.a)!, duelistById(duel.b)!];
+  const [meSide, oppSide] = swapped ? (["b", "a"] as const) : (["a", "b"] as const);
+  const [me, opp] = [duelistById(duel[meSide])!, duelistById(duel[oppSide])!];
   const step = (k: number) => { setI((v) => (v + k + duels.length) % duels.length); setSwapped(false); };
   // Flèches gauche / droite du clavier : duel précédent / suivant (sauf pendant une saisie).
   useEffect(() => {
@@ -224,7 +226,7 @@ function DuelsScreen({ series, duels, top, onLegendDuel }: Pick<Actions, "onLege
         <p className="home__eyebrow">{duel.arc}</p>
         <h2 className="lduel__title">{duel.title}</h2>
         <div className="lseries__cta">
-          <button className="hbtn hbtn--gold" onClick={() => onLegendDuel(me, opp)}><Swords {...ICON} />Duel !</button>
+          <button className="hbtn hbtn--gold" onClick={() => onLegendDuel(duelDeck(duel, meSide), duelDeck(duel, oppSide))}><Swords {...ICON} />Duel !</button>
           <button className="hbtn" title="Changer de côté" onClick={() => setSwapped(!swapped)}><ArrowLeftRight {...ICON} />Jouer {opp.short}</button>
         </div>
       </div>
