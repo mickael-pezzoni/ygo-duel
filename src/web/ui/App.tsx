@@ -955,7 +955,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
         </div>
       ))}
       {hoverShown && (
-        <FloatingCard anchor={hoverAnchor.current}>
+        <FloatingCard anchor={hoverAnchor.current} taken={[pins[0] != null, pins[1] != null]}>
           <CardSheet code={hover} cards={cards} compact track={hoverAnchor.current} />
           {!!hoverCounters?.length && (
             <div className="hovercard__counters">
@@ -1317,26 +1317,17 @@ function useCompactBar(onBoard: boolean, online: boolean, close: () => void) {
 }
 
 /**
- * Fiche de survol posée juste à côté de la carte survolée (à droite si la place le permet, sinon à gauche),
- * centrée sur elle en hauteur sans sortir de l'écran.
+ * Fiche de survol à un endroit fixe, aux mêmes places que les deux fiches épinglées : sur un bord de l'écran,
+ * centrée en hauteur. De préférence du côté opposé à la carte survolée (elle ne la cache pas), mais du côté
+ * libre si une fiche épinglée occupe ce bord et que l'autre ne cache pas la carte.
  */
-function FloatingCard({ anchor, children }: { anchor: DOMRect | null; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const a = anchor ?? new DOMRect(window.innerWidth / 2, window.innerHeight / 2, 0, 0);
-    const w = el.offsetWidth, h = el.offsetHeight, gap = 14, m = 8;
-    const vw = window.innerWidth, vh = window.innerHeight;
-    let left = a.right + gap;
-    if (left + w > vw - m) left = a.left - gap - w >= m ? a.left - gap - w : Math.max(m, vw - m - w);
-    const top = Math.min(Math.max(m, a.top + a.height / 2 - h / 2), Math.max(m, vh - m - h));
-    el.style.left = `${left}px`;
-    el.style.top = `${top}px`;
-    el.classList.toggle("is-left", left < a.left);
-    el.style.visibility = "visible";
-  });
-  return <div ref={ref} className="hovercard hovercard--float" style={{ visibility: "hidden" }}><div className="hovercard__box">{children}</div></div>;
+function FloatingCard({ anchor, taken, children }: { anchor: DOMRect | null; taken: [boolean, boolean]; children: ReactNode }) {
+  const vw = window.innerWidth, w = Math.min(580, vw - 16);
+  const x = anchor ? anchor.left + anchor.width / 2 : 0;
+  const covers = (s: 0 | 1) => !!anchor && (s === 0 ? anchor.left < 72 + w : anchor.right > vw - 18 - w);
+  let side: 0 | 1 = x < vw / 2 ? 1 : 0;
+  if (taken[side] && !taken[1 - side] && !covers((1 - side) as 0 | 1)) side = (1 - side) as 0 | 1;
+  return <div className={`hovercard hovercard--float hovercard--${side ? "right" : "left"}`}><div className="hovercard__box">{children}</div></div>;
 }
 
 /** Valeur affichée qui « défile » jusqu'à la nouvelle valeur (compteur de LP). */
