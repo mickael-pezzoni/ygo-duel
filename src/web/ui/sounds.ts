@@ -1,7 +1,8 @@
 /**
  * Bruitages du duel, synthétisés à la volée (Web Audio). FILES peut en remplacer certains par des
  * enregistrements servis par /data/sounds (fichiers locaux, jamais versionnés : data/sounds/draw.mp3
- * pour la pioche, slash.mp3 pour l'élan d'une attaque, block.mp3 pour un monstre en défense qui tient).
+ * pour la pioche, slash.mp3 pour l'élan d'une attaque, block.mp3 pour un monstre en défense qui tient, destroy.mp3 pour une
+ * carte détruite qui éclate).
  * Fichier absent : son synthétisé à la place (rien pour slash).
  * Activés / coupés par le bouton « Sons » (mémorisé dans localStorage).
  */
@@ -20,6 +21,7 @@ const FILES: Record<string, { from: number; peak: number; max?: number }> = {
   draw: { from: 0.11, peak: 0.17 },
   slash: { from: 0.05, peak: 0.22, max: 0.6 },
   block: { from: 0.07, peak: 0.99, max: 0.9 },
+  destroy: { from: 0.04, peak: 1.44 },
 };
 const buffers = new Map<string, AudioBuffer>();
 let loading = false;
@@ -231,7 +233,8 @@ export function sfx(name: Sfx) {
       noise(c, { type: "bandpass", f0: 2200, f1: 1000, q: 1.2, at: 0.06, dur: 0.05, vol: 0.55, attack: 0.002 });
       noise(c, { type: "bandpass", f0: 700, f1: 300, q: 1, at: 0.06, dur: 0.09, vol: 0.45, attack: 0.003 });
       break;
-    case "destroy": // éclatement
+    case "destroy": // éclatement : l'enregistrement (verre brisé), sinon le son synthétisé
+      if (file(c, "destroy")) break;
       noise(c, { type: "highpass", f0: 2500, f1: 700, dur: 0.35, vol: 0.45 });
       noise(c, { type: "bandpass", f0: 400, f1: 120, q: 0.8, dur: 0.3, vol: 0.4 });
       tone(c, { type: "sawtooth", f0: 220, f1: 55, dur: 0.3, vol: 0.12 });
