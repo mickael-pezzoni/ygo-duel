@@ -48,7 +48,8 @@ const QUERY_FLAGS =
   OcgQueryFlags.CODE | OcgQueryFlags.POSITION
   | OcgQueryFlags.LEVEL | OcgQueryFlags.ATTACK | OcgQueryFlags.DEFENSE
   | OcgQueryFlags.OVERLAY_CARD | OcgQueryFlags.COUNTERS
-  | OcgQueryFlags.EQUIP_CARD | OcgQueryFlags.TARGET_CARD;
+  | OcgQueryFlags.EQUIP_CARD | OcgQueryFlags.TARGET_CARD
+  | OcgQueryFlags.IS_PUBLIC;
 
 const LOG_TYPES = {
   [OcgLogType.ERROR]: "error",
@@ -170,6 +171,7 @@ export class OcgcoreEngine implements DuelEngine {
             materials: c.overlayCards ?? [],
             counters: Object.values(c.counters ?? {}).reduce((s, n) => s + n, 0),
             ...(hasCounters(c.counters) ? { counterTypes: { ...c.counters } } : {}),
+            ...(c.isPublic ? { isPublic: true } : {}),
           })
         : null,
     );

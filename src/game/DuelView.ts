@@ -93,8 +93,9 @@ export class DuelView {
     const out: VisibleCard[] = [];
     this.engine.queryLocation(controller, location).forEach((c, sequence) => {
       if (!c) return;
+      // Main publique (L'Œil de la Vérité…) : le moteur la signale, l'adversaire la voit.
       const hidden = controller !== viewer
-        && (location === OcgLocation.HAND || location === OcgLocation.DECK || (c.position & OcgPosition.FACEDOWN) !== 0);
+        && ((location === OcgLocation.HAND && !c.isPublic) || location === OcgLocation.DECK || (c.position & OcgPosition.FACEDOWN) !== 0);
       out.push(hidden
         ? { controller, location, sequence, known: false, code: 0, position: c.position, type: 0, level: 0, attack: 0, defense: 0, materials: [], counters: 0 }
         : { controller, location, sequence, known: true, ...c });
