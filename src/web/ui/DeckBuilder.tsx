@@ -379,7 +379,7 @@ function FloatingSheet({ code, cards, anchor }: { code: number; cards: CardIndex
   }, [anchor, code, cards]);
   return (
     <div ref={ref} className="builder__float" style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden" }}>
-      <div className="hovercard__box"><CardSheet code={code} cards={cards} compact /></div>
+      <div className="hovercard__box"><CardSheet code={code} cards={cards} compact track={anchor} /></div>
     </div>
   );
 }

@@ -956,7 +956,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
       ))}
       {hoverShown && (
         <FloatingCard anchor={hoverAnchor.current}>
-          <CardSheet code={hover} cards={cards} compact />
+          <CardSheet code={hover} cards={cards} compact track={hoverAnchor.current} />
           {!!hoverCounters?.length && (
             <div className="hovercard__counters">
               {hoverCounters.map((c) => (
