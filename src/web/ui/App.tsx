@@ -955,7 +955,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
         </div>
       ))}
       {hoverShown && (
-        <FloatingCard anchor={hoverAnchor.current} taken={[pins[0] != null, pins[1] != null]}>
+        <FloatingCard taken={[pins[0] != null, pins[1] != null]}>
           <CardSheet code={hover} cards={cards} compact track={hoverAnchor.current} />
           {!!hoverCounters?.length && (
             <div className="hovercard__counters">
@@ -1317,17 +1317,12 @@ function useCompactBar(onBoard: boolean, online: boolean, close: () => void) {
 }
 
 /**
- * Fiche de survol à un endroit fixe, aux mêmes places que les deux fiches épinglées : sur un bord de l'écran,
- * centrée en hauteur. De préférence du côté opposé à la carte survolée (elle ne la cache pas), mais du côté
- * libre si une fiche épinglée occupe ce bord et que l'autre ne cache pas la carte.
+ * Fiche de survol toujours au même endroit, aux places des deux fiches épinglées : à gauche, centrée en hauteur,
+ * ou à droite quand une fiche épinglée occupe la gauche (par-dessus la gauche si les deux places sont prises).
  */
-function FloatingCard({ anchor, taken, children }: { anchor: DOMRect | null; taken: [boolean, boolean]; children: ReactNode }) {
-  const vw = window.innerWidth, w = Math.min(580, vw - 16);
-  const x = anchor ? anchor.left + anchor.width / 2 : 0;
-  const covers = (s: 0 | 1) => !!anchor && (s === 0 ? anchor.left < 72 + w : anchor.right > vw - 18 - w);
-  let side: 0 | 1 = x < vw / 2 ? 1 : 0;
-  if (taken[side] && !taken[1 - side] && !covers((1 - side) as 0 | 1)) side = (1 - side) as 0 | 1;
-  return <div className={`hovercard hovercard--float hovercard--${side ? "right" : "left"}`}><div className="hovercard__box">{children}</div></div>;
+function FloatingCard({ taken, children }: { taken: [boolean, boolean]; children: ReactNode }) {
+  const side = taken[0] && !taken[1] ? "right" : "left";
+  return <div className={`hovercard hovercard--float hovercard--${side}`}><div className="hovercard__box">{children}</div></div>;
 }
 
 /** Valeur affichée qui « défile » jusqu'à la nouvelle valeur (compteur de LP). */

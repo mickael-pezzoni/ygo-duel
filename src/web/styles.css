@@ -2433,7 +2433,7 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .hovercard__pin { background: rgba(224,176,79,.1); border-bottom-color: rgba(224,176,79,.3); }
 .sheet--compact .sheet__stage { width: 168px; }
 
-/* Fiche de survol : bord de l'écran opposé à la carte survolée, aux mêmes places que les fiches épinglées (par-dessus). */
+/* Fiche de survol : toujours à gauche (à droite si une fiche épinglée occupe la gauche), aux places des fiches épinglées. */
 .hovercard--float .hovercard__box { animation: hovercard-pop .14s ease-out; }
 .hovercard--float.hovercard--right .hovercard__box { animation-name: hovercard-pop-left; }
 @keyframes hovercard-pop { from { opacity: 0; transform: translateX(-10px) scale(.97); } }
