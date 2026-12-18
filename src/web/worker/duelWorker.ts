@@ -24,8 +24,7 @@ import { createRng } from "../../players/rng.ts";
 import type { BoardState, CardMeta, FxEvent, CatalogCard, DeckChoice, DeckInfo, FromWorker, LogEntry, SeenCard, SideState, StartOptions, ToWorker } from "../protocol.ts";
 import { HUMAN_REQUEST_TYPES } from "../requests.ts";
 import type { RulesId } from "../formats.ts";
-import { lessonById, lessonCodes, lessonDuel, type Lesson } from "../../tutorial/lessons.ts";
-import { legendDuelById } from "../legends.ts";
+import { lessonById, lessonCodes, lessonDuel } from "../../tutorial/lessons.ts";
 import { TutorialPlayer } from "../../players/TutorialPlayer.ts";
 
 const BASE = `${import.meta.env.BASE_URL}data/`;
@@ -174,13 +173,6 @@ async function prepareAndStart(options: StartOptions, replay: DuelResponse[]) {
     start(options, replay);
     return;
   }
-  if (options.legendDuel) {
-    const duel = legendDuelById(options.legendDuel);
-    if (!duel) { post({ type: "startError", message: `Duel inconnu : ${options.legendDuel}` }); return; }
-    await ensureScripts(lessonCodes({ setup: duel.setup } as Lesson));
-    start(options, replay);
-    return;
-  }
   const problems: string[] = [];
   for (const deck of [options.myDeck, options.oppDeck]) {
     const unknown = [...new Set([...deck.main, ...deck.extra])].filter((code) => !res.cards.get(code));
@@ -260,10 +252,7 @@ function createGame(options: StartOptions, replay: DuelResponse[]): Game {
   const res = resources!;
   const deckOf = (deck: { main: number[]; extra: number[] }) => ({ main: deck.main, extra: deck.extra, side: [] });
   // Le joueur 0 du moteur commence toujours.
-  const tutorial = options.tutorial ? lessonById(options.tutorial) : undefined;
-  // Duel culte (Légendes) : situation préparée comme une leçon, decks restants mélangés selon la graine.
-  const legend = options.legendDuel ? legendDuelById(options.legendDuel) : undefined;
-  const lesson: Lesson | undefined = tutorial ?? (legend && { setup: shuffledSetup(legend.setup, options.seed) } as Lesson);
+  const lesson = options.tutorial ? lessonById(options.tutorial) : undefined;
   const me: 0 | 1 = (lesson?.setup ? lesson.setup.goFirst : options.goFirst) ? 0 : 1;
   // Leçon du tutoriel : situation préparée (decks dans l'ordre, cartes déjà en main et sur le terrain).
   const prepared = lesson?.setup ? lessonDuel(lesson, me) : null;
@@ -283,8 +272,8 @@ function createGame(options: StartOptions, replay: DuelResponse[]): Game {
     id: ++gameCounter,
     options,
     me,
-    ai: tutorial?.setup
-      ? new TutorialPlayer(tutorial.setup.opponent ?? {}, createPlayer("heuristic", options.seed ^ 0x2222, res.knowledge))
+    ai: lesson?.setup
+      ? new TutorialPlayer(lesson.setup.opponent ?? {}, createPlayer("heuristic", options.seed ^ 0x2222, res.knowledge))
       : createPlayer(options.ai, options.seed ^ 0x2222, res.knowledge, res.engine, { evaluator: options.aiEvaluator ?? "learned" }),
     autopilot: new RandomPlayer({ name: "auto", rng: createRng(options.seed ^ 0x3333), catalog: () => res.knowledge.catalog() }),
     log: [],
@@ -315,17 +304,6 @@ function createGame(options: StartOptions, replay: DuelResponse[]): Game {
     onMessage: (m, view) => onMessage(g, m, view),
   });
   return g;
-}
-
-/** Situation d'un duel culte avec les decks mélangés (toujours de la même façon pour une graine : replays, reprise). */
-function shuffledSetup<S extends { me: { deck: number[] }; opp: { deck: number[] } }>(setup: S, seed: number): S {
-  const rng = createRng(seed ^ 0x5eed);
-  const shuffle = (deck: number[]) => {
-    const d = [...deck];
-    for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [d[i], d[j]] = [d[j]!, d[i]!]; }
-    return d;
-  };
-  return { ...setup, me: { ...setup.me, deck: shuffle(setup.me.deck) }, opp: { ...setup.opp, deck: shuffle(setup.opp.deck) } };
 }
 
 /** Réponse donnée au moteur, gardée pour le replay. */
