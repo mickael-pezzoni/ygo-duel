@@ -2,7 +2,7 @@
  * Bruitages du duel, synthétisés à la volée (Web Audio). FILES peut en remplacer certains par des
  * enregistrements servis par /data/sounds (fichiers locaux, jamais versionnés : data/sounds/draw.mp3
  * pour la pioche, slash.mp3 pour l'élan d'une attaque, block.mp3 pour un monstre en défense qui tient, destroy.mp3 pour une
- * carte détruite qui éclate).
+ * carte détruite qui éclate, damage.mp3 pour toute perte de LP).
  * Fichier absent : son synthétisé à la place (rien pour slash).
  * Activés / coupés par le bouton « Sons » (mémorisé dans localStorage).
  */
@@ -22,6 +22,7 @@ const FILES: Record<string, { from: number; peak: number; max?: number }> = {
   slash: { from: 0.05, peak: 0.22, max: 0.6 },
   block: { from: 0.07, peak: 0.99, max: 0.9 },
   destroy: { from: 0.04, peak: 1.44 },
+  damage: { from: 0, peak: 1.4 },
 };
 const buffers = new Map<string, AudioBuffer>();
 let loading = false;
@@ -315,7 +316,8 @@ export function sfx(name: Sfx) {
       tone(c, { type: "sine", f0: 120, f1: 35, dur: 0.4, vol: 0.6 });
       noise(c, { type: "lowpass", f0: 2000, f1: 200, dur: 0.3, vol: 0.5 });
       break;
-    case "damage": // perte de LP : coup sourd et saturé, comme un coup encaissé
+    case "damage": // perte de LP : l'enregistrement, sinon un coup sourd et saturé, comme un coup encaissé
+      if (file(c, "damage")) break;
       noise(c, { type: "bandpass", f0: 2600, f1: 900, q: 1.1, dur: 0.04, vol: 0.7, attack: 0.001 }); // claquement d'attaque
       tone(c, { type: "sine", f0: 170, f1: 38, dur: 0.38, vol: 0.9, attack: 0.002 }); // coup dans la poitrine
       tone(c, { type: "sawtooth", f0: 110, f1: 42, dur: 0.32, vol: 0.32, attack: 0.002, drive: 6, lp: 1400 }); // grain écrasé
@@ -323,6 +325,10 @@ export function sfx(name: Sfx) {
       noise(c, { type: "lowpass", f0: 3500, f1: 180, dur: 0.24, vol: 0.6, attack: 0.001 });
       break;
     case "bigDamage": // grosse perte de LP : même coup, plus lourd, avec une secousse et un grondement
+      if (file(c, "damage", 1.1, 0, 0.85)) { // l'enregistrement, ralenti (plus grave) et suivi d'un grondement
+        noise(c, { type: "lowpass", f0: 400, f1: 60, at: 0.1, dur: 0.9, vol: 0.4, attack: 0.04 });
+        break;
+      }
       noise(c, { type: "bandpass", f0: 3000, f1: 700, q: 1, dur: 0.06, vol: 0.8, attack: 0.001 });
       tone(c, { type: "sine", f0: 160, f1: 28, dur: 0.7, vol: 1, attack: 0.002 });
       tone(c, { type: "sawtooth", f0: 100, f1: 32, dur: 0.6, vol: 0.38, attack: 0.002, drive: 9, lp: 1200 });
