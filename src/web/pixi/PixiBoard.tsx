@@ -295,14 +295,17 @@ export function PixiBoard(props: BoardProps) {
           className={`pxhit ${place ? "pxhit--place" : ""} ${props.openMenu === key || dropMenu?.zone === key ? "is-open" : ""}`}
           onClick={place ? () => props.onPlace(at) : undefined}
           onMouseEnter={tipsEnabled && !card ? () => hoverZone({ key, r, location: at.location, sequence: at.sequence, mine: at.controller === me }) : undefined}
-          onMouseLeave={tipsEnabled && !card ? () => hoverZone(null) : undefined}>
+          onMouseLeave={() => hoverZone(null)}>
           {card && cardHit(card, at, key)}
           {card && linkSources.has(key) && <EquipMark />}
           {menu(key, at)}
         </div>,
       );
     }
-    const tip = zoneHover && tipsEnabled && !hint && !dropMenu ? zoneTip(zoneHover.location, zoneHover.sequence, zoneHover.mine) : null;
+    // Zone survolée occupée entre-temps (Invocation, carte posée) : plus de conseil, la carte a sa fiche.
+    const hovered = zoneHover && !zoneHover.key.startsWith("pile-") ? parseKey(zoneHover.key) : null;
+    const filled = hovered && (hovered.location === OcgLocation.MZONE ? board.players[hovered.controller as 0 | 1].mzone : board.players[hovered.controller as 0 | 1].szone)[hovered.sequence];
+    const tip = zoneHover && tipsEnabled && !hint && !dropMenu && !filled ? zoneTip(zoneHover.location, zoneHover.sequence, zoneHover.mine) : null;
     if (tip && zoneHover) {
       const zr = zoneHover.r;
       hits.push(
