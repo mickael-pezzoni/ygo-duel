@@ -61,7 +61,7 @@ function SeriesPicker({ navigate }: { navigate(r: Route): void }) {
               <span className="lposter__text">
                 <b>{s.name}</b>
                 <small>{s.year} · {open ? `${s.duelists.length} duelliste${s.duelists.length > 1 ? "s" : ""}` : "bientôt"}</small>
-                {open && <span className="lposter__more"><span className="lposter__blurb">{s.blurb}</span><span className="hbtn hbtn--gold">Entrer</span></span>}
+                {open && <span className="lposter__more"><span className="lposter__blurb">{s.blurb}</span></span>}
               </span>
             </button>
           );
