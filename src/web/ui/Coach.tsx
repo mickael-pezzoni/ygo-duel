@@ -193,8 +193,9 @@ export function CoachBubble({ lesson, step, total, title, text, targets, anchors
         <h4>{title}</h4>
         <p>{rich(text)}</p>
         <div className="coach__foot">
+          {/* Barre souple (et non un point par étape) : le pied tient dans la bulle quel que soit le nombre d'étapes. */}
           <div className="coach__dots" title={`Étape ${Math.min(step + 1, total)} sur ${total}`}>
-            {Array.from({ length: total }, (_, i) => <i key={i} className={i <= step ? "on" : ""} />)}
+            <div className="coach__bar"><i style={{ width: `${(Math.min(step + 1, total) / total) * 100}%` }} /></div>
             <span>{Math.min(step + 1, total)} / {total}</span>
           </div>
           <button className="coach__quit" onClick={onQuit}><X size={13} aria-hidden />Quitter la leçon</button>

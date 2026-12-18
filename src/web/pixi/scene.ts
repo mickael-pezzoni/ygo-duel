@@ -22,6 +22,11 @@ export const slotKey = (controller: number, location: number, sequence: number) 
 export const pileKey = (controller: number, location: number) => `${controller}-${location}`;
 
 export interface Layout {
+  /**
+   * Hauteur au-dessus du tapis (piles) : pour un point de l'écran, décalage horizontal à l'écran d'un point surélevé,
+   * par pixel de montée verticale. Un objet en relief « monte » en s'écartant du centre de la vue.
+   */
+  rise(x: number, y: number): number;
   width: number;
   height: number;
   cw: number;
@@ -310,29 +315,34 @@ export class CardNode extends Container {
    * Épaisseur d'une pile : la carte du dessus est soulevée et la tranche (un trait par quelques cartes) se voit
    * dessous. faceUp : tranche claire (Cimetière, bannies), sinon brune (dos des cartes).
    */
-  setStack(count: number, faceUp: boolean) {
+  setStack(count: number, faceUp: boolean, p?: { k: number; fy: number; lean: number }, rise = 0) {
     const layers = count <= 1 ? 0 : Math.min(14, Math.ceil(count / 3));
-    const key = `${layers}/${faceUp}`;
-    if (key === this.stackKey) return;
-    this.stackKey = key;
     const { cw, ch } = this;
     const dy = ch * 0.016;
     const T = layers * dy;
-    this.body.y = -T;
+    // Montée de la carte du dessus, dans le repère penché de la carte : vers le haut de l'écran et en s'écartant du
+    // centre de la vue (rise), en compensant la pente des verticales du tapis (lean), qui fuient, elles, vers le fond.
+    const shear = p ? (p.fy / p.k) * (rise + p.lean) : 0;
+    const dx = T * shear;
+    const key = `${layers}/${faceUp}/${dx.toFixed(1)}`;
+    if (key === this.stackKey) return;
+    this.stackKey = key;
+    // Pile centrée sur sa zone : le pied et la carte du dessus de part et d'autre du centre.
+    this.body.position.set(dx / 2, -T / 2);
+    this.stack.position.set(-dx / 2, T / 2);
     const g = this.stack.clear();
     if (!layers) return;
     const r = cw * 0.05;
     const base = faceUp ? 0xb9b09a : 0x3b2716, line = faceUp ? 0x6f6858 : 0x8a5a2c, light = faceUp ? 0xe8e0cc : 0x6a4424;
     // Ombre portée de la pile sur la table.
     g.roundRect(-cw / 2 + 2, -ch / 2 + 5, cw, ch, r).fill({ color: 0x000000, alpha: 0.5 });
-    // Bloc de la tranche, du bas de la pile jusqu'à la carte du dessus.
-    g.roundRect(-cw / 2, -ch / 2 - T, cw, ch + T, r).fill(base);
-    for (let i = 1; i < layers; i++) {
-      const y = ch / 2 - T + i * dy;
-      g.moveTo(-cw / 2 + r * 0.6, y).lineTo(cw / 2 - r * 0.6, y).stroke({ width: Math.max(0.6, dy * 0.45), color: i % 2 ? line : light, alpha: 0.9 });
+    // Les cartes empilées, du pied vers le haut : leurs bords dessinent la tranche sur les côtés visibles.
+    for (let i = 0; i < layers; i++) {
+      const f = i / layers;
+      g.roundRect(-cw / 2 + dx * f, -ch / 2 - T * f, cw, ch, r).fill(base)
+        // Pied de la pile plus sombre.
+        .stroke(i === 0 ? { width: 1.2, color: 0x000000, alpha: 0.6 } : { width: Math.max(0.6, dy * 0.45), color: i % 2 ? line : light, alpha: 0.9 });
     }
-    // Bord le plus bas plus sombre (pied de la pile).
-    g.moveTo(-cw / 2 + r, ch / 2).lineTo(cw / 2 - r, ch / 2).stroke({ width: 1.2, color: 0x000000, alpha: 0.6 });
   }
 
   /** Montre une carte (code 0 : dos). own : posée par nous (on la voit, mais de dos). */
@@ -658,6 +668,7 @@ export function computeLayout(width: number, height: number, board: BoardState, 
   halves[opp] = proj({ x: 0, y: 0, w: matW, h: matH / 2 });
   halves[me] = proj({ x: 0, y: matH / 2, w: matW, h: matH / 2 });
   return {
+    rise: (x: number, yy: number) => ((x - cx) * cos) / (sin * D - (yy - oy) * cos),
     width, height, cw, ch, cell, gap, pad, mat, flatMat, project, depth, cos, halves, zones, flatZones, emz, piles, flatPiles,
     hand, handRot, hands, phase,
   };
@@ -1181,7 +1192,7 @@ export class BoardScene {
       const owner = Number(key.replace("pile:", "").split(/[:-]/)[0]);
       const state = props.spotlight?.has(key) ? "spot" : props.selectable.get(key) ?? (props.actionable.has(key) ? "actionable" : "");
       n.setState(state, owner === me);
-      if (key.startsWith("pile:")) n.setStack(w.count ?? 0, !!w.card.code);
+      if (key.startsWith("pile:")) n.setStack(w.count ?? 0, !!w.card.code, w.at, l.rise(c.x, c.y));
     }
     // Zones libres (choix d'une zone) et choisies.
     this.freeGfx.clear();
