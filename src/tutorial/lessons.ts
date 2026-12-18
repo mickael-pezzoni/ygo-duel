@@ -897,7 +897,7 @@ export const LESSONS: Lesson[] = [
       // ---------- Chapitre 2 : les Invocations (tours 1 et 3) ----------
       {
         chapter: "Les Invocations",
-        chapterSummary: "Mettre un monstre sur le Terrain : en Attaque ou face verso en Défense, une Invocation Normale par tour, et le Sacrifice pour les plus forts.",
+        chapterSummary: "Mettre un monstre sur le Terrain : en Attaque ou face verso en Défense, une seule Invocation Normale par tour (les Spéciales sans limite), et le Sacrifice pour les plus forts.",
         chapterCover: C.skull,
         title: "Invoquez un monstre",
         text: "**Bœuf de Combat** est de Niveau 4 : il s'Invoque sans condition. Vous avez droit à **une Invocation Normale par tour**. Cliquez sur la carte puis **Invoquer**.",
@@ -922,6 +922,11 @@ export const LESSONS: Lesson[] = [
         title: "Le Sacrifice",
         text: "Sacrifiez **Bœuf de Combat** : il part au Cimetière et laisse sa place au Crâne (2500 ATK).",
         expect: { pick: C.ox },
+      },
+      {
+        title: "Normale ou Spéciale",
+        text: "Ce Sacrifice était votre **Invocation Normale** du tour : plus d'autre avant le prochain tour (poser un monstre face verso compte aussi). Les **Invocations Spéciales**, elles, ne sont **pas limitées** : elles viennent de l'effet d'une carte ou de l'Extra Deck (voir « Par type de carte »).",
+        focus: "field",
       },
       // ---------- Chapitre 3 : le combat (tour 3) ----------
       {
