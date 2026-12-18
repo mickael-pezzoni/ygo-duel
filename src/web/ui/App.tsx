@@ -4,7 +4,7 @@ import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgPosition, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
-import { lessonById, type Lesson } from "../../tutorial/lessons.ts";
+import { lessonById, type Lesson, type LessonStep } from "../../tutorial/lessons.ts";
 import { coach, isCommand } from "../../tutorial/coach.ts";
 import { ChapterMap, CoachBubble, LessonDone } from "./Coach.tsx";
 import { TutorialPage, chapterKey, chapters, markLessonDone, nextLesson } from "./Tutorial.tsx";
@@ -1140,8 +1140,7 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
               .flatMap((c) => { const code = request?.type === OcgMessageType.SELECT_IDLECMD && request.special_summons.find((x) => x.location === c.location && x.sequence === c.sequence)?.code; return code ? [`.phasebar__extra [data-code="${code}"]`] : []; }),
             ...(coaching?.phase ? [`.phase[data-phase="${coaching.phase}"]`] : []),
             ...(coaching?.pass ? [".decisionbar__no, .boardprompt__finish"] : []),
-            ...(step.focus === "phases" ? [".phases__track"] : step.focus === "lp" ? [".lpcorner--me", ".lpcorner--opp"]
-              : step.focus === "field" && board ? [board.me, 1 - board.me].map((p) => [OcgLocation.MZONE, OcgLocation.SZONE].flatMap((l) => [0, 1, 2, 3, 4].map((q) => `[data-ref="${p}-${l}-${q}"]`)).join(", ")) : []),
+            ...(step.focus && board ? focusSelectors(step.focus, board.me) : []),
           ]}
           onNext={explaining ? () => setStepIdx((i) => i + 1) : undefined} onQuit={lesson.onMenu} />
       )}
@@ -1513,4 +1512,27 @@ function savedStep(seed: number | undefined): number {
 }
 function saveStep(seed: number, step: number) {
   try { localStorage.setItem(STEP_KEY, JSON.stringify({ seed, step })); } catch { /* stockage indisponible */ }
+}
+
+/** Ce que montre une étape de leçon : un sélecteur par forme entourée (une par joueur pour les zones). */
+function focusSelectors(focus: NonNullable<LessonStep["focus"]>, me: number): string[] {
+  const players = [me, 1 - me];
+  // Chaque case entourée à part, sur sa vraie forme.
+  const slots = (loc: number, seqs: number[]) => players.flatMap((p) => seqs.map((q) => `[data-ref="${p}-${loc}-${q}"]`));
+  const pile = (loc: number) => players.map((p) => `[data-pile="${p}-${loc}"]`);
+  switch (focus) {
+    case "phases": return [".phases__track"];
+    case "lp": return [".lpcorner--me", ".lpcorner--opp"];
+    case "field": return players.map((p) => [OcgLocation.MZONE, OcgLocation.SZONE].flatMap((l) => [0, 1, 2, 3, 4].map((q) => `[data-ref="${p}-${l}-${q}"]`)).join(", "));
+    case "hand": return [`[data-ref^="${me}-${OcgLocation.HAND}-"]`];
+    case "monsters": return slots(OcgLocation.MZONE, [0, 1, 2, 3, 4]);
+    case "spells": return slots(OcgLocation.SZONE, [0, 1, 2, 3, 4]);
+    case "fieldzone": return slots(OcgLocation.SZONE, [5]);
+    // Les deux Zones Monstre Extra sont partagées : chacune entourée à part.
+    case "emz": return [5, 6].map((q) => players.map((p) => `[data-ref="${p}-${OcgLocation.MZONE}-${q}"]`).join(", "));
+    case "deck": return pile(OcgLocation.DECK);
+    case "grave": return pile(OcgLocation.GRAVE);
+    case "banished": return pile(OcgLocation.REMOVED);
+    case "extra": return pile(OcgLocation.EXTRA);
+  }
 }

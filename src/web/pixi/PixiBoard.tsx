@@ -17,10 +17,10 @@ const rectStyle = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w
  * Forme réelle d'une zone à l'écran (quadrilatère en perspective), coins relatifs à sa case : « x,y x,y x,y x,y ».
  * Sert au tutoriel pour détourer les zones au plus près.
  */
-interface QuadLayout { flatZones: Map<string, Rect>; cw: number; ch: number; project(u: number, v: number): { x: number; y: number } }
+interface QuadLayout { flatZones: Map<string, Rect>; flatPiles: Map<string, Rect>; cw: number; ch: number; project(u: number, v: number): { x: number; y: number } }
 
 function quadOf(layout: QuadLayout, key: string, r: Rect, card?: { defense: boolean }): string | undefined {
-  let f = layout.flatZones.get(key);
+  let f = layout.flatZones.get(key) ?? layout.flatPiles.get(key);
   if (!f) return undefined;
   // Carte posée dans la zone : couchée sur la table, centrée, à sa taille (en travers en Défense), comme la dessine la scène.
   if (card) {
@@ -323,7 +323,7 @@ export function PixiBoard(props: BoardProps) {
         const known = loc !== OcgLocation.EXTRA && top?.code && cards.has(top.code) ? top.code : 0;
         const open = kind && count ? () => props.onPile(p, kind) : undefined;
         hits.push(
-          <div key={`pile-${p}-${loc}`} data-pile={`${p}-${loc}`} style={rectStyle(r)} className={`pxhit ${open ? "pxhit--open" : ""}`}
+          <div key={`pile-${p}-${loc}`} data-pile={`${p}-${loc}`} data-quad={quadOf(layout, `${p}-${loc}`, r)} style={rectStyle(r)} className={`pxhit ${open ? "pxhit--open" : ""}`}
             onClick={open} data-code={known || undefined}
             onMouseEnter={known ? () => props.onHover(known) : undefined} onMouseLeave={known ? () => props.onHover(null) : undefined} />,
         );

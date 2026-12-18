@@ -27,13 +27,16 @@ export type Expect =
   | { pass: true }
   | { phase: "bp" | "m2" | "ep" };
 
+/** Zone du plateau montrée par une étape (des deux côtés, sauf la main : la vôtre). */
+export type Zone = "hand" | "monsters" | "spells" | "fieldzone" | "deck" | "grave" | "banished" | "extra" | "emz";
+
 export interface LessonStep {
   title: string;
   /** Texte de la bulle : **gras** permis. */
   text: string;
   expect?: Expect;
   /** Élément à montrer pour une explication : les deux terrains, la barre des phases, les LP. */
-  focus?: "field" | "phases" | "lp";
+  focus?: "field" | "phases" | "lp" | Zone;
   /** Duel guidé : cette étape ouvre un nouveau chapitre (son nom, sur la carte des chapitres et sa tuile). */
   chapter?: string;
   /** Tuile du chapitre dans le tutoriel : de quoi il parle (en général) et sa carte. */
@@ -878,11 +881,56 @@ export const LESSONS: Lesson[] = [
       // ---------- Chapitre 1 : le plateau (tour 1) ----------
       {
         chapter: "Le plateau",
-        chapterSummary: "Où vont les cartes, les Life Points qu'il faut faire tomber à 0, et les phases qui rythment chaque tour.",
+        chapterSummary: "Chaque zone du plateau et son rôle (main, Deck, Cimetière, bannies, Extra Deck…), les Life Points qu'il faut faire tomber à 0, et les phases qui rythment chaque tour.",
         chapterCover: C.celtic,
         title: "Votre premier duel",
-        text: "Ce duel se joue en entier, chapitre par chapitre. En bas, **votre terrain** : les monstres devant, les Magies et Pièges derrière. En haut, celui de l'**adversaire**.",
+        text: "Ce duel se joue en entier, chapitre par chapitre. En bas, **votre terrain** ; en haut, celui de l'**adversaire**, le même en miroir. Faisons d'abord le tour des zones.",
         focus: "field",
+      },
+      {
+        title: "Votre main",
+        text: "Les cartes que vous pouvez jouer. Vous seul les voyez : l'adversaire n'en voit que le dos, et vous de même pour les siennes.",
+        focus: "hand",
+      },
+      {
+        title: "Les Zones Monstre",
+        text: "Cinq cases pour vos **monstres**, sur la rangée de devant. C'est d'ici qu'ils attaquent et défendent.",
+        focus: "monsters",
+      },
+      {
+        title: "Les Zones Magie et Piège",
+        text: "Cinq cases sur la rangée de derrière, pour les **Magies** et les **Pièges** : jouées face recto, ou posées face verso pour plus tard.",
+        focus: "spells",
+      },
+      {
+        title: "La Zone Terrain",
+        text: "Une case à part pour une **Magie de Terrain** : un décor qui change les règles pour les deux joueurs. Une seule par joueur à la fois.",
+        focus: "fieldzone",
+      },
+      {
+        title: "Le Deck",
+        text: "Votre **pioche**, face verso. On y pioche une carte au début de chaque tour. S'il est vide quand il faut piocher, on perd le duel.",
+        focus: "deck",
+      },
+      {
+        title: "Le Cimetière",
+        text: "Les cartes détruites, sacrifiées ou utilisées y vont, **face recto**. Tout le monde peut le consulter d'un clic, et certaines cartes vont y repêcher.",
+        focus: "grave",
+      },
+      {
+        title: "Les cartes bannies",
+        text: "Une carte **bannie** est retirée du jeu et posée ici, presque toujours face recto. Bien plus dure à récupérer qu'au Cimetière.",
+        focus: "banished",
+      },
+      {
+        title: "L'Extra Deck",
+        text: "Un second paquet, hors de la pioche : monstres **Fusion**, **Synchro**, **Xyz** et **Lien**. On les fait venir par **Invocation Spéciale** en réunissant leurs conditions (voir « Par type de carte »).",
+        focus: "extra",
+      },
+      {
+        title: "Les Zones Monstre Extra",
+        text: "Les deux cases du milieu, **partagées** : chaque joueur peut en prendre une. Un monstre de l'**Extra Deck** peut s'y placer ; un monstre **Lien** doit y aller, sauf si une flèche Lien lui ouvre une autre case.",
+        focus: "emz",
       },
       {
         title: "Les Points de Vie",

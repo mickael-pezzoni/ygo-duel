@@ -2658,11 +2658,11 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .coach__bubble p { margin: 0 0 10px; color: #c9c3b5; }
 .coach__bubble b { color: #f3e7c6; }
 .coach__foot { display: flex; align-items: center; gap: 12px; }
-.coach__dots { display: flex; align-items: center; gap: 5px; margin-right: auto; }
-.coach__dots span { margin-left: 4px; font-size: 11px; font-weight: 600; color: #8d93a3; }
-.coach__dots i { width: 7px; height: 7px; border-radius: 50%; background: #3a4257; }
+.coach__dots { display: flex; align-items: center; gap: 4px; margin-right: auto; }
+.coach__dots span { margin-left: 4px; white-space: nowrap; font-size: 11px; font-weight: 600; color: #8d93a3; }
+.coach__dots i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #3a4257; }
 .coach__dots i.on { background: #d9ad55; }
-.coach__quit { all: unset; display: flex; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; color: #8d93a3; }
+.coach__quit { all: unset; display: flex; white-space: nowrap; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; color: #8d93a3; }
 .coach__quit:hover { color: #e8e3d6; }
 .coach__next { display: flex; align-items: center; gap: 6px; background: #d9ad55; border-color: #d9ad55; color: #0a0d14; }
 .coach__next:hover { background: #f0cd84; border-color: #f0cd84; }
