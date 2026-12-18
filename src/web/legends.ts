@@ -597,17 +597,18 @@ export interface LegendDuel {
   deckB?: string;
 }
 
+/** Duels cultes, dans l'ordre de la série (c'est l'ordre des flèches). */
 export const LEGEND_DUELS: LegendDuel[] = [
-  { id: "yugi-kaiba", series: "duel-monsters", title: "Le rival de toujours", arc: "Bataille-Ville · le duel des Dieux", a: "yugi", b: "kaiba", deckA: "yugi-sky", deckB: "kaiba-bc" },
   { id: "yugi-kaiba-dk", series: "duel-monsters", title: "Le duel du château", arc: "Royaume des Duellistes", a: "yugi", b: "kaiba", deckA: "yugi-kuriboh", deckB: "kaiba" },
+  { id: "joey-mai", series: "duel-monsters", title: "Joey contre Mai", arc: "Royaume des Duellistes", a: "joey", b: "mai", deckA: "joey", deckB: "mai" },
   { id: "yugi-pegasus", series: "duel-monsters", title: "La finale du Royaume", arc: "Royaume des Duellistes", a: "yugi", b: "pegasus", deckA: "yugi", deckB: "pegasus" },
-  { id: "yugi-marik", series: "duel-monsters", title: "La finale de Bataille-Ville", arc: "Bataille-Ville · finale", a: "yugi", b: "marik", deckA: "yugi-sky", deckB: "marik" },
-  { id: "joey-marik", series: "duel-monsters", title: "Le courage de Joey", arc: "Bataille-Ville · demi-finale", a: "joey", b: "marik", deckA: "joey", deckB: "marik" },
+  { id: "yugi-joey", series: "duel-monsters", title: "Duel sur les quais", arc: "Bataille-Ville", a: "yugi", b: "joey", deckA: "yugi-bc", deckB: "joey" },
   { id: "yugi-bakura", series: "duel-monsters", title: "L'esprit de l'Anneau", arc: "Bataille-Ville", a: "yugi", b: "bakura", deckA: "yugi-bc", deckB: "bakura" },
   { id: "kaiba-ishizu", series: "duel-monsters", title: "La prophétie", arc: "Bataille-Ville", a: "kaiba", b: "ishizu", deckA: "kaiba-ishizu", deckB: "ishizu" },
-  { id: "yugi-joey", series: "duel-monsters", title: "Duel sur les quais", arc: "Bataille-Ville", a: "yugi", b: "joey", deckA: "yugi-bc", deckB: "joey" },
+  { id: "yugi-kaiba", series: "duel-monsters", title: "Le rival de toujours", arc: "Bataille-Ville · le duel des Dieux", a: "yugi", b: "kaiba", deckA: "yugi-sky", deckB: "kaiba-bc" },
+  { id: "joey-marik", series: "duel-monsters", title: "Le courage de Joey", arc: "Bataille-Ville · demi-finale", a: "joey", b: "marik", deckA: "joey", deckB: "marik" },
   { id: "joey-kaiba", series: "duel-monsters", title: "Le chiot contre le dragon", arc: "Bataille-Ville", a: "joey", b: "kaiba", deckA: "joey", deckB: "kaiba-bc" },
-  { id: "joey-mai", series: "duel-monsters", title: "Joey contre Mai", arc: "Royaume des Duellistes", a: "joey", b: "mai", deckA: "joey", deckB: "mai" },
+  { id: "yugi-marik", series: "duel-monsters", title: "La finale de Bataille-Ville", arc: "Bataille-Ville · finale", a: "yugi", b: "marik", deckA: "yugi-sky", deckB: "marik" },
   { id: "yugi-dartz", series: "duel-monsters", title: "Le Sceau d'Orichalque", arc: "Arc Dartz", a: "yugi", b: "dartz", deckA: "yugi-dragons", deckB: "dartz" },
   { id: "jaden-chazz", series: "gx", title: "Le rival de la classe Obélisque", arc: "Saison 1", a: "jaden", b: "chazz", deckA: "jaden", deckB: "chazz" },
   { id: "jaden-alexis", series: "gx", title: "La reine de l'Obélisque", arc: "Saison 1", a: "jaden", b: "alexis", deckA: "jaden-flame", deckB: "alexis" },
@@ -615,8 +616,8 @@ export const LEGEND_DUELS: LegendDuel[] = [
   { id: "jaden-aster", series: "gx", title: "Destin contre héros", arc: "Saison 2", a: "jaden", b: "aster", deckA: "jaden-necro", deckB: "aster" },
   { id: "syrus-zane", series: "gx", title: "Le duel des frères", arc: "Saison 2", a: "syrus", b: "zane", deckA: "syrus", deckB: "zane-dark" },
   { id: "jaden-jesse", series: "gx", title: "Deux amis face à face", arc: "Saison 3", a: "jaden", b: "jesse", deckA: "jaden-neos", deckB: "jesse" },
-  { id: "yusei-jack", series: "5ds", title: "La finale de la Fortune Cup", arc: "Fortune Cup", a: "yusei", b: "jack", deckA: "yusei", deckB: "jack" },
   { id: "yusei-akiza", series: "5ds", title: "La Rose Noire", arc: "Fortune Cup", a: "yusei", b: "akiza", deckA: "yusei-akiza", deckB: "akiza" },
+  { id: "yusei-jack", series: "5ds", title: "La finale de la Fortune Cup", arc: "Fortune Cup", a: "yusei", b: "jack", deckA: "yusei", deckB: "jack" },
   { id: "yusei-kalin", series: "5ds", title: "Le retour de Kalin", arc: "Dark Signers", a: "yusei", b: "kalin", deckA: "yusei-kalin", deckB: "kalin" },
   { id: "yusei-jack-final", series: "5ds", title: "Le dernier duel", arc: "Fin de la série", a: "yusei", b: "jack", deckA: "yusei-final", deckB: "jack" },
   { id: "yuma-kite", series: "zexal", title: "Le chasseur de Numéros", arc: "Saison 1", a: "yuma", b: "kite", deckA: "yuma", deckB: "kite" },
