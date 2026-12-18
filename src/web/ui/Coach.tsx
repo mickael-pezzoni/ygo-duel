@@ -2,7 +2,7 @@
  * Bulle d'aide du tutoriel, posée sur le plateau : le reste s'assombrit, l'élément à utiliser
  * (carte, bouton de phase…) est cerclé d'or et la bulle dit quoi faire.
  */
-import { ArrowRight, RotateCcw, X } from "lucide-react";
+import { ArrowRight, Check, RotateCcw, X } from "lucide-react";
 import { Lueur } from "./Lueur.tsx";
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
@@ -206,8 +206,8 @@ export function CoachBubble({ lesson, step, total, title, text, targets, anchors
 }
 
 /** Fin de la leçon. */
-export function LessonDone({ title, next, step, onNext, onDuel, onRetry, onMenu }: {
-  title: string; next?: string; step?: { n: number; total: number } | null; onNext(): void; onDuel?(): void; onRetry(): void; onMenu(): void;
+export function LessonDone({ title, next, onNext, onDuel, onRetry, onMenu }: {
+  title: string; next?: string; onNext(): void; onDuel?(): void; onRetry(): void; onMenu(): void;
 }) {
   // Dernière étape du parcours : le joueur est prêt pour un vrai duel.
   if (onDuel) return (
@@ -215,7 +215,8 @@ export function LessonDone({ title, next, step, onNext, onDuel, onRetry, onMenu 
       <div className="overlay__box result result--win lessondone">
         <Lueur size={78} mood="fier" className="lessondone__icon" />
         <h2>Vous êtes prêt !</h2>
-        <p>Vous avez fait tout le parcours. Place à un vrai duel contre l'IA, pour tout mettre en pratique.</p>
+        <p>Duel guidé gagné : vous connaissez l'essentiel. Place à un vrai duel contre l'IA !</p>
+        <p className="lessondone__more">Pour réviser une carte ou découvrir Rituel, Xyz, Pendule et Lien : les leçons du tutoriel.</p>
         <div className="prompt__buttons">
           <button className="btn btn--primary" onClick={onDuel}>Livrer un duel<ArrowRight size={14} aria-hidden /></button>
           <button className="btn" onClick={onMenu}>Retour au tutoriel</button>
@@ -229,14 +230,39 @@ export function LessonDone({ title, next, step, onNext, onDuel, onRetry, onMenu 
         <Lueur size={78} mood="fier" className="lessondone__icon" />
         <h2>Leçon terminée !</h2>
         <p>« {title} » : c'est acquis.</p>
-        {step && <p className="lessondone__step">Parcours : étape {step.n} sur {step.total}
-          <span className="tpath__bar" aria-hidden><i style={{ width: `${(step.n / step.total) * 100}%` }} /></span></p>}
         <div className="prompt__buttons">
-          {next && <button className="btn btn--primary" onClick={onNext}>{step ? "Étape suivante" : "Leçon suivante"} : {next}<ArrowRight size={14} aria-hidden /></button>}
+          {next && <button className="btn btn--primary" onClick={onNext}>Leçon suivante : {next}<ArrowRight size={14} aria-hidden /></button>}
           <button className="btn" onClick={onMenu}>Retour au tutoriel</button>
           <button className="btn" onClick={onRetry}><RotateCcw size={14} aria-hidden />Recommencer</button>
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Duel guidé : la carte des chapitres en haut du plateau (faits en or, en cours qui brille),
+ * et « Chapitre réussi ! » quelques secondes quand on passe au suivant, sans arrêter le jeu.
+ */
+export function ChapterMap({ names, current, done }: {
+  names: string[]; current: number; done: { n: number; name: string; next?: string } | null;
+}) {
+  return (
+    <>
+      <ol className="chapmap" aria-label="Chapitres du duel guidé">
+        {names.map((name, i) => (
+          <li key={name} className={i < current ? "is-done" : i === current ? "is-current" : ""} aria-current={i === current ? "step" : undefined}>
+            <i><span>{i < current ? <Check size={15} strokeWidth={3} aria-hidden /> : i + 1}</span></i>
+            <b>{name}</b>
+          </li>
+        ))}
+      </ol>
+      {done && (
+        <div className="chaptoast" role="status" key={done.n}>
+          <Lueur size={46} mood="fier" />
+          <div><b>Chapitre {done.n} réussi !</b>{done.next && <small>Place au chapitre suivant : {done.next}.</small>}</div>
+        </div>
+      )}
+    </>
   );
 }

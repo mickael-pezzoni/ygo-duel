@@ -6,8 +6,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import { lessonById, type Lesson } from "../../tutorial/lessons.ts";
 import { coach, isCommand } from "../../tutorial/coach.ts";
-import { CoachBubble, LessonDone } from "./Coach.tsx";
-import { TutorialPage, inPath, markLessonDone, nextLesson, pathStep, setInPath } from "./Tutorial.tsx";
+import { ChapterMap, CoachBubble, LessonDone } from "./Coach.tsx";
+import { TutorialPage, chapters, markLessonDone, nextLesson } from "./Tutorial.tsx";
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, SeenCard, StartOptions } from "../protocol.ts";
 import { LogPanel, type LogPick } from "./LogPanel.tsx";
@@ -243,7 +243,7 @@ export function App() {
         <Duel
           key={lessonNow ? `lesson-${currentOptions()?.seed}` : "duel"}
           lesson={lessonNow && { lesson: lessonNow, onNext: launchLesson, onRetry: () => launchLesson(lessonNow), onMenu: toSetup,
-            onDuel: () => { setInPath(false); backToSetup(); navigate({ page: "setup" }); } }}
+            onDuel: () => { backToSetup(); navigate({ page: "setup" }); } }}
           manualZones={manualZones}
           state={state}
           respond={respond}
@@ -259,7 +259,7 @@ export function App() {
         />
       )}
       {route.page === "history" && state.status !== "loading" && <HistoryPage navigate={navigate} />}
-      {route.page === "tutorial" && state.status !== "loading" && state.status !== "error" && <TutorialPage onPlay={(l, path) => { setInPath(!!path); launchLesson(l); }} />}
+      {route.page === "tutorial" && state.status !== "loading" && state.status !== "error" && <TutorialPage onPlay={launchLesson} />}
       {route.page === "replay" && <ReplayScreen key={route.token ?? route.id} id={route.id} token={route.token} navigate={navigate} />}
       {route.page === "watch" && <WatchScreen key={route.code} code={route.code} navigate={navigate} />}
       {view !== "decks" && route.page !== "replay" && route.page !== "watch" && <CardZoom cards={state.cards} />}
@@ -647,6 +647,23 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
   const lessonFinished = !!lesson && (lesson.lesson.goal === "win"
     ? state.status === "ended" && !!board && state.result?.winner === board.me
     : stepIdx >= steps.length);
+  // Duel guidé : chapitre en cours (carte des chapitres, bulle) et « Chapitre réussi ! » quand on passe au suivant.
+  const chapterList = useMemo(() => (lesson ? chapters(lesson.lesson) : []), [lesson?.lesson]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chapterIdx = chapterList.reduce((cur, c, i) => (stepIdx >= c.start ? i : cur), -1);
+  const chapter = chapterIdx >= 0
+    ? { n: chapterIdx + 1, name: chapterList[chapterIdx]!.name, start: chapterList[chapterIdx]!.start, end: chapterList[chapterIdx + 1]?.start ?? steps.length }
+    : null;
+  const [chapterDone, setChapterDone] = useState<number | null>(null);
+  const lastChapter = useRef(chapterIdx);
+  useEffect(() => {
+    if (chapterIdx > lastChapter.current && lastChapter.current >= 0) setChapterDone(lastChapter.current);
+    lastChapter.current = chapterIdx;
+  }, [chapterIdx]);
+  useEffect(() => {
+    if (chapterDone === null) return;
+    const id = setTimeout(() => setChapterDone(null), 3200);
+    return () => clearTimeout(id);
+  }, [chapterDone]);
   useEffect(() => { if (lessonFinished && lesson) markLessonDone(lesson.lesson.id); }, [lessonFinished]); // eslint-disable-line react-hooks/exhaustive-deps
   // Tutoriel : une demande de réponse (chaîne) que l'étape n'attend pas passe toute seule, sans distraire.
   const autoPass = !!lesson && mine && request?.type === OcgMessageType.SELECT_CHAIN && !request.forced && !coaching;
@@ -1078,14 +1095,18 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
       {pile && <PileModal board={board} pile={pile} cards={cards} onClose={() => setPile(null)} onHover={setHover} />}
       {state.status === "ended" && state.result && online && <OnlineResult online={online} result={state.result} me={me} />}
       {state.status === "ended" && watch?.result}
+      {chapterList.length > 0 && !(lessonFinished && doneShown) && (
+        <ChapterMap names={chapterList.map((c) => c.name)} current={lessonFinished ? chapterList.length : chapterIdx}
+          done={chapterDone === null ? null : { n: chapterDone + 1, name: chapterList[chapterDone]!.name, next: chapterList[chapterDone + 1]?.name }} />
+      )}
       {lesson && lessonFinished && doneShown && (() => {
         const next = nextLesson(lesson.lesson.id);
-        const path = inPath() ? pathStep(lesson.lesson.id) : null;
-        return <LessonDone title={lesson.lesson.title} next={next?.title} step={path} onNext={() => next && lesson.onNext(next)}
-          onDuel={path && !next ? lesson.onDuel : undefined} onRetry={lesson.onRetry} onMenu={lesson.onMenu} />;
+        return <LessonDone title={lesson.lesson.title} next={next?.title} onNext={() => next && lesson.onNext(next)}
+          onDuel={lesson.lesson.group === "guide" ? lesson.onDuel : undefined} onRetry={lesson.onRetry} onMenu={lesson.onMenu} />;
       })()}
       {lesson && !lessonFinished && step && (explaining || coaching || blocked) && (
-        <CoachBubble lesson={(() => { const p = inPath() ? pathStep(lesson.lesson.id) : null; return p ? `Étape ${p.n}/${p.total} · ${lesson.lesson.title}` : lesson.lesson.title; })()} step={stepIdx} total={steps.length} title={step.title} text={step.text} wrong={wrong}
+        <CoachBubble lesson={chapter ? `Chapitre ${chapter.n} · ${chapter.name}` : lesson.lesson.title}
+          step={chapter ? stepIdx - chapter.start : stepIdx} total={chapter ? chapter.end - chapter.start : steps.length} title={step.title} text={step.text} wrong={wrong}
           dim={openMenu === null}
           anchors={(coaching?.focus ?? []).filter((c) => onBoard(c.location)).map((c) => `[data-ref="${c.controller}-${c.location}-${c.sequence}"]`)}
           targets={[

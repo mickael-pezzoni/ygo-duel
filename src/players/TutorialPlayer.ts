@@ -16,8 +16,15 @@ export interface TutorialScript {
   activate?: number[];
   /** Monstres qu'il invoque normalement pendant son tour. */
   summon?: number[];
+  /** Monstres qu'il pose face verso en Défense pendant son tour. */
+  set?: number[];
   /** Il attaque avec ses monstres pendant son tour. */
   attack?: boolean;
+  /**
+   * Duel guidé (plusieurs tours) : un script par tour (numéro de tour du duel, à partir de 1).
+   * Il remplace le script général pendant ce tour.
+   */
+  turns?: Record<number, Omit<TutorialScript, "turns">>;
 }
 
 export class TutorialPlayer implements Player {
@@ -36,13 +43,15 @@ export class TutorialPlayer implements Player {
   }
 
   respond(req: SelectRequest, view: DuelView): DuelResponse {
-    const s = this.script;
+    const s = this.script.turns ? (this.script.turns[view.turn] ?? {}) : this.script;
     switch (req.type) {
       case OcgMessageType.SELECT_IDLECMD: {
         const act = req.activates.findIndex((c) => this.wants(c.code, s.activate));
         if (act >= 0) { this.used.add(req.activates[act]!.code); return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_ACTIVATE, index: act }; }
         const sum = req.summons.findIndex((c) => this.wants(c.code, s.summon));
         if (sum >= 0) { this.used.add(req.summons[sum]!.code); return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_SUMMON, index: sum }; }
+        const set = req.monster_sets.findIndex((c) => this.wants(c.code, s.set));
+        if (set >= 0) { this.used.add(req.monster_sets[set]!.code); return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.SELECT_MONSTER_SET, index: set }; }
         if (s.attack && req.to_bp) return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.TO_BP, index: null };
         return { type: OcgResponseType.SELECT_IDLECMD, action: SelectIdleCMDAction.TO_EP, index: null };
       }

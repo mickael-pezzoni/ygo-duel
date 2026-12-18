@@ -2680,3 +2680,39 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .sheet__tip .lueur { flex: none; }
 .sheet__tip p { margin: 0; font-size: 12.5px; line-height: 1.4; color: #cfd5e0; }
 .sheet__tip b { color: #f0cd84; font-weight: 600; }
+
+/* Fin du duel guidé. */
+.lessondone .lessondone__more { margin-top: -4px; font-size: 13px; color: #8d93a3; }
+
+/* Duel guidé : carte des chapitres en haut du plateau. */
+.chapmap {
+  /* En haut à droite : le centre est pris par la main adverse, la gauche par ses LP. */
+  position: fixed; top: 12px; right: 16px; z-index: 61; display: flex; margin: 0; padding: 9px 14px 7px; list-style: none; pointer-events: none;
+  background: linear-gradient(180deg, rgba(27,21,48,.94), rgba(18,13,32,.94)); box-shadow: inset 0 0 0 1px rgba(217,173,85,.45), 0 12px 30px rgba(0,0,0,.45);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+  font-family: "Rajdhani", Inter, system-ui, sans-serif;
+}
+.chapmap li { position: relative; display: flex; flex-direction: column; align-items: center; width: 80px; }
+.chapmap li:not(:last-child)::after { content: ""; position: absolute; top: 13px; left: calc(50% + 21px); width: calc(100% - 42px); height: 3px; background: #3a3156; }
+.chapmap li.is-done:not(:last-child)::after { background: linear-gradient(90deg, #c9972f, #f0cd84); }
+.chapmap i {
+  display: grid; place-items: center; width: 28px; height: 28px; transform: rotate(45deg); font-style: normal; font-size: 14px; font-weight: 700;
+  background: #2a2340; box-shadow: inset 0 0 0 2px #4a3f66; color: #8d84a3; transition: background .3s, box-shadow .3s;
+}
+.chapmap i span { display: grid; place-items: center; transform: rotate(-45deg); }
+.chapmap b { margin-top: 7px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #8d84a3; white-space: nowrap; }
+.chapmap li.is-done i { background: linear-gradient(180deg, #f0cd84, #c9972f); box-shadow: none; color: #1a1305; }
+.chapmap li.is-done b { color: #e8d6a8; }
+.chapmap li.is-current i { background: #3b2a12; box-shadow: inset 0 0 0 2px #f0cd84, 0 0 16px rgba(240,205,132,.65); color: #f0cd84; }
+.chapmap li.is-current b { color: #f0cd84; }
+.chaptoast {
+  position: fixed; top: 84px; right: 16px; z-index: 61; display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 10px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(59,42,18,.95), rgba(27,21,48,.95)); box-shadow: inset 0 0 0 1px #f0cd84, 0 0 36px rgba(240,205,132,.3);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  font-family: "Rajdhani", Inter, system-ui, sans-serif; animation: chaptoast 3.2s ease-out both;
+}
+.chaptoast b { display: block; font-size: 21px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #f0cd84; }
+.chaptoast small { display: block; font-family: Inter, system-ui, sans-serif; font-size: 13px; color: #d8d2c4; }
+@keyframes chaptoast { 0% { opacity: 0; transform: translateY(-8px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .chaptoast { animation: none; } }
+@media (max-width: 760px) { .chapmap { right: 8px; padding: 7px 8px 5px; } .chapmap li { width: 52px; } .chapmap b { font-size: 10px; letter-spacing: .02em; } }
