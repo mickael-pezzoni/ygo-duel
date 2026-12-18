@@ -1002,14 +1002,18 @@ export const LESSONS: Lesson[] = [
     goal: "win",
     setup: {
       goFirst: false,
-      lp: [8000, 2300],
-      me: { deck: FILLER, extra: [C.decode], monsters: [C.breaker, C.veiler, C.manEater] },
+      lp: [8000, 2800],
+      me: { deck: [C.blueEyes, ...FILLER], extra: [C.decode], hand: [C.elf], monsters: [C.breaker, C.veiler, C.manEater] },
       opp: { deck: FILLER },
     },
     steps: [
       {
+        title: "Un monstre Lien",
+        text: "**Décodeur Bavard** attend dans votre **Extra Deck** (cadre **bleu**). Sous ses ATK, **LINK-3** : il faut **3 matériels**. Son texte dit lesquels : « 2+ monstres à effet ». Vos trois monstres sur le Terrain sont des monstres à effet.",
+      },
+      {
         title: "Invocation Lien",
-        text: "**Décodeur Bavard** (cadre **bleu**, dans l'Extra Deck) est **Lien-3** : il faut 3 matériels, ici des monstres à effet. Invoquez-le.",
+        text: "Dès que vous avez les matériels sur le Terrain, le jeu propose tout seul le bouton **Invocation Spéciale : Décodeur Bavard**, sous les phases. Cliquez dessus.",
         expect: { special: C.decode },
       },
       {
@@ -1029,16 +1033,26 @@ export const LESSONS: Lesson[] = [
       },
       {
         title: "Les flèches",
-        text: "Un monstre Lien n'a ni Niveau ni DEF, mais des **flèches**. Il se place dans une **Zone Monstre Extra**, au centre : vos prochains monstres de l'Extra Deck iront dans les zones qu'il pointe. Passez en **BP**.",
+        text: "Un monstre Lien n'a ni Niveau ni DEF, mais des **flèches** sur son cadre. Il se place dans une **Zone Monstre Extra**, au centre. Ses flèches désignent des zones : beaucoup d'effets Lien parlent des monstres qu'il **pointe**. Décodeur Bavard gagne **500 ATK** pour chacun.",
+      },
+      {
+        title: "Pointer un monstre",
+        text: "Invoquez **Elfe Mystique** : elle arrive dans une zone sous une flèche de Décodeur Bavard, qui passe à **2800 ATK**.",
+        expect: { summon: C.elf },
+      },
+      {
+        title: "En route pour la bataille",
+        text: "Passez en **BP**.",
         expect: { phase: "bp" },
       },
       {
         title: "Attaque directe",
-        text: "Attaquez avec **Décodeur Bavard**, **2300 ATK**.",
+        text: "Attaquez avec **Décodeur Bavard**, **2800 ATK**.",
         expect: { attack: C.decode },
       },
     ],
   },
+
 ];
 
 export function lessonById(id: string): Lesson | undefined {
