@@ -831,7 +831,8 @@ select {
   filter: drop-shadow(0 3px 10px rgba(0,0,0,.7));
 }
 
-.vs { display: grid; grid-template-columns: 1fr 90px 1fr; align-items: center; width: 100%; }
+/* Colonnes de largeur fixe (minmax 0) : un nom de deck long ne doit pas élargir son bloc. */
+.vs { display: grid; grid-template-columns: minmax(0, 1fr) 90px minmax(0, 1fr); align-items: stretch; width: 100%; }
 .vs__mid { display: grid; place-items: center; }
 .vs__mid span {
   font-size: 54px; font-weight: 900; font-style: italic; letter-spacing: -.04em;
@@ -843,7 +844,7 @@ select {
 
 .vs__side {
   --tint: 79,179,255;
-  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 14px 18px;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 14px 18px; min-width: 0;
   border-radius: 18px; position: relative;
   background: linear-gradient(180deg, rgba(var(--tint),.10), rgba(10,14,22,.75) 45%);
   border: 1px solid rgba(var(--tint),.35);
@@ -910,7 +911,7 @@ select {
 .setup .setup__note { text-align: center; }
 
 @media (max-width: 760px) {
-  .vs { grid-template-columns: 1fr; gap: 6px; }
+  .vs { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .vs__mid span { font-size: 36px; }
   .vs__fan { width: 220px; height: 170px; }
   .vs__card { width: 92px; margin-left: -46px; }
@@ -1915,7 +1916,8 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .admin__requests h3 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; font-size: 14px; color: #f3d48a; }
 .admin__row--request .btn { flex: none; }
 .account__avatar--pending { background: radial-gradient(circle at 35% 30%, #cfd8e3, #6f7d8f); }
-.vs__counts:empty { display: none; }
+/* Vide : garde sa place, pour que le bloc ne change pas de hauteur. */
+.vs__counts:empty { visibility: hidden; }
 /* Petits écrans : le haut tient sur une ligne (sous-titre du logo et libellés du compte masqués). */
 @media (max-width: 720px) {
   .logo small, .account__label, .account__btn .account__email { display: none; }
