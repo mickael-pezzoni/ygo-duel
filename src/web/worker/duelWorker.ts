@@ -24,6 +24,8 @@ import { createRng } from "../../players/rng.ts";
 import type { BoardState, CardMeta, FxEvent, CatalogCard, DeckChoice, DeckInfo, FromWorker, LogEntry, SeenCard, SideState, StartOptions, ToWorker } from "../protocol.ts";
 import { HUMAN_REQUEST_TYPES } from "../requests.ts";
 import type { RulesId } from "../formats.ts";
+import { lessonById, lessonCodes, lessonDuel } from "../../tutorial/lessons.ts";
+import { TutorialPlayer } from "../../players/TutorialPlayer.ts";
 
 const BASE = `${import.meta.env.BASE_URL}data/`;
 
@@ -156,6 +158,13 @@ async function handle(msg: ToWorker) {
 /** Vérifie les decks et récupère les scripts manquants avant de lancer le duel. */
 async function prepareAndStart(options: StartOptions, replay: DuelResponse[]) {
   const res = resources!;
+  if (options.tutorial) {
+    const lesson = lessonById(options.tutorial);
+    if (!lesson?.setup) { post({ type: "startError", message: `Leçon inconnue : ${options.tutorial}` }); return; }
+    await ensureScripts(lessonCodes(lesson));
+    start(options, replay);
+    return;
+  }
   const problems: string[] = [];
   for (const deck of [options.myDeck, options.oppDeck]) {
     const unknown = [...new Set([...deck.main, ...deck.extra])].filter((code) => !res.cards.get(code));
@@ -233,12 +242,19 @@ function start(options: StartOptions, replay: DuelResponse[]) {
 /** Duel prêt à jouer (le moteur n'a encore rien fait). */
 function createGame(options: StartOptions, replay: DuelResponse[]): Game {
   const res = resources!;
-  const deckOf = (deck: DeckChoice) => ({ main: deck.main, extra: deck.extra, side: [] });
+  const deckOf = (deck: { main: number[]; extra: number[] }) => ({ main: deck.main, extra: deck.extra, side: [] });
   // Le joueur 0 du moteur commence toujours.
-  const me: 0 | 1 = options.goFirst ? 0 : 1;
-  const decks = me === 0
-    ? [deckOf(options.myDeck), deckOf(options.oppDeck)] as const
-    : [deckOf(options.oppDeck), deckOf(options.myDeck)] as const;
+  const lesson = options.tutorial ? lessonById(options.tutorial) : undefined;
+  const me: 0 | 1 = (lesson?.setup ? lesson.setup.goFirst : options.goFirst) ? 0 : 1;
+  // Leçon du tutoriel : situation préparée (decks dans l'ordre, cartes déjà en main et sur le terrain).
+  const prepared = lesson?.setup ? lessonDuel(lesson, me) : null;
+  const decks = prepared
+    ? [deckOf(prepared.decks[0]), deckOf(prepared.decks[1])] as const
+    : me === 0
+      ? [deckOf(options.myDeck), deckOf(options.oppDeck)] as const
+      : [deckOf(options.oppDeck), deckOf(options.myDeck)] as const;
+  const lessonLp = lesson?.setup?.lp;
+  const startingLP: [number, number] | undefined = lessonLp && (me === 0 ? [lessonLp[0], lessonLp[1]] : [lessonLp[1], lessonLp[0]]);
 
   const rng = createRng(options.seed);
   const u64 = () => (BigInt(Math.floor(rng() * 2 ** 32)) << 32n) | BigInt(Math.floor(rng() * 2 ** 32)) | 1n;
@@ -248,11 +264,13 @@ function createGame(options: StartOptions, replay: DuelResponse[]): Game {
     id: ++gameCounter,
     options,
     me,
-    ai: createPlayer(options.ai, options.seed ^ 0x2222, res.knowledge, res.engine, { evaluator: options.aiEvaluator ?? "learned" }),
+    ai: lesson?.setup
+      ? new TutorialPlayer(lesson.setup.opponent ?? {}, createPlayer("heuristic", options.seed ^ 0x2222, res.knowledge))
+      : createPlayer(options.ai, options.seed ^ 0x2222, res.knowledge, res.engine, { evaluator: options.aiEvaluator ?? "learned" }),
     autopilot: new RandomPlayer({ name: "auto", rng: createRng(options.seed ^ 0x3333), catalog: () => res.knowledge.catalog() }),
     log: [],
     fx: [],
-    fxt: new FxTranslator(viewer),
+    fxt: new FxTranslator(viewer, startingLP),
     sentCards: new Set(),
     replay: [...replay],
     resuming: replay.length > 0,
@@ -270,6 +288,7 @@ function createGame(options: StartOptions, replay: DuelResponse[]): Game {
     seed: [u64(), u64(), u64(), u64()],
     flags: RULE_FLAGS[options.rules ?? "MR5"],
     decks: [decks[0], decks[1]],
+    ...(prepared ? { placements: prepared.placements, shuffleDecks: false, startingHand: 0, startingLP } : {}),
     cardReader: res.cards.cardReader,
     scriptReader: res.scripts.scriptReader,
     onLog: (type, text) => console.warn(`[ocgcore ${type}] ${text}`),

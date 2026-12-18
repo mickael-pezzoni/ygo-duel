@@ -228,6 +228,7 @@ export function useDuel() {
     saved.current = { options, responses: replay ? [...replay] : [] };
     // En ligne, c'est le serveur qui garde la partie (reprise : tous les coups sont renvoyés).
     // Spectateur : rien à garder (et surtout pas effacer le duel contre l'IA sauvegardé).
+    // Leçon du tutoriel : gardée aussi (/tutoriel/<id> la reprend au même endroit).
     if (options.online?.watch) { /* rien */ } else if (options.online) clearSavedDuel(); else storeDuel(saved.current);
     if (!options.online) { onMove.current = null; onEnd.current = null; }
     generation.current++;

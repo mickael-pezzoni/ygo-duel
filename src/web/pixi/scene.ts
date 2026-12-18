@@ -69,6 +69,8 @@ export interface SceneProps {
   openMenu: string | null;
   /** Main tactile : cartes plus grandes. */
   coarse: boolean;
+  /** Tutoriel : cartes mises en lumière (le reste du plateau est assombri). */
+  spotlight?: ReadonlySet<string>;
 }
 
 const KIND_COLORS: Record<CardKind, number> = {
@@ -273,7 +275,7 @@ export class CardNode extends Container {
   faceDown = false;
   defense = false;
   meta: CardMeta | undefined;
-  state: "" | "actionable" | "selectable" | "selected" = "";
+  state: "" | "actionable" | "selectable" | "selected" | "spot" = "";
   /** Position voulue (la carte y glisse) ; hover : soulevée. */
   target = { x: 0, y: 0, scale: 1, rotation: 0 };
   /** Animations qui la cachent (elle n'est pas encore « arrivée »). */
@@ -466,7 +468,8 @@ export class CardNode extends Container {
     if (state === this.state && !mine) return;
     this.state = state;
     this.outline.clear();
-    const color = state === "actionable" ? COLORS.good : state === "selectable" ? COLORS.warn : state === "selected" ? COLORS.accent : 0;
+    const color = state === "actionable" ? COLORS.good : state === "selectable" ? COLORS.warn : state === "selected" ? COLORS.accent
+      : state === "spot" ? COLORS.gold : 0;
     if (color) {
       this.outline.roundRect(-this.cw / 2 - 1.5, -this.ch / 2 - 1.5, this.cw + 3, this.ch + 3, this.cw * 0.06).stroke({ width: 2.5, color });
       this.glow.tint = color;
@@ -743,6 +746,8 @@ export class BoardScene {
   readonly standLayer = new Container();
   readonly fxLayer = new Container();
   readonly topLayer = new Container();
+  /** Voile sombre du tutoriel : sous les cartes mises en lumière, au-dessus du reste. */
+  readonly spotDim = new Graphics().rect(-20000, -20000, 40000, 40000).fill({ color: 0x04060c, alpha: 0.62 });
   layout: Layout | null = null;
   props: SceneProps | null = null;
   readonly nodes = new Map<string, CardNode>();
@@ -773,6 +778,10 @@ export class BoardScene {
     this.root.addChild(this.world, this.topLayer);
     this.highlight.addChild(this.freeGfx, this.chosenGfx, this.dropGfx);
     this.cardLayer.sortableChildren = true;
+    this.spotDim.zIndex = 999;
+    this.spotDim.visible = false;
+    this.spotDim.eventMode = "none";
+    this.cardLayer.addChild(this.spotDim);
     this.offTheme = onMatTheme((t) => { this.theme = t; this.makeEmbers(); });
     this.offQuality = onQuality(() => this.applyQuality());
   }
@@ -911,6 +920,7 @@ export class BoardScene {
   update(props: SceneProps) {
     const prev = this.props;
     this.props = props;
+    this.spotDim.visible = !!props.spotlight?.size;
     if (!this.layout || !prev || prev.coarse !== props.coarse || prev.board.me !== props.board.me) return this.rebuild();
     // Mains et Zones Monstre Extra suivent l'état ; le tapis et les zones ne changent qu'avec la taille.
     const next = computeLayout(this.size.w, this.size.h, props.board, props.coarse, this.size.phaseH);
@@ -1169,7 +1179,7 @@ export class BoardScene {
       n.zIndex = w.z + (w.at ? Math.round(c.y / 10) : 0);
       if (fresh) { n.position.set(c.x, c.y); n.scale.set(scale); n.rotation = w.rotation ?? 0; }
       const owner = Number(key.replace("pile:", "").split(/[:-]/)[0]);
-      const state = props.selectable.get(key) ?? (props.actionable.has(key) ? "actionable" : "");
+      const state = props.spotlight?.has(key) ? "spot" : props.selectable.get(key) ?? (props.actionable.has(key) ? "actionable" : "");
       n.setState(state, owner === me);
       if (key.startsWith("pile:")) n.setStack(w.count ?? 0, !!w.card.code);
     }
@@ -1278,6 +1288,8 @@ export class BoardScene {
         rotation = 0;
         n.zIndex = 500;
       } else if (n.zIndex >= 500) n.zIndex = 100 + Number(key.split(":")[2]);
+      // Tutoriel : la carte montrée passe au-dessus du voile sombre.
+      if (this.props?.spotlight?.has(key)) n.zIndex += 1000;
       n.x += (x - n.x) * f;
       n.y += (y - n.y) * f;
       n.rotation += (rotation - n.rotation) * f;

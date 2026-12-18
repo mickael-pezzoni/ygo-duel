@@ -27,7 +27,7 @@ function zoneLabel(location: number, mine: boolean): string {
   return name.startsWith("cartes") || name.startsWith("matériels") ? `Vos ${name}` : `Votre ${name}`;
 }
 
-export function PickModal({ request, title, options, picked, selection, cards, extra, onPick, onRespond, onHover }: {
+export function PickModal({ request, title, options, picked, selection, cards, extra, coach, onPick, onRespond, onHover }: {
   request: SelectRequest;
   title: string;
   options: Option[];
@@ -37,6 +37,8 @@ export function PickModal({ request, title, options, picked, selection, cards, e
   cards: CardIndex;
   /** Texte sous une carte (valeur pour une somme…). */
   extra?: (i: number) => ReactNode;
+  /** Tutoriel : la carte attendue (elle brille, les autres s'effacent). */
+  coach?: (i: number) => boolean;
   onPick(i: number): void;
   onRespond(r: DuelResponse): void;
   onHover(code: number | null): void;
@@ -100,7 +102,7 @@ export function PickModal({ request, title, options, picked, selection, cards, e
                   const c = options[i]!;
                   const on = picked(i);
                   return (
-                    <div key={i} className="pickmodal__item">
+                    <div key={i} className={`pickmodal__item ${coach ? (coach(i) ? "pickmodal__item--coach" : "pickmodal__item--muted") : ""}`}>
                       <CardView card={{ code: c.code, position: OcgPosition.FACEUP_ATTACK, attack: 0, defense: 0, level: 0 }} cards={cards}
                         className={on ? "is-selected" : "is-selectable"} onClick={() => onPick(i)} onHover={onHover} />
                       <span className="pickmodal__name" title={cards.get(c.code)?.name}>{cards.get(c.code)?.name ?? `#${c.code}`}</span>

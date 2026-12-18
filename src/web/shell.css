@@ -590,3 +590,180 @@
   .livelist__item { grid-template-columns: 1fr auto; }
   .livelist__item .publist__meta { grid-column: 1; }
 }
+
+/* ---------- Tutoriel ---------- */
+.tuto { flex: 1; min-height: 0; overflow: auto; width: 100%; box-sizing: border-box; padding: 40px 32px 56px; }
+.tuto__in { max-width: 1520px; margin: 0 auto; }
+.tuto__eyebrow { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+.tuto__title { margin: 4px 0 6px; font-family: var(--display); font-size: 40px; font-weight: 600; color: #f3e7c6; }
+.tuto__lead { margin: 0 0 18px; color: var(--soft); }
+.tuto__h { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin: 30px 0 14px; font-family: var(--display); font-size: 22px; font-weight: 600; color: #f3e7c6; }
+.tuto__h span { font-family: Inter, system-ui, sans-serif; font-size: 13px; font-weight: 400; color: var(--faint); }
+/* Les bases : cinq leçons côte à côte, dans l'ordre. */
+.tuto__lessons { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.tlesson {
+  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 0 0 16px; border-radius: 16px; overflow: hidden;
+  text-align: left; cursor: pointer; color: #e8ecf3; background: var(--surface); border: 1px solid var(--edge); transition: border-color .15s, transform .15s;
+}
+.tlesson:not(:disabled):hover { border-color: var(--edge-2); transform: translateY(-3px); }
+.tlesson:disabled { cursor: default; }
+.tlesson:disabled .tlesson__art img { filter: grayscale(.6) brightness(.6); }
+.tlesson.is-next { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(217,173,85,.3), 0 0 32px rgba(217,173,85,.14); }
+.tlesson__art {
+  position: relative; display: grid; place-items: center; height: 190px;
+  background: radial-gradient(ellipse 70% 80% at 50% 60%, rgba(217,173,85,.13), transparent 70%), var(--surface-2); border-bottom: 1px solid var(--edge);
+}
+.tlesson__card { width: 112px; height: 164px; object-fit: cover; border-radius: 6px; box-shadow: 0 10px 24px rgba(0,0,0,.6); transform: rotate(-3deg); transition: transform .2s; }
+.tlesson:not(:disabled):hover .tlesson__card { transform: rotate(0) scale(1.04); }
+/* Deux cartes qui se chevauchent (Magies et Pièges) : la seconde glisse derrière, et s'écarte au survol. */
+.tlesson__stack { position: relative; display: grid; }
+.tlesson__stack > * { grid-area: 1 / 1; }
+.tlesson__card--back { transform: translateX(-14px) rotate(-9deg); filter: brightness(.85); }
+.tlesson__card--front { transform: translateX(30px) rotate(4deg); }
+.tlesson:not(:disabled):hover .tlesson__card--back { transform: translateX(-20px) rotate(-11deg); }
+/* Chaîne (Les chaînes) : maillons en escalier, chacun avec son numéro, reliés par un trait doré. */
+.tlesson__chain { position: relative; width: 170px; height: 164px; }
+.tlesson__link {
+  position: absolute; left: calc(var(--i) * 36px); top: calc((2 - var(--i)) * 18px); width: 84px; transition: transform .2s;
+  transform: rotate(calc(-6deg + var(--i) * 4deg));
+}
+.tlesson__link img { display: block; width: 100%; aspect-ratio: 59 / 86; object-fit: cover; border-radius: 5px; box-shadow: 0 8px 18px rgba(0,0,0,.6); }
+.tlesson__link b {
+  position: absolute; left: 50%; bottom: -10px; display: grid; place-items: center; width: 24px; height: 24px; transform: translateX(-50%) rotate(45deg);
+  background: linear-gradient(180deg, var(--gold-hi), var(--gold-deep)); color: var(--on-gold); font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.5);
+}
+.tlesson__link b i { font-style: normal; font-weight: 700; transform: rotate(-45deg); }
+/* Le trait qui relie un maillon au précédent. */
+.tlesson__link + .tlesson__link::before {
+  content: ""; position: absolute; left: -2px; bottom: 2px; width: 40px; height: 3px; z-index: -1; transform: rotate(-26deg); transform-origin: right;
+  background: var(--gold); border-radius: 2px;
+}
+.tlesson:not(:disabled):hover .tlesson__link { transform: rotate(calc(-6deg + var(--i) * 4deg)) translateY(calc(var(--i) * -4px)); }
+.tlesson:not(:disabled):hover .tlesson__card--front { transform: translateX(36px) rotate(5deg) scale(1.04); }
+.tlesson__n {
+  position: absolute; top: 12px; left: 12px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: rgba(10,13,20,.85); border: 1px solid var(--edge-2); color: var(--soft); font-weight: 700;
+}
+.tlesson.is-next .tlesson__n { border-color: var(--gold); color: var(--gold); }
+.tlesson.is-done .tlesson__n { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.tlesson__text { display: flex; flex-direction: column; gap: 3px; padding: 0 16px; min-width: 0; }
+.tlesson__text b { color: #f3e7c6; font-size: 15px; }
+.tlesson__text small { color: var(--faint); font-size: 13px; }
+.tlesson:disabled .tlesson__text b { color: var(--soft); }
+.tlesson__time { display: flex; align-items: center; gap: 5px; margin-top: auto; padding: 0 16px; font-size: 12px; color: var(--faint); }
+.tlesson.is-next .tlesson__time { color: var(--gold); }
+/* Par type de carte : grille. */
+.tuto__types { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+.ttype {
+  display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: 14px; text-align: left; cursor: pointer; color: #e8ecf3;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c) 16%, var(--surface)), var(--surface) 60%);
+  border: 1px solid var(--edge); box-shadow: inset 3px 0 0 var(--c); transition: border-color .15s, transform .15s;
+}
+.ttype:not(:disabled):hover { border-color: var(--edge-2); transform: translateY(-2px); }
+.ttype:disabled { cursor: default; }
+.ttype:disabled .ttype__card { filter: grayscale(.6) brightness(.7); }
+.ttype__card { flex: none; width: 78px; height: 114px; object-fit: cover; border-radius: 5px; box-shadow: 0 6px 16px rgba(0,0,0,.5); transform: rotate(-3deg); }
+.ttype__text { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.ttype__icon { display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 4px; border-radius: 6px; background: var(--c); color: #fff; font-size: 13px; }
+.ttype__text b { display: flex; align-items: center; gap: 6px; font-family: var(--display); font-size: 18px; font-weight: 600; color: #f3e7c6; }
+.ttype__text b svg { color: var(--gold); }
+.ttype__text small { color: var(--soft); font-size: 12.5px; }
+.ttype__text em { margin-top: 4px; font-style: normal; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+/* Type à plusieurs mini-leçons (Magie) : au survol, la carte s'ouvre en éventail sur ses styles, dans la tuile. */
+.ttype--group { position: relative; overflow: hidden; }
+.ttype--group .ttype__card, .ttype--group .ttype__text { transition: opacity .25s, transform .3s, filter .25s; }
+.tfan {
+  position: absolute; inset: 14px 22px 12px 22px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 56px)); justify-content: center;
+  align-content: center; gap: 8px 6px; pointer-events: none;
+}
+.tfan__item {
+  position: relative; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; opacity: 0;
+  /* Chaque carte part de la carte de la tuile (à gauche) et glisse à sa place, l'une après l'autre. */
+  transform: translateX(calc(var(--i) * -100% - var(--i) * 6px)) rotate(-8deg) scale(.7);
+  transition: transform .38s cubic-bezier(.2,.9,.3,1.15), opacity .2s; transition-delay: calc(var(--i) * 45ms);
+}
+.tfan__item img { display: block; width: 100%; aspect-ratio: 59 / 86; object-fit: cover; border-radius: 4px; box-shadow: 0 6px 14px rgba(0,0,0,.55); transition: transform .18s, box-shadow .18s; }
+.tfan__item:hover img, .tfan__item:focus-visible img { transform: translateY(-5px) scale(1.06); box-shadow: 0 10px 20px rgba(0,0,0,.6), 0 0 0 2px var(--gold); }
+.tfan__item:focus-visible { outline: none; }
+.tfan__done { position: absolute; top: -5px; right: -5px; padding: 2px; border-radius: 50%; background: var(--gold); color: var(--on-gold); }
+.tfan__caption {
+  grid-column: 1 / -1; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; gap: 1px; min-width: 0; opacity: 0; transition: opacity .25s .15s;
+  /* Hauteur fixe (titre sur 1 ligne + 2 lignes de texte) : un texte plus long ne fait pas bouger les cartes. */
+  height: calc(14px * 1.2 + 2 * 13px * 1.2 + 2px); font-size: 13px; line-height: 1.2; color: var(--soft); text-align: center;
+}
+.tfan__caption b { max-width: 100%; color: var(--gold-hi); font-size: 14px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
+.ttype--group:is(:hover, :focus-within, .is-open) .tfan__caption { opacity: 1; }
+.ttype--group:is(:hover, :focus-within, .is-open) .tfan { pointer-events: auto; }
+.ttype--group:is(:hover, :focus-within, .is-open) .tfan__item { opacity: 1; transform: none; }
+.ttype--group:is(:hover, :focus-within, .is-open) .ttype__card { opacity: 0; transform: rotate(-3deg) scale(.85); }
+.ttype--group:is(:hover, :focus-within, .is-open) .ttype__text { opacity: 0; transform: translateX(16px); }
+.ttype--group:is(:hover, :focus-within, .is-open) { filter: none; box-shadow: inset 0 0 0 1px var(--c), inset 4px 0 0 var(--c), inset 0 0 50px color-mix(in srgb, var(--c) 20%, transparent); }
+
+/* ---------- Tutoriel au style HUD (comme l'accueil) : coins coupés, coins dorés, titres en capitales ---------- */
+.tuto__eyebrow { font-size: 14px; font-weight: 700; letter-spacing: .3em; }
+.tuto__title { text-shadow: 0 2px 18px rgba(var(--glow),.25); }
+.tuto__lead { font-size: 18px; }
+.tuto__h span { font-family: "Rajdhani", system-ui, sans-serif; font-size: 15px; font-weight: 500; letter-spacing: .02em; text-transform: none; }
+.tlesson, .ttype {
+  --cut: 18px; border: 0; border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+}
+.tlesson { background: linear-gradient(180deg, var(--surface-2), var(--surface)); box-shadow: inset 0 0 0 1px var(--edge); transition: filter .15s, transform .15s, box-shadow .15s; }
+.tlesson::before, .tlesson::after, .ttype::before, .ttype::after {
+  content: ""; position: absolute; z-index: 2; width: 12px; height: 12px; border: solid var(--gold); pointer-events: none; opacity: .85;
+}
+.tlesson::before, .ttype::before { top: 6px; left: 6px; border-width: 2px 0 0 2px; }
+.tlesson::after, .ttype::after { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; }
+.ttype { position: relative; }
+.tlesson:not(:disabled):hover, .ttype:not(:disabled):hover {
+  border-color: transparent; filter: brightness(1.12); box-shadow: inset 0 0 0 1px var(--edge-2), inset 0 -3px 0 var(--gold);
+}
+.tlesson.is-next { box-shadow: inset 0 0 0 1px rgba(var(--glow),.55), inset 0 0 48px rgba(var(--glow),.12); }
+.tlesson.is-next::before, .tlesson.is-next::after { width: 18px; height: 18px; opacity: 1; border-color: var(--gold-hi); }
+.tlesson__art { background: radial-gradient(ellipse 70% 80% at 50% 60%, rgba(var(--glow),.16), transparent 70%), rgba(0,0,0,.18); border-bottom: 1px solid var(--edge); }
+.tlesson__n {
+  top: 16px; left: 18px; width: 34px; height: 30px; border: 0; border-radius: 0;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); background: var(--edge-2); color: #f4ecd8; font-size: 17px;
+}
+.tlesson.is-next .tlesson__n { background: rgba(var(--glow),.25); color: var(--gold-hi); }
+.tlesson.is-done .tlesson__n { background: linear-gradient(180deg, var(--gold-hi), var(--gold-deep)); color: var(--on-gold); }
+.tlesson__text b { font-size: 19px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; line-height: 1.15; color: #f4ecd8; }
+.tlesson__text small { font-size: 15px; color: var(--soft); }
+.tlesson__time { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.tlesson.is-next .tlesson__time { color: var(--gold-hi); }
+.ttype { box-shadow: inset 0 0 0 1px var(--edge), inset 4px 0 0 var(--c); background: linear-gradient(135deg, color-mix(in srgb, var(--c) 18%, var(--surface-2)), var(--surface) 65%); }
+.ttype:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--edge-2), inset 4px 0 0 var(--c), inset 0 -3px 0 var(--gold); }
+.ttype__icon { border-radius: 0; clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); width: 28px; }
+.ttype__text b { font-family: inherit; font-size: 22px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #f4ecd8; }
+.ttype__text small { font-size: 15px; }
+.ttype__text em { font-size: 13px; font-weight: 700; letter-spacing: .16em; }
+
+
+/* ---------- Parcours guidé : grande bannière au-dessus des leçons ---------- */
+.tpath {
+  --cut: 22px; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 22px 28px;
+  margin-top: 26px; padding: 22px 30px; color: #e8ecf3;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+  background: radial-gradient(ellipse 50% 120% at 8% 50%, rgba(var(--glow),.22), transparent 70%), linear-gradient(135deg, var(--surface-2), var(--surface) 70%);
+  box-shadow: inset 0 0 0 1px rgba(var(--glow),.5), inset 0 0 60px rgba(var(--glow),.1);
+}
+.tpath::before, .tpath::after { content: ""; position: absolute; width: 18px; height: 18px; border: solid var(--gold-hi); pointer-events: none; }
+.tpath::before { top: 7px; left: 7px; border-width: 2px 0 0 2px; }
+.tpath::after { bottom: 7px; right: 7px; border-width: 0 2px 2px 0; }
+.tpath__card { width: 96px; height: 140px; object-fit: cover; border-radius: 5px; box-shadow: 0 10px 24px rgba(0,0,0,.6), 0 0 0 1px rgba(var(--glow),.4); transform: rotate(-4deg); }
+.tpath__text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tpath__text b { font-size: 24px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #f4ecd8; }
+.tpath__text small { max-width: 70ch; font-size: 16px; color: var(--soft); }
+.tpath__text em { font-style: normal; font-weight: 700; color: var(--gold-hi); }
+/* Les chapitres du duel guidé, en losanges reliés. */
+.tpath__map { display: flex; flex-wrap: wrap; gap: 8px 0; margin: 8px 0 0; padding: 0; list-style: none; }
+.tpath__map li { position: relative; display: flex; align-items: center; gap: 8px; padding-right: 30px; font-size: 14px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+.tpath__map li:not(:last-child)::after { content: ""; position: absolute; right: 7px; width: 16px; height: 2px; background: rgba(var(--glow),.45); }
+.tpath__map i { display: grid; place-items: center; width: 24px; height: 24px; font-style: normal; font-size: 13px; color: var(--gold-hi); background: rgba(var(--glow),.12); box-shadow: inset 0 0 0 1.5px rgba(var(--glow),.6); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.tpath.is-done .tpath__map i { background: linear-gradient(180deg, var(--gold-hi), var(--gold-deep)); color: var(--on-gold); box-shadow: none; }
+.tpath__go { padding-inline: 28px; font-size: 18px; white-space: nowrap; }
+@media (max-width: 760px) {
+  .tpath { grid-template-columns: auto minmax(0, 1fr); padding: 18px; }
+  .tpath__card { width: 70px; height: 102px; }
+  .tpath__go { grid-column: 1 / -1; }
+}

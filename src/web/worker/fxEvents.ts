@@ -59,8 +59,8 @@ export class FxTranslator {
   private readonly grave: [number[], number[]] = [[], []];
 
   /** me : le joueur humain (seules les cartes qu'on lui montre sont révélées à l'écran). */
-  constructor(private readonly me: number, startingLP = 8000) {
-    this.lp = [startingLP, startingLP];
+  constructor(private readonly me: number, startingLP: number | [number, number] = 8000) {
+    this.lp = typeof startingLP === "object" ? [startingLP[0], startingLP[1]] : [startingLP, startingLP];
   }
 
   /** Tient à jour les LP et le Cimetière vus par l'animation. */

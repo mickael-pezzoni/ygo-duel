@@ -956,6 +956,10 @@ select {
 .pickmodal__item { width: var(--cw); display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .pickmodal__item .card { width: var(--cw); height: var(--ch); cursor: pointer; transition: transform .12s; }
 .pickmodal__item .card:hover { transform: translateY(-4px) scale(1.04); }
+/* Tutoriel : la carte attendue brille, les autres s'effacent. */
+.pickmodal__item--coach .card { box-shadow: 0 0 0 2px #d9ad55, 0 0 22px rgba(217,173,85,.7); animation: coach-pulse-card 1.4s ease-in-out infinite; }
+@keyframes coach-pulse-card { 50% { box-shadow: 0 0 0 2px #f0cd84, 0 0 34px rgba(217,173,85,.95); } }
+.pickmodal__item--muted { opacity: .35; filter: grayscale(.5); }
 .pickmodal__name { font-size: 11px; color: #c9d4e4; text-align: center; line-height: 1.2; max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pickmodal__value { font-size: 11px; font-weight: 800; color: #1a1205; background: #e0b04f; border-radius: 999px; padding: 0 7px; }
 .pickmodal__foot { display: flex; justify-content: center; gap: 10px; padding: 10px; border-top: 1px solid #24324d; }
@@ -2621,3 +2625,99 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
   .lpclock--danger.is-running .lpclock__time, .lpcorner .lp.lp--hurry { animation: none; }
   .lpcorner .lp.lp--hurry { --edge: #ff4d4d; }
 }
+
+/* ---------- Tutoriel : bulle d'aide sur le plateau ---------- */
+.coach { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.coach__dim { position: absolute; inset: 0; }
+.coach__rings { position: absolute; inset: 0; overflow: visible; }
+.coach__ring {
+  fill: none; stroke: #d9ad55; stroke-width: 2.5; stroke-linejoin: round;
+  filter: drop-shadow(0 0 6px rgba(217,173,85,.7)); animation: coach-pulse 1.4s ease-in-out infinite;
+}
+@keyframes coach-pulse { 50% { filter: drop-shadow(0 0 14px rgba(217,173,85,.95)); stroke: #f0cd84; } }
+.coach__bubble {
+  position: absolute; width: min(440px, calc(100vw - 24px)); padding: 15px 18px 13px; border-radius: 14px; pointer-events: auto;
+  background: linear-gradient(180deg, #151b29, #0e1320); border: 1px solid rgba(217,173,85,.55); color: #e8e3d6;
+  font: 14px/1.5 Inter, system-ui, sans-serif; box-shadow: 0 18px 40px rgba(0,0,0,.55); animation: coach-in .25s ease-out;
+}
+@keyframes coach-in { from { opacity: 0; transform: translateY(6px); } }
+.coach__bubble--wrong { animation: coach-shake .4s; border-color: #e0795b; }
+@keyframes coach-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.coach__bubble::after {
+  content: ""; position: absolute; left: calc(var(--arrow-x) - 8px); width: 16px; height: 16px; background: #0e1320; transform: rotate(45deg);
+}
+.coach__bubble--down::after { bottom: -9px; border-right: 1px solid rgba(217,173,85,.55); border-bottom: 1px solid rgba(217,173,85,.55); }
+.coach__bubble--up::after { top: -9px; background: #151b29; border-left: 1px solid rgba(217,173,85,.55); border-top: 1px solid rgba(217,173,85,.55); }
+.coach__bubble:not(.coach__bubble--up):not(.coach__bubble--down)::after { display: none; }
+.coach__eyebrow { margin-bottom: 6px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #d9ad55; }
+/* Lueur, la mascotte, à gauche du texte de la bulle. */
+.coach__bubble { padding-left: 86px; min-height: 96px; }
+.coach__lueur { position: absolute; left: 14px; top: 14px; filter: drop-shadow(0 0 10px rgba(240,205,132,.35)); }
+.coach__bubble--wrong .coach__lueur { filter: drop-shadow(0 0 10px rgba(224,121,91,.45)); }
+.coach__bubble h4 { margin: 0 0 6px; font-family: "Cinzel Variable", "Cinzel", Georgia, serif; font-size: 18px; font-weight: 600; color: #f3e7c6; }
+.coach__bubble p { margin: 0 0 10px; color: #c9c3b5; }
+.coach__bubble b { color: #f3e7c6; }
+.coach__foot { display: flex; align-items: center; gap: 12px; }
+.coach__dots { display: flex; align-items: center; gap: 4px; margin-right: auto; }
+.coach__dots span { margin-left: 4px; white-space: nowrap; font-size: 11px; font-weight: 600; color: #8d93a3; }
+.coach__dots i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #3a4257; }
+.coach__dots i.on { background: #d9ad55; }
+.coach__quit { all: unset; display: flex; white-space: nowrap; align-items: center; gap: 4px; cursor: pointer; font-size: 12px; color: #8d93a3; }
+.coach__quit:hover { color: #e8e3d6; }
+.coach__next { display: flex; align-items: center; gap: 6px; background: #d9ad55; border-color: #d9ad55; color: #0a0d14; }
+.coach__next:hover { background: #f0cd84; border-color: #f0cd84; }
+.lessondone .lessondone__icon { color: #d9ad55; }
+.lessondone .prompt__buttons { flex-wrap: wrap; justify-content: center; }
+
+/* Tutoriel : carte mise en lumière par le plateau, le reste de l'interface s'efface aussi. */
+.app:has(.coach--spot) :is(.topbar, .lpcorner, .pxboard__phase, .jl__bar, .decisionbar) { filter: brightness(.38); transition: filter .2s; }
+
+/* Astuce de Lueur (la mascotte) en bas de la fiche de carte : comment se joue ce genre de carte. */
+.sheet__tip {
+  display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 7px 10px 7px 6px; border-radius: 10px;
+  background: rgba(240,205,132,.07); border: 1px solid rgba(240,205,132,.22);
+}
+.sheet__tip .lueur { flex: none; }
+.sheet__tip p { margin: 0; font-size: 12.5px; line-height: 1.4; color: #cfd5e0; }
+.sheet__tip b { color: #f0cd84; font-weight: 600; }
+
+/* Fin du duel guidé. */
+.lessondone .lessondone__more { margin-top: -4px; font-size: 13px; color: #8d93a3; }
+
+/* Duel guidé : carte des chapitres en haut du plateau. */
+.chapmap {
+  /* En haut à droite : le centre est pris par la main adverse, la gauche par ses LP. */
+  --cut: 12px; position: fixed; top: 12px; right: 16px; z-index: 61; isolation: isolate; display: flex; margin: 0; padding: 9px 14px 7px; list-style: none; pointer-events: none;
+  font-family: "Rajdhani", Inter, system-ui, sans-serif; filter: drop-shadow(0 10px 22px rgba(0,0,0,.45));
+}
+/* Cadre doré qui suit les coins coupés : fond doré découpé, puis le fond sombre découpé 1 px plus petit. */
+.chapmap::before, .chapmap::after, .chaptoast::before, .chaptoast::after {
+  content: ""; position: absolute; z-index: -1; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+}
+.chapmap::before, .chaptoast::before { inset: 0; background: rgba(217,173,85,.6); }
+.chapmap::after { inset: 1px; background: linear-gradient(180deg, #1b1530, #120d20); }
+.chapmap li { position: relative; display: flex; flex-direction: column; align-items: center; width: 108px; }
+.chapmap li:not(:last-child)::after { content: ""; position: absolute; top: 13px; left: calc(50% + 21px); width: calc(100% - 42px); height: 3px; background: #3a3156; }
+.chapmap li.is-done:not(:last-child)::after { background: linear-gradient(90deg, #c9972f, #f0cd84); }
+.chapmap i {
+  display: grid; place-items: center; width: 28px; height: 28px; transform: rotate(45deg); font-style: normal; font-size: 14px; font-weight: 700;
+  background: #2a2340; box-shadow: inset 0 0 0 2px #4a3f66; color: #8d84a3; transition: background .3s, box-shadow .3s;
+}
+.chapmap i span { display: grid; place-items: center; transform: rotate(-45deg); }
+.chapmap b { margin-top: 7px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #8d84a3; white-space: nowrap; }
+.chapmap li.is-done i { background: linear-gradient(180deg, #f0cd84, #c9972f); box-shadow: none; color: #1a1305; }
+.chapmap li.is-done b { color: #e8d6a8; }
+.chapmap li.is-current i { background: #3b2a12; box-shadow: inset 0 0 0 2px #f0cd84, 0 0 16px rgba(240,205,132,.65); color: #f0cd84; }
+.chapmap li.is-current b { color: #f0cd84; }
+.chaptoast {
+  --cut: 10px; position: fixed; top: 84px; right: 16px; z-index: 61; isolation: isolate; display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 10px; pointer-events: none;
+  filter: drop-shadow(0 0 18px rgba(240,205,132,.3)); font-family: "Rajdhani", Inter, system-ui, sans-serif; animation: chaptoast 3.2s ease-out both;
+}
+.chaptoast::before { background: #f0cd84; }
+.chaptoast::after { inset: 1px; background: linear-gradient(90deg, #3b2a12, #1b1530); }
+.chaptoast b { display: block; font-size: 21px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #f0cd84; }
+.chaptoast small { display: block; font-family: Inter, system-ui, sans-serif; font-size: 13px; color: #d8d2c4; }
+@keyframes chaptoast { 0% { opacity: 0; transform: translateY(-8px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .chaptoast { animation: none; } }
+@media (max-width: 1500px) { .chapmap li { width: 92px; } .chapmap b { font-size: 10.5px; letter-spacing: .02em; } }
+@media (max-width: 760px) { .chapmap { right: 8px; padding: 7px 8px 5px; } .chapmap li { width: 52px; } .chapmap b { font-size: 10px; letter-spacing: .02em; } }

@@ -35,8 +35,8 @@ export class DuelView {
   private currentPhase = 0;
   private readonly selectHints: [number | null, number | null] = [null, null];
 
-  constructor(private readonly engine: DuelEngine, startingLP = 8000) {
-    this.lpValues = [startingLP, startingLP];
+  constructor(private readonly engine: DuelEngine, startingLP: number | [number, number] = 8000) {
+    this.lpValues = typeof startingLP === "object" ? [startingLP[0], startingLP[1]] : [startingLP, startingLP];
   }
 
   /** Copie indépendante de l'état suivi (pour une simulation), lisant le même moteur. */

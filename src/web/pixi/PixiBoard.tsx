@@ -12,10 +12,31 @@ import type { SeenCard } from "../protocol.ts";
 import { BoardScene, setCurrentScene, slotKey, type Layout, type Rect } from "./scene.ts";
 
 const rectStyle = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
+
+/**
+ * Forme réelle d'une zone à l'écran (quadrilatère en perspective), coins relatifs à sa case : « x,y x,y x,y x,y ».
+ * Sert au tutoriel pour détourer les zones au plus près.
+ */
+interface QuadLayout { flatZones: Map<string, Rect>; flatPiles: Map<string, Rect>; cw: number; ch: number; project(u: number, v: number): { x: number; y: number } }
+
+function quadOf(layout: QuadLayout, key: string, r: Rect, card?: { defense: boolean }): string | undefined {
+  let f = layout.flatZones.get(key) ?? layout.flatPiles.get(key);
+  if (!f) return undefined;
+  // Carte posée dans la zone : couchée sur la table, centrée, à sa taille (en travers en Défense), comme la dessine la scène.
+  if (card) {
+    const w = card.defense ? layout.ch : layout.cw, h = card.defense ? layout.cw : layout.ch;
+    f = { x: f.x + f.w / 2 - w / 2, y: f.y + f.h / 2 - h / 2, w, h };
+  }
+  return [[f.x, f.y], [f.x + f.w, f.y], [f.x + f.w, f.y + f.h], [f.x, f.y + f.h]]
+    .map(([u, v]) => { const p = layout.project(u!, v!); return `${Math.round((p.x - r.x) * 10) / 10},${Math.round((p.y - r.y) * 10) / 10}`; }).join(" ");
+}
 const parseKey = (key: string): CardRef => {
   const [controller, location, sequence] = key.split(":").map(Number) as [number, number, number];
   return { controller, location, sequence };
 };
+
+const NONE: ReadonlySet<string> = new Set();
+const NO_SEL = new Map();
 
 export function PixiBoard(props: BoardProps) {
   const { board, cards } = props;
@@ -86,7 +107,7 @@ export function PixiBoard(props: BoardProps) {
   }, [layout]);
 
   useLayoutEffect(() => {
-    sceneRef.current?.update({ board, cards, actionable, selectable: props.selectable, places: props.places, openMenu: props.openMenu, coarse });
+    sceneRef.current?.update({ board, cards, actionable: props.plain ? NONE : actionable, selectable: props.plain ? NO_SEL : props.selectable, spotlight: props.spotlight, places: props.places, openMenu: props.openMenu, coarse });
   });
 
   const me = board.me;
@@ -237,6 +258,8 @@ export function PixiBoard(props: BoardProps) {
     const known = card.code && cards.has(card.code) ? card.code : 0;
     return (
       <div className="card pxcard" data-code={known || undefined} data-hand={at.location === OcgLocation.HAND || undefined}
+        data-quad={layout && at.location !== OcgLocation.HAND
+          ? quadOf(layout, key, layout.zones.get(key)!, { defense: at.location === OcgLocation.MZONE && (card.position & 0xc) !== 0 }) : undefined}
         data-state={props.selectable.get(key) ?? (props.actions.get(key)?.length ? "actionable" : undefined)}
         onClick={() => { if (Date.now() - dropped.current > 400) props.onCard(at); }}
         onMouseEnter={() => { sceneRef.current?.setHover(key); setLinkHover(key); props.onHoverCounters?.(card.counters ?? null); if (known) props.onHover(known); }}
@@ -257,7 +280,7 @@ export function PixiBoard(props: BoardProps) {
       const card = (at.location === OcgLocation.MZONE ? side.mzone : side.szone)[at.sequence] ?? null;
       const place = props.places.get(key);
       hits.push(
-        <div key={key} data-ref={`${at.controller}-${at.location}-${at.sequence}`} style={rectStyle(r)}
+        <div key={key} data-ref={`${at.controller}-${at.location}-${at.sequence}`} data-quad={quadOf(layout, key, r)} style={rectStyle(r)}
           className={`pxhit ${place ? "pxhit--place" : ""} ${props.openMenu === key || dropMenu?.zone === key ? "is-open" : ""}`}
           onClick={place ? () => props.onPlace(at) : undefined}>
           {card && cardHit(card, at, key)}
@@ -300,7 +323,7 @@ export function PixiBoard(props: BoardProps) {
         const known = loc !== OcgLocation.EXTRA && top?.code && cards.has(top.code) ? top.code : 0;
         const open = kind && count ? () => props.onPile(p, kind) : undefined;
         hits.push(
-          <div key={`pile-${p}-${loc}`} data-pile={`${p}-${loc}`} style={rectStyle(r)} className={`pxhit ${open ? "pxhit--open" : ""}`}
+          <div key={`pile-${p}-${loc}`} data-pile={`${p}-${loc}`} data-quad={quadOf(layout, `${p}-${loc}`, r)} style={rectStyle(r)} className={`pxhit ${open ? "pxhit--open" : ""}`}
             onClick={open} data-code={known || undefined}
             onMouseEnter={known ? () => props.onHover(known) : undefined} onMouseLeave={known ? () => props.onHover(null) : undefined} />,
         );

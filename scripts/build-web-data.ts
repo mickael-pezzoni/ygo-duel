@@ -74,8 +74,17 @@ const frRaw = join(DATA, "cards-fr.raw.json");
 if (existsSync(frRaw)) {
   const raw = JSON.parse(await readFile(frRaw, "utf8")) as { data: { id: number; name: string; desc: string; card_images?: { id: number }[] }[] };
   const fr: Record<number, [string, string]> = {};
+  // YGOPRODeck n'a presque jamais l'effet Pendule en français : notre traduction (src/data/pendulum-fr.json)
+  // remplace la partie restée en anglais, et les titres des deux parties sont traduits.
+  const pendulumFr = JSON.parse(await readFile(join(ROOT, "src/data/pendulum-fr.json"), "utf8")) as Record<string, string>;
+  const frenchDesc = (id: number, desc: string) => {
+    const [pend, monster] = desc.split("[ Monster Effect ]");
+    if (monster === undefined && !desc.includes("[ Pendulum Effect ]")) return desc;
+    const pendFr = pendulumFr[id] ?? pend!.replace("[ Pendulum Effect ]", "").trim();
+    return `[ Effet Pendule ]\n${pendFr}${monster !== undefined ? `\n\n[ Effet de Monstre ]\n${monster.trim()}` : ""}`;
+  };
   for (const c of raw.data) {
-    const entry: [string, string] = [c.name, c.desc];
+    const entry: [string, string] = [c.name, frenchDesc(c.id, c.desc)];
     fr[c.id] = entry;
     for (const img of c.card_images ?? []) {
       fr[img.id] ??= entry;
