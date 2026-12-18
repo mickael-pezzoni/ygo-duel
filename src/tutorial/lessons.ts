@@ -952,12 +952,12 @@ export const LESSONS: Lesson[] = [
     steps: [
       {
         title: "Première Échelle",
-        text: "Un monstre **Pendule** (moitié vert) peut s'activer comme une Magie dans une **Zone Pendule**. Activez **Magicien Observateur des Étoiles** : son **Échelle Pendule** est 1 (le chiffre imprimé de chaque côté de la carte, sous l'illustration).",
+        text: "Un monstre **Pendule** (moitié vert) peut s'activer comme une Magie dans une **Zone Pendule**. Activez **Magicien Observateur des Étoiles** : son **Échelle Pendule** est 1 (le chiffre dans les losanges bleu et rouge, sous l'illustration).",
         expect: { activate: C.stargazer },
       },
       {
         title: "Seconde Échelle",
-        text: "Activez **Magicien Observateur du Temps** dans l'autre Zone Pendule : son Échelle est 8.",
+        text: "Activez **Magicien Observateur du Temps** dans l'autre Zone Pendule : ses losanges affichent 8. C'est l'écart entre les **deux cartes** (1 et 8) qui compte.",
         expect: { activate: C.timegazer },
       },
       {
