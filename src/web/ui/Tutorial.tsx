@@ -27,32 +27,14 @@ export function markLessonDone(id: string) {
 /** Le duel guidé : un seul duel complet, découpé en chapitres (mis en avant en haut de la page). */
 export const GUIDE = LESSONS.find((l) => l.group === "guide")!;
 
-/**
- * Les bases mènent au duel guidé, à l'étape qui en parle (titre de l'étape d'entrée).
- * Une base est faite quand le duel guidé passe l'entrée de la base suivante.
- */
-const BASE_ENTRY: Record<string, string> = {
-  plateau: "Votre premier duel",
-  "magies-pieges": "Posez un Piège",
-  sacrifice: "Bien renvoyé !",
-  chaines: "Trou Noir !",
-  positions: "Un monstre caché",
-};
-export function baseEntry(id: string): number | null {
-  const title = BASE_ENTRY[id];
-  const i = title ? (GUIDE.steps ?? []).findIndex((st) => st.title === title) : -1;
-  return i < 0 ? null : i;
+export interface Chapter { n: number; name: string; start: number; summary: string; cover: number }
+/** Chapitres d'une leçon (duel guidé) : nom, index de la première étape, tuile. */
+export function chapters(lesson: Lesson): Chapter[] {
+  return (lesson.steps ?? []).flatMap((st, i) => (st.chapter ? [{ name: st.chapter, start: i, summary: st.chapterSummary ?? "", cover: st.chapterCover ?? lesson.cover }] : []))
+    .map((c, i) => ({ ...c, n: i + 1 }));
 }
-/** Bases faites quand le duel guidé arrive à l'étape step (ou le finit). */
-export function basesReached(step: number): string[] {
-  const entries = Object.keys(BASE_ENTRY).map((id) => ({ id, at: baseEntry(id) ?? 0 })).sort((a, b) => a.at - b.at);
-  return entries.filter((e, i) => step >= (entries[i + 1]?.at ?? (GUIDE.steps ?? []).length)).map((e) => e.id);
-}
-
-/** Chapitres d'une leçon (duel guidé) : nom et index de la première étape. */
-export function chapters(lesson: Lesson): { name: string; start: number }[] {
-  return (lesson.steps ?? []).flatMap((st, i) => (st.chapter ? [{ name: st.chapter, start: i }] : []));
-}
+/** Chapitre fait (clé dans les leçons terminées). */
+export const chapterKey = (n: number) => `${GUIDE.id}#${n}`;
 
 /** Leçon suivante : celle du parcours, sinon la suivante du même groupe, déjà écrite. */
 export function nextLesson(id: string): Lesson | undefined {
@@ -72,11 +54,12 @@ export function TutorialPage({ onPlay }: { onPlay(lesson: Lesson, atStep?: numbe
   const [open, setOpen] = useState<string | null>(null);
   // Style survolé dans l'éventail : son nom s'affiche dessous (un seul texte, rien ne se chevauche).
   const [hoverPart, setHoverPart] = useState<Lesson | null>(null);
-  const bases = LESSONS.filter((l) => l.group === "bases");
+  const chaps = chapters(GUIDE);
   const types = LESSONS.filter((l) => l.group === "types" && !l.family);
-  const doneCount = bases.filter((l) => done.has(l.id)).length;
-  // Prochaine leçon conseillée : la première des bases pas encore faite.
-  const next = bases.find((l) => !l.soon && !done.has(l.id));
+  const isDone = (c: Chapter) => guideDone || done.has(chapterKey(c.n));
+  const doneCount = chaps.filter(isDone).length;
+  // Prochain chapitre conseillé : le premier pas encore fait.
+  const next = chaps.find((c) => !isDone(c));
   return (
     <div className="tuto"><div className="tuto__in">
       <p className="tuto__eyebrow">Apprendre à jouer</p>
@@ -87,29 +70,23 @@ export function TutorialPage({ onPlay }: { onPlay(lesson: Lesson, atStep?: numbe
         <img className="tpath__card" src={pictureUrl(GUIDE.cover)} alt="" />
         <div className="tpath__text">
           <b>{GUIDE.title}</b>
-          <small>{GUIDE.summary} Comptez un quart d'heure.</small>
-          <ol className="tpath__map" aria-label="Chapitres">
-            {chapters(GUIDE).map((c, i) => (
-              <li key={c.name}><i>{guideDone ? <Check size={14} strokeWidth={3} aria-hidden /> : i + 1}</i>{c.name}</li>
-            ))}
-          </ol>
+          <small>{GUIDE.summary} Comptez un quart d'heure. Chaque chapitre ci-dessous s'ouvre aussi seul, pour réviser.</small>
         </div>
         <button className="btn btn--primary tpath__go" onClick={() => onPlay(GUIDE)}>
           {guideDone ? "Le refaire" : "Commencer le duel guidé"}
         </button>
       </section>
 
-      <h3 className="tuto__h">Les bases <span>{doneCount} / {bases.length} terminées</span></h3>
+      <h3 className="tuto__h">Les chapitres du duel guidé <span>{doneCount} / {chaps.length} terminés</span></h3>
       <div className="tuto__lessons">
-        {bases.map((l, i) => (
-          <button key={l.id} className={`tlesson ${done.has(l.id) ? "is-done" : ""} ${next === l ? "is-next" : ""}`}
-            disabled={l.soon} onClick={() => { const at = baseEntry(l.id); if (at === null) onPlay(l); else onPlay(GUIDE, at); }}>
+        {chaps.map((c) => (
+          <button key={c.name} className={`tlesson ${isDone(c) ? "is-done" : ""} ${next === c ? "is-next" : ""}`} onClick={() => onPlay(GUIDE, c.start)}>
             <span className="tlesson__art">
-              <img className="tlesson__card" src={pictureUrl(l.cover)} alt="" loading="lazy" />
-              <span className="tlesson__n">{done.has(l.id) ? <Check size={15} aria-hidden /> : i + 1}</span>
+              <img className="tlesson__card" src={pictureUrl(c.cover)} alt="" loading="lazy" />
+              <span className="tlesson__n">{isDone(c) ? <Check size={15} aria-hidden /> : c.n}</span>
             </span>
-            <span className="tlesson__text"><b>{l.title}</b><small>{l.summary}</small></span>
-            <span className="tlesson__time">{l.soon ? "Bientôt" : <><Clock size={12} aria-hidden />2-3 min</>}</span>
+            <span className="tlesson__text"><b>{c.name}</b><small>{c.summary}</small></span>
+            <span className="tlesson__time"><Clock size={12} aria-hidden />Chapitre {c.n}</span>
           </button>
         ))}
       </div>

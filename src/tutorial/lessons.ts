@@ -34,8 +34,11 @@ export interface LessonStep {
   expect?: Expect;
   /** Élément à montrer pour une explication : les deux terrains, la barre des phases, les LP. */
   focus?: "field" | "phases" | "lp";
-  /** Duel guidé : cette étape ouvre un nouveau chapitre (son nom, sur la carte des chapitres). */
+  /** Duel guidé : cette étape ouvre un nouveau chapitre (son nom, sur la carte des chapitres et sa tuile). */
   chapter?: string;
+  /** Tuile du chapitre dans le tutoriel : de quoi il parle (en général) et sa carte. */
+  chapterSummary?: string;
+  chapterCover?: number;
 }
 
 /**
@@ -59,7 +62,7 @@ export interface LessonSide {
 export interface Lesson {
   id: string;
   /** guide : le duel guidé (un seul duel complet, découpé en chapitres). */
-  group: "bases" | "types" | "guide";
+  group: "types" | "guide";
   title: string;
   /** Sous-titre dans la liste. */
   summary: string;
@@ -136,225 +139,6 @@ const C = {
 const FILLER = [C.elf, C.celtic, C.elf, C.celtic, C.elf, C.celtic];
 
 export const LESSONS: Lesson[] = [
-  {
-    id: "plateau",
-    group: "bases",
-    title: "Le plateau, les phases et l'attaque",
-    summary: "Le déroulement d'un tour : piocher, Invoquer un monstre, attaquer. Le but : faire tomber les Life Points adverses de 8000 à 0.",
-    cover: C.celtic,
-    goal: "win",
-    setup: {
-      goFirst: false,
-      lp: [8000, 300],
-      me: { deck: [C.ox, ...FILLER], hand: [C.blueEyes, C.elf] },
-      opp: { deck: FILLER, monsters: [C.celtic] },
-    },
-    steps: [
-      {
-        title: "Les deux terrains",
-        text: "En bas, **votre terrain** : vos monstres sur la première rangée, vos Magies et Pièges juste derrière. En haut, celui de l'**adversaire**, en miroir : il a déjà un monstre.",
-        focus: "field",
-      },
-      {
-        title: "Les Points de Vie",
-        text: "Chaque joueur a des **Points de Vie (LP)** : les vôtres en bas, ceux de l'adversaire en haut. Le premier à 0 perd. L'adversaire n'a plus que **300 LP** : gagnons ce duel !",
-        focus: "lp",
-      },
-      {
-        title: "Les phases du tour",
-        text: "Chaque tour suit les mêmes phases : **Draw** (piocher 1 carte), **Standby**, **Main 1** (jouer ses cartes), **Battle** (attaquer), **Main 2**, puis **Fin**. Vous venez de piocher **Bœuf de Combat** et vous êtes en Main Phase 1.",
-        focus: "phases",
-      },
-      {
-        title: "Invoquez votre premier monstre",
-        text: "**Bœuf de Combat** est de niveau 4 : il s'Invoque sans rien sacrifier (une Invocation Normale par tour). Cliquez sur la carte puis **Invoquer**, ou glissez-la sur le terrain.",
-        expect: { summon: C.ox },
-      },
-      {
-        title: "En route pour la bataille",
-        text: "Votre monstre est en Position d'Attaque. Passez en **Battle Phase** en cliquant sur **BP**.",
-        expect: { phase: "bp" },
-      },
-      {
-        title: "Attaquez !",
-        text: "Cliquez sur **Bœuf de Combat**, puis **Attaquer**.",
-        expect: { attack: C.ox },
-      },
-      {
-        title: "Choisissez la cible",
-        text: "Visez **Gardien Celte** : 1700 ATK contre 1400 ATK. Le plus faible est détruit et son joueur perd la différence, ici **300 LP**.",
-        expect: { pick: C.celtic },
-      },
-    ],
-  },
-  {
-    id: "magies-pieges",
-    group: "bases",
-    title: "Magies et Pièges",
-    summary: "Les deux autres sortes de cartes. Une Magie s'utilise pendant votre tour ; un Piège se pose face cachée et surprend l'adversaire pendant le sien.",
-    cover: C.mirror,
-    setup: {
-      goFirst: true,
-      me: { deck: FILLER, hand: [C.hinotama, C.mirror], spells: [C.trapHole] },
-      opp: { deck: FILLER, hand: [C.celtic], monsters: [C.skull, C.gaia] },
-      opponent: { summon: [C.celtic], attack: true },
-    },
-    steps: [
-      {
-        title: "Activer une Magie",
-        text: "Les cartes au cadre **vert** sont des **Magies** : elles s'activent pendant votre Main Phase. **Hinotama** inflige 500 points de dommages à l'adversaire : activez-la.",
-        expect: { activate: C.hinotama },
-      },
-      {
-        title: "Poser un Piège",
-        text: "Les cartes au cadre **rose** sont des **Pièges**. On les pose face verso, et ils ne s'activent qu'à partir du tour suivant, souvent pendant celui de l'adversaire. Posez **Force de Miroir**.",
-        expect: { set: C.mirror },
-      },
-      {
-        title: "Finissez votre tour",
-        text: "L'adversaire ne voit pas ce que vous avez posé. Passez en **End Phase** (**EP**) pour lui laisser la main.",
-        expect: { phase: "ep" },
-      },
-      {
-        title: "Répondre… ou pas",
-        text: "L'adversaire Invoque un monstre, et le jeu vous propose d'activer **Trappe**. Ce petit monstre n'en vaut pas la peine : cliquez **Laisser passer** (ou faites un **clic droit**).",
-        expect: { pass: true },
-      },
-      {
-        title: "Le piège se referme",
-        text: "Là, il attaque ! C'est le bon moment : activez **Force de Miroir**, elle détruit tous ses monstres en Position d'Attaque.",
-        expect: { activate: C.mirror },
-      },
-      {
-        title: "Terrain nettoyé",
-        text: "Tous ses monstres sont détruits et vous n'avez rien perdu. Un Piège bien placé, au bon moment, peut renverser une attaque.",
-        focus: "field",
-      },
-    ],
-  },
-  {
-    id: "sacrifice",
-    group: "bases",
-    title: "Invocation Sacrifice",
-    summary: "Les monstres les plus forts (Niveau 5 et plus) demandent de sacrifier un ou deux de vos monstres pour venir sur le Terrain.",
-    cover: C.skull,
-    goal: "win",
-    setup: {
-      goFirst: false,
-      lp: [8000, 1000],
-      me: { deck: FILLER, hand: [C.skull], monsters: [C.elf, C.ox] },
-      opp: { deck: FILLER, monsters: [C.celtic] },
-    },
-    steps: [
-      {
-        title: "Un monstre de niveau 6",
-        text: "Jusqu'au niveau 4, un monstre s'Invoque gratuitement. **Crâne Invoqué** est de niveau 6 : il faut **Sacrifier** 1 de vos monstres (2 à partir du niveau 7). Invoquez-le.",
-        expect: { summon: C.skull },
-      },
-      {
-        title: "Choisissez le Sacrifice",
-        text: "Sacrifiez **Elfe Mystique**, votre monstre le plus faible en attaque. Il part au Cimetière.",
-        expect: { pick: C.elf },
-      },
-      {
-        title: "En route pour la bataille",
-        text: "Passez en **Battle Phase** (**BP**).",
-        expect: { phase: "bp" },
-      },
-      {
-        title: "Attaquez avec le Crâne",
-        text: "Cliquez sur **Crâne Invoqué**, puis **Attaquer**.",
-        expect: { attack: C.skull },
-      },
-      {
-        title: "Visez le Gardien",
-        text: "2500 ATK contre 1400 : l'adversaire perd **1100 LP**, il ne lui en reste que 1000.",
-        expect: { pick: C.celtic },
-      },
-    ],
-  },
-  {
-    id: "positions",
-    group: "bases",
-    title: "Positions et face verso",
-    summary: "Un monstre attaque ou défend. En Défense, il protège vos Life Points ; posé face cachée, il cache qui il est et peut piéger l'attaquant.",
-    cover: C.manEater,
-    setup: {
-      goFirst: true,
-      me: { deck: FILLER, hand: [C.manEater], monsters: [C.ox, { code: C.elf, position: OcgPosition.FACEUP_DEFENSE }] },
-      opp: { deck: FILLER, monsters: [C.gaia] },
-    },
-    steps: [
-      {
-        title: "Attaque ou Défense",
-        text: "Un monstre **debout** est en Attaque : il peut attaquer. **Couché**, il est en Défense : s'il est attaqué, vous ne perdez pas de LP. Bœuf de Combat attaque, Elfe Mystique défend.",
-        focus: "field",
-      },
-      {
-        title: "Poser un monstre",
-        text: "Au lieu de l'Invoquer, vous pouvez **Poser** un monstre : face verso, en Défense. L'adversaire ne sait pas ce que c'est. Posez **Insecte Mangeur d'Hommes**.",
-        expect: { set: C.manEater },
-      },
-      {
-        title: "Finissez votre tour",
-        text: "Passez en **End Phase** (**EP**).",
-        expect: { phase: "ep" },
-      },
-      {
-        title: "Retournez-le",
-        text: "C'est à nouveau votre tour. Retourner un monstre posé, c'est l'**Invocation Flip** : son effet **FLIP** s'applique. Cliquez sur votre carte face verso, puis **Changer de position**.",
-        expect: { position: C.manEater },
-      },
-      {
-        title: "Effet Flip",
-        text: "**Insecte Mangeur d'Hommes** détruit 1 monstre : choisissez **Gaïa le Chevalier Implacable**.",
-        expect: { pick: C.gaia },
-      },
-      {
-        title: "Changer de position",
-        text: "Une fois par tour, vous pouvez changer la position d'un monstre que vous n'avez pas Invoqué ce tour. Passez **Elfe Mystique** en Attaque.",
-        expect: { position: C.elf },
-      },
-    ],
-  },
-  {
-    id: "chaines",
-    group: "bases",
-    title: "Les chaînes",
-    summary: "Quand les joueurs se répondent, les cartes s'empilent et la dernière jouée s'applique en premier. C'est comme ça qu'on contre une carte.",
-    cover: C.solemn,
-    goal: "win",
-    setup: {
-      goFirst: false,
-      lp: [8000, 3000],
-      // Le Piège sur le côté : la bulle qui le montre ne cache pas le Dragon.
-      me: { deck: FILLER, monsters: [C.blueEyes], spells: [{ code: C.solemn, zone: 4 }] },
-      opp: { deck: FILLER, hand: [C.darkHole] },
-      opponent: { activate: [C.darkHole] },
-    },
-    steps: [
-      {
-        title: "Une carte s'active",
-        text: "L'adversaire active **Trou Noir** : il va détruire votre Dragon. C'est le **maillon 1** d'une **chaîne**. Avant qu'il s'applique, vous pouvez répondre : activez **Jugement Solennel**, il devient le **maillon 2**.",
-        expect: { activate: C.solemn },
-      },
-      {
-        title: "La chaîne se résout à l'envers",
-        text: "Les maillons se résolvent du **dernier au premier** : votre Jugement Solennel d'abord, qui annule Trou Noir. Quand Trou Noir arrive, il n'a plus d'effet. Votre Dragon est toujours là !",
-        focus: "field",
-      },
-      {
-        title: "Contre-attaque",
-        text: "Passez en **Battle Phase** (**BP**).",
-        expect: { phase: "bp" },
-      },
-      {
-        title: "Attaque directe",
-        text: "L'adversaire n'a plus de monstre : attaquez directement avec le **Dragon Blanc aux Yeux Bleus** (3000 ATK).",
-        expect: { attack: C.blueEyes },
-      },
-    ],
-  },
   {
     id: "magie",
     group: "types",
@@ -1089,6 +873,8 @@ export const LESSONS: Lesson[] = [
       // ---------- Chapitre 1 : le plateau (tour 1, à vous) ----------
       {
         chapter: "Le plateau",
+        chapterSummary: "Le terrain, les Life Points et les phases d'un tour. On Invoque son premier monstre et on pose un Piège face verso.",
+        chapterCover: C.ox,
         title: "Votre premier duel",
         text: "Ce duel se joue en entier, chapitre par chapitre. En bas, **votre terrain** : les monstres devant, les Magies et Pièges derrière. En haut, celui de l'**adversaire**.",
         focus: "field",
@@ -1121,6 +907,8 @@ export const LESSONS: Lesson[] = [
       // ---------- Chapitre 2 : répondre (tour 2, adverse) ----------
       {
         chapter: "Répondre",
+        chapterSummary: "Un Piège posé attend le tour adverse : quand l'adversaire attaque, il se déclenche et retourne la situation.",
+        chapterCover: C.cylinder,
         title: "L'adversaire attaque !",
         text: "Il Invoque **La Jinn** (1800 ATK) et attaque votre Bœuf (1700). C'est le moment : activez **Cylindre Magique**. L'attaque est annulée et l'adversaire prend ses propres 1800 points.",
         expect: { activate: C.cylinder },
@@ -1128,6 +916,8 @@ export const LESSONS: Lesson[] = [
       // ---------- Chapitre 3 : Magie et Invocation Sacrifice (tour 3, à vous) ----------
       {
         chapter: "Sacrifice",
+        chapterSummary: "Une Magie pour piocher, puis un monstre fort (Niveau 5 et plus) qu'on Invoque en sacrifiant un des siens. Et on attaque.",
+        chapterCover: C.skull,
         title: "Bien renvoyé !",
         text: "L'adversaire est tombé à **6200 LP**. C'est votre tour : vous avez pioché **Jugement Solennel**.",
         focus: "lp",
@@ -1180,6 +970,8 @@ export const LESSONS: Lesson[] = [
       // ---------- Chapitre 4 : les chaînes (tour 4, adverse) ----------
       {
         chapter: "Chaînes",
+        chapterSummary: "Quand les joueurs se répondent, les cartes s'empilent et la dernière jouée s'applique en premier. C'est ainsi qu'on contre une carte.",
+        chapterCover: C.solemn,
         title: "Trou Noir !",
         text: "L'adversaire active **Trou Noir** : il détruirait tous les monstres. C'est le **maillon 1** d'une **chaîne**. Répondez avec **Jugement Solennel** : il devient le **maillon 2**.",
         expect: { activate: C.solemn },
@@ -1192,6 +984,8 @@ export const LESSONS: Lesson[] = [
       // ---------- Chapitre 5 : Fusion (tour 5, à vous) ----------
       {
         chapter: "Fusion",
+        chapterSummary: "Fusionner deux monstres en un plus fort, attaquer un monstre caché face verso, puis poser le sien en Défense.",
+        chapterCover: C.gaiaDragon,
         title: "Polymérisation",
         text: "Les monstres **Fusion** (cadre violet) attendent dans votre **Extra Deck**. **Polymérisation** en fait venir un en fusionnant ses matériels. Activez-la.",
         expect: { activate: C.poly },
@@ -1249,6 +1043,8 @@ export const LESSONS: Lesson[] = [
       // ---------- Chapitre 6 : Synchro (tour 7, à vous) ----------
       {
         chapter: "Synchro",
+        chapterSummary: "Retourner un monstre posé, Invoquer un Synchro grâce à un Syntoniseur, et porter le coup final.",
+        chapterCover: C.samurai,
         title: "Retournez l'Elfe",
         text: "Un monstre posé à un tour précédent peut être **retourné** face recto : c'est l'**Invocation Flip**. Cliquez sur votre Elfe, puis **Retourner**.",
         expect: { position: C.elf },

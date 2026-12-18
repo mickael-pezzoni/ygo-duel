@@ -7,7 +7,7 @@ import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import { lessonById, type Lesson } from "../../tutorial/lessons.ts";
 import { coach, isCommand } from "../../tutorial/coach.ts";
 import { ChapterMap, CoachBubble, LessonDone } from "./Coach.tsx";
-import { TutorialPage, basesReached, chapters, markLessonDone, nextLesson } from "./Tutorial.tsx";
+import { TutorialPage, chapterKey, chapters, markLessonDone, nextLesson } from "./Tutorial.tsx";
 import guideReplay from "../../tutorial/guide-replay.json" with { type: "json" };
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, SeenCard, StartOptions } from "../protocol.ts";
@@ -650,8 +650,8 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
   useEffect(() => {
     if (!lesson) return;
     saveStep(lesson.seed, stepIdx);
-    // Duel guidé : chaque base dont on a passé l'étape compte comme faite.
-    if (lesson.lesson.group === "guide") basesReached(stepIdx).forEach(markLessonDone);
+    // Duel guidé : chaque chapitre passé compte comme fait (sa tuile dans le tutoriel).
+    chapters(lesson.lesson).forEach((c, i, all) => { if (stepIdx >= (all[i + 1]?.start ?? Infinity)) markLessonDone(chapterKey(c.n)); });
   }, [stepIdx]); // eslint-disable-line react-hooks/exhaustive-deps
   const [wrong, setWrong] = useState(0);
   const steps = lesson?.lesson.steps ?? [];
@@ -687,7 +687,7 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
     const id = setTimeout(() => setChapterDone(null), 3200);
     return () => clearTimeout(id);
   }, [chapterDone]);
-  useEffect(() => { if (lessonFinished && lesson) markLessonDone(lesson.lesson.id); }, [lessonFinished]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (lessonFinished && lesson) { markLessonDone(lesson.lesson.id); chapterList.forEach((c) => markLessonDone(chapterKey(c.n))); } }, [lessonFinished]); // eslint-disable-line react-hooks/exhaustive-deps
   // Tutoriel : une demande de réponse (chaîne) que l'étape n'attend pas passe toute seule, sans distraire.
   const autoPass = !!lesson && mine && request?.type === OcgMessageType.SELECT_CHAIN && !request.forced && !coaching;
   useEffect(() => { if (autoPass) rawRespond({ type: OcgResponseType.SELECT_CHAIN, index: null }); }, [autoPass, state.requestId]); // eslint-disable-line react-hooks/exhaustive-deps
