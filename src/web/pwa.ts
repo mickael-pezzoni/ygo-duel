@@ -18,6 +18,43 @@ export function setupPwa() {
   // Le navigateur propose l'installation : on garde la proposition pour notre propre bouton.
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e as InstallPrompt; emit(); });
   window.addEventListener("appinstalled", () => { deferred = null; emit(); });
+  if (import.meta.env.PROD) watchUpdates();
+}
+
+/* Nouvelle version en ligne alors que le jeu tourne encore sur l'ancienne (onglet ou application restés ouverts) :
+   un bandeau propose de recharger. On compare le script principal de la page en ligne à celui qui tourne. */
+let updateReady = false;
+const updateListeners = new Set<() => void>();
+const scriptOf = (html: string) => /<script[^>]+type="module"[^>]+src="([^"]+)"/.exec(html)?.[1] ?? null;
+
+function flagUpdate() {
+  if (updateReady) return;
+  updateReady = true;
+  for (const l of updateListeners) l();
+}
+
+async function checkUpdate() {
+  if (updateReady || !navigator.onLine) return;
+  const current = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute("src");
+  if (!current) return;
+  try {
+    const res = await fetch("/", { cache: "no-store" });
+    if (!res.ok) return;
+    const online = scriptOf(await res.text());
+    if (online && online !== current) flagUpdate();
+  } catch { /* hors ligne */ }
+}
+
+function watchUpdates() {
+  // Au retour sur le jeu, et toutes les 15 minutes s'il reste au premier plan.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void checkUpdate(); });
+  window.setInterval(() => { if (document.visibilityState === "visible") void checkUpdate(); }, 15 * 60_000);
+  // Morceau de code de l'ancienne version introuvable (supprimé par la mise en ligne) : même remède.
+  window.addEventListener("vite:preloadError", (e) => { e.preventDefault(); flagUpdate(); });
+}
+
+export function useUpdateReady(): boolean {
+  return useSyncExternalStore((fn) => { updateListeners.add(fn); return () => { updateListeners.delete(fn); }; }, () => updateReady);
 }
 
 /** Le jeu tourne déjà comme application installée. */

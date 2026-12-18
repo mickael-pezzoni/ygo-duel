@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Eye, Flag, Gauge, Globe, GraduationCap, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Bell, BellOff, Palette, MonitorCog } from "lucide-react";
+import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Eye, Flag, Gauge, Globe, GraduationCap, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Bell, BellOff, Palette, MonitorCog, X } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgPosition, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -46,7 +46,7 @@ import { counterColor, counterLabel } from "./counters.ts";
 import { CoinToss } from "./CoinToss.tsx";
 import { hoverFilter, installTouch, setZoomActions, usingTouch, type ZoomAction } from "./touch.ts";
 import { useRoute } from "./router.ts";
-import { install, useInstall } from "../pwa.ts";
+import { install, useInstall, useUpdateReady } from "../pwa.ts";
 import { FORMATS, formatInfo, RULES_LABEL } from "../formats.ts";
 import { EMOTES, TIMERS, type EndReason } from "../online/net.ts";
 import { useTurnClock } from "./turnClock.ts";
@@ -157,6 +157,7 @@ export function App() {
   return (
     <PicturesContext.Provider value={pictures}>
     <div className={`app ${onBoard ? "" : "app--shell"}`} data-ui={onBoard ? undefined : uiTheme}>
+      <UpdateBanner />
       <header className={`topbar ${onBoard ? "topbar--board" : ""}`} ref={topbarRef}>
         <div className="topbar__left">
           <h1 className="logo"><img className="logo__mark logo__mark--img" src="/brand/mark.png" alt="" /><b>Duel</b></h1>
@@ -1535,4 +1536,18 @@ function focusSelectors(focus: NonNullable<LessonStep["focus"]>, me: number): st
     case "banished": return pile(OcgLocation.REMOVED);
     case "extra": return pile(OcgLocation.EXTRA);
   }
+}
+
+/** Nouvelle version du jeu en ligne : proposer de recharger (un duel en cours reprend où il en était). */
+function UpdateBanner() {
+  const ready = useUpdateReady();
+  const [hidden, setHidden] = useState(false);
+  if (!ready || hidden) return null;
+  return (
+    <div className="updatebar" role="status">
+      <span>Une nouvelle version du jeu est disponible.</span>
+      <button className="btn btn--primary" onClick={() => location.reload()}>Mettre à jour</button>
+      <button className="updatebar__close" title="Plus tard" onClick={() => setHidden(true)}><X size={14} aria-hidden /></button>
+    </div>
+  );
 }
