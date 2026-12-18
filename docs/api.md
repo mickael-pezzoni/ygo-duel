@@ -52,7 +52,7 @@ sequenceDiagram
   participant UI as Interface
   participant W as Worker
 
-  W-->>UI: ready (decks d'exemple, temps de chargement)
+  W-->>UI: ready (Starter Decks, temps de chargement)
   UI->>W: start (decks, IA, qui commence, graine)
   alt deck invalide
     W-->>UI: startError
@@ -69,7 +69,7 @@ sequenceDiagram
 
 | Sens | Message | Contenu |
 |---|---|---|
-| Worker → UI | `ready` | Decks d'exemple, temps de chargement du moteur |
+| Worker → UI | `ready` | Starter Decks, temps de chargement du moteur |
 | UI → Worker | `start` | Deck du joueur, deck de l'IA, type d'IA, qui commence, graine aléatoire, délai de l'IA |
 | Worker → UI | `update` | État du plateau vu par le joueur, nouvelles lignes du journal, événements d'animation, fiches des cartes nouvellement visibles, demande en attente (ou `null` si l'IA joue) |
 | UI → Worker | `respond` | Réponse à la demande (format de `@n1xx1/ocgcore-wasm`) |

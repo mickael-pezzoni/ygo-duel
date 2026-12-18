@@ -21,7 +21,7 @@ flowchart LR
 
   subgraph pub["public/data/ (ignoré par git)"]
     P1["cards.cdb"]
-    P2["scripts.json<br/>scripts de base + cartes des decks d'exemple"]
+    P2["scripts.json<br/>scripts de base + cartes des Starter Decks"]
     P3["decks.json<br/>decks/*.ydk"]
     P4["cards-fr.json<br/>{ code: [nom, texte] }"]
   end
@@ -44,7 +44,7 @@ flowchart LR
 flowchart TB
   W["Worker de duel au démarrage"] --> A["cards.cdb → sql.js<br/>(SQLite en WebAssembly, en mémoire)"]
   W --> B["scripts.json → ScriptStore"]
-  W --> C["decks.json → decks d'exemple"]
+  W --> C["decks.json → Starter Decks"]
   W --> D["cards-fr.json → noms et textes<br/>français appliqués à la base"]
   E["Lancement d'un duel avec un deck importé"] -->|"scripts manquants"| F["/data/scripts/…/cXXXX.lua<br/>(et ceux qu'ils chargent)"]
   G["Affichage d'une carte"] --> H["/data/pics/…/code.jpg"]

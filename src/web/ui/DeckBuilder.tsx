@@ -1,5 +1,5 @@
 /**
- * Éditeur de decks : liste des decks (exemples en lecture seule + decks de
+ * Éditeur de decks : liste des decks (Starter Decks officiels en lecture seule + decks de
  * l'utilisateur), contenu du deck courant, recherche dans toutes les cartes.
  */
 import { ArrowLeft, ChevronDown, CircleCheck, Copy, Download, Globe, Plus, ShieldOff, Swords, Trash2, TriangleAlert, Upload, X } from "lucide-react";
@@ -55,7 +55,7 @@ function kindOf(kind: string): KindFilter {
 
 /** Galerie : tous les decks, seulement les vôtres, ou seulement les exemples. */
 type Show = "all" | "mine" | "examples";
-const SHOW: [Show, string][] = [["all", "Tous"], ["mine", "Mes decks"], ["examples", "Exemples"]];
+const SHOW: [Show, string][] = [["all", "Tous"], ["mine", "Mes decks"], ["examples", "Starter Decks"]];
 const SHOW_KEY = "ygo.deckGalleryShow";
 
 export function DeckBuilder(props: DeckBuilderProps) {
@@ -176,7 +176,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
 
   const add = (card: CatalogCard) => {
     if (!deck) return;
-    if (!editable) return flash("Deck d'exemple : dupliquez-le pour le modifier");
+    if (!editable) return flash("Starter Deck : dupliquez-le pour le modifier");
     if (replacing) return replaceWith(card);
     const result = addCard(deck, card.code, card.type, toSide, rules);
     if (typeof result === "string") flash(result); else update(result);
@@ -221,7 +221,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
 
   const take = (section: Section, code: number) => {
     if (!deck) return;
-    if (!editable) return flash("Deck d'exemple : dupliquez-le pour le modifier");
+    if (!editable) return flash("Starter Deck : dupliquez-le pour le modifier");
     update(removeCard(deck, section, code));
   };
 
@@ -298,7 +298,7 @@ export function DeckBuilder(props: DeckBuilderProps) {
           );
         })}
         {show === "mine" && custom.length === 0 && (
-          <p className="gallery__empty">Vous n'avez pas encore de deck : créez-en un, importez un fichier .ydk ou un deck en ligne, ou dupliquez un exemple.</p>
+          <p className="gallery__empty">Vous n'avez pas encore de deck : créez-en un, importez un fichier .ydk ou un deck en ligne, ou dupliquez un Starter Deck.</p>
         )}
         {onlineModal}
         {choosing && <FormatChooser onPick={create} onClose={() => setChoosing(false)} />}
@@ -418,7 +418,7 @@ function DeckGallery({ title, note, format, decks, index, onOpen, last, formats,
       <div className="gallery__head">
         <h2>{title}</h2>
         <span className="gallery__count">
-          {mine > 0 && `${mine} à vous`}{mine > 0 && decks.length > mine && " · "}{decks.length > mine && `${decks.length - mine} exemple${decks.length - mine > 1 ? "s" : ""}`}
+          {mine > 0 && `${mine} à vous`}{mine > 0 && decks.length > mine && " · "}{decks.length > mine && `${decks.length - mine} Starter Deck${decks.length - mine > 1 ? "s" : ""}`}
         </span>
         {note && <small>{note}</small>}
       </div>
@@ -430,7 +430,7 @@ function DeckGallery({ title, note, format, decks, index, onOpen, last, formats,
           return (
             <div key={d.id} className={`deckbox__slot ${mine ? "" : "deckbox__slot--example"}`}>
             <button className="deckbox" style={{ "--hue": hueOf(d.id) } as CSSProperties} onClick={() => onOpen(d.id)}
-              title={mine ? `Ouvrir « ${d.name} »` : `Ouvrir « ${d.name} » (exemple, lecture seule : dupliquez-le pour le modifier)`}>
+              title={mine ? `Ouvrir « ${d.name} »` : `Ouvrir « ${d.name} » (Starter Deck, lecture seule : dupliquez-le pour le modifier)`}>
               <DeckBox3D cover={pictures && cover ? pictureUrl(cover) : null} name={d.name}
                 format={fmt.id !== "libre" ? <span className={`deckbox__format fmt fmt--${fmt.id}`} title={fmt.description}>{fmt.short}</span> : null} />
             </button>
@@ -446,7 +446,7 @@ function DeckGallery({ title, note, format, decks, index, onOpen, last, formats,
                 </button>
               )}
             </div>
-            {!mine && <span className="deckbox__example" title="Exemple : lecture seule, dupliquez-le pour le modifier">Exemple</span>}
+            {!mine && <span className="deckbox__example" title="Starter Deck officiel : lecture seule, dupliquez-le pour le modifier">Starter</span>}
             </div>
           );
         })}
@@ -740,7 +740,7 @@ function Search({ catalog, index, deck, rules, toSide, setToSide, onAdd, onHover
           <span>{results.length.toLocaleString("fr")} résultat(s)</span>
           <label><input type="checkbox" checked={toSide} onChange={(e) => setToSide(e.target.checked)} /> Ajouter au Side Deck</label>
         </div>
-        {!editable && <p className="setup__note">Deck d'exemple en lecture seule : « Dupliquer pour modifier ».</p>}
+        {!editable && <p className="setup__note">Starter Deck en lecture seule : « Dupliquer pour modifier ».</p>}
       </div>
       <div className="search__results">
         {replacing && results.length === 0 && (

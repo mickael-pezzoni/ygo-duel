@@ -622,7 +622,7 @@ function WaitingRoom({ code, party, seat, builtIn, conn, connecting, onLeave }: 
       {FORMATS.map((f) => {
         const list = builtIn.filter((d) => formatInfo(d.format).id === f.id);
         return list.length === 0 ? null : (
-          <optgroup key={f.id} label={`Exemples — ${f.label}`}>
+          <optgroup key={f.id} label={`Starter Decks — ${f.label}`}>
             {list.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length})</option>)}
           </optgroup>
         );

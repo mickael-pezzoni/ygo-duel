@@ -24,9 +24,9 @@ npm run duel                          # graine aléatoire, J1 heuristique contre
 npm run duel -- --p1=heuristic --p2=heuristic
 npm run duel -- --seed=41             # rejouer un duel précis (déterministe)
 npm run duel -- --verbose             # affiche aussi indices, passes de chaîne automatiques…
-npm run duel -- --max-turns=200 --deck1=decks/dragons.ydk --deck2=decks/elfes.ydk
+npm run duel -- --max-turns=200 --deck1=decks/goat-yugi-evolution.ydk --deck2=decks/goat-kaiba-evolution.ydk
 npm run bench -- --games=100 --a=heuristic --b=random   # taux de victoire (A alterne J1/J2)
-npm run bench -- --a=heuristic --b=heuristic --deck1=decks/guerriers.ydk --deck2=decks/machines.ydk --log-errors
+npm run bench -- --a=heuristic --b=heuristic --deck1=decks/edison-5ds-2008.ydk --deck2=decks/edison-5ds-2009.ydk --log-errors
 npm run typecheck
 ```
 
@@ -143,8 +143,8 @@ des decks (`scripts.json`) et les decks de `decks/` (`decks.json`).
   (40-60 cartes, 15 en Extra et en Side, 3 exemplaires), import / export `.ydk`.
   Bouton « Decks en ligne » : recherche dans les decks publiés sur YGOPRODeck (relais `/api/decks`
   du serveur Vite, API non documentée du site) et import en un clic ; les cartes absentes de la base sont retirées.
-  Les decks sont gardés dans le navigateur, ou sur le compte du joueur s'il est connecté. Les 4 decks de `decks/` servent
-  d'exemples (en lecture seule, à dupliquer pour les modifier).
+  Les decks sont gardés dans le navigateur, ou sur le compte du joueur s'il est connecté. Les decks de `decks/` sont de vrais
+  Starter Decks Konami, deux par époque de règles (GOAT, Edison, actuelles), en lecture seule, à dupliquer pour les modifier.
 - Les scripts des cartes sont servis à la demande depuis `data/CardScripts` par un
   middleware Vite (`vite.config.ts`).
 - Images : téléchargées une seule fois depuis la banque d'images de YGOPRODeck puis
@@ -208,7 +208,7 @@ la peur de pièges imaginés dans les cartes posées adverses suffisait sinon à
 utilisée dans le jeu (choix de Micka ; `?note=main` dans l'adresse pour l'ancienne) : 2× moins de
 cibles prises dans son propre camp, mais 131 victoires sur 180.
 
-Contre l'heuristique (60 duels, ~70 ms par décision simulée sous Node) :
+Contre l'heuristique (60 duels, ~70 ms par décision simulée sous Node ; mesuré avec les anciens decks d'exemple, retirés depuis) :
 
 | Decks | heuristique vs heuristique | simulation vs heuristique |
 |---|---|---|
