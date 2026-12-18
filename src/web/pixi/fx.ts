@@ -469,7 +469,8 @@ async function shatter(s: BoardScene, code: number, faceDown: boolean, fromFaceD
     cracks.stroke({ width: 2.2, color: 0xffd0a0, alpha: 0.95 });
   }, EASE.in);
 
-  // 2. Les éclats : la carte se brise en morceaux qui partent du point d'impact.
+  // 2. Les éclats : la carte se brise en morceaux qui partent du point d'impact (son de verre brisé à cet instant).
+  sfx("destroy");
   const tex = g.face.texture;
   const cols = 4, rows = 5;
   // Même mise en perspective que la carte : échelle, puis couchée sur la table, puis tournée si en défense.
@@ -1360,6 +1361,7 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T, outc
     g.scale.set(s0 * (1 + 0.18 * k));
     g.rotation = (ux > 0 ? -0.1 : 0.1) * k;
   }, EASE.out);
+  sfx("slash"); // élan : le coup part
   await animate(s, t(200), (k) => {
     g.position.set(a.x - ux * recoil * (1 - k) + dx * k, a.y - uy * recoil * (1 - k) + dy * k);
     g.scale.set(s0 * (1.18 + 0.07 * k));
@@ -1367,7 +1369,8 @@ async function attackFx(s: BoardScene, from: FxRef, to: FxRef | null, t: T, outc
   }, EASE.in);
   // 3. Impact
   aim.destroy();
-  sfx(direct ? "direct" : "impact");
+  // Monstre en défense qui tient : le coup est arrêté net (choc sur une armure).
+  sfx(direct ? "direct" : target?.defense && !outcome.targetDies ? "block" : "impact");
   const hit = { x: a.x + dx, y: a.y + dy };
   flash(s, hit, 0xffd38a, 6, 380);
   ring(s, b, 0xff5a4f, 260);
@@ -1573,14 +1576,14 @@ async function moveFx(s: BoardScene, e: Extract<FxEvent, { kind: "move" }>, inde
   const vanish = toPile ? VANISH[e.cause] : undefined;
   if (vanish) { await vanish(s, e.code, e.faceDown, a, t, e.fromDefense); return; }
   const destroyed = e.cause === "destroy";
-  if (destroyed) sfx("destroy");
-  else if (!onField) sfx("slide");
-  // Détruite sur le terrain : elle se fissure et vole en éclats ; ses restes rejoignent la pile.
+  // Détruite sur le terrain : elle se fissure et vole en éclats (son joué à l'éclatement) ; ses restes rejoignent la pile.
   const fromField = strip(e.from.location) === OcgLocation.MZONE || strip(e.from.location) === OcgLocation.SZONE;
   if (destroyed && fromField && toPile) {
     await shatter(s, e.code, e.faceDown, e.fromFaceDown, a, e.fromDefense, s.layout!.depth.get(ra), mid(rb), t, s.nodes.get(refId(e.to)));
     return;
   }
+  if (destroyed) sfx("destroy");
+  else if (!onField) sfx("slide");
   await fly(s, e.code, e.faceDown, a, mid(rb), t(destroyed ? 440 : 380), {
     fromFaceDown: e.fromFaceDown, destroyed, spent: e.cause === "spent", fromDefense: e.fromDefense, toDefense: e.toDefense,
     fromScale: scaleAt(s, e.from, ra), toScale: scaleAt(s, e.to, rb), land: s.nodes.get(refId(e.to)),

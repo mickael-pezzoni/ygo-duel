@@ -1,14 +1,16 @@
 /**
  * Bruitages du duel, synthétisés à la volée (Web Audio). FILES peut en remplacer certains par des
  * enregistrements servis par /data/sounds (fichiers locaux, jamais versionnés : data/sounds/draw.mp3
- * pour la pioche). Fichier absent : son synthétisé à la place.
+ * pour la pioche, slash.mp3 pour l'élan d'une attaque, block.mp3 pour un monstre en défense qui tient, destroy.mp3 pour une
+ * carte détruite qui éclate, damage.mp3 pour toute perte de LP).
+ * Fichier absent : son synthétisé à la place (rien pour slash).
  * Activés / coupés par le bouton « Sons » (mémorisé dans localStorage).
  */
 
 export type Sfx =
   | "draw" | "slide" | "place" | "set" | "destroy" | "tribute" | "material" | "banish" | "activate"
   | "fusion" | "synchro" | "xyz" | "link" | "ritual" | "flip" | "target" | "equip" | "shuffle" | "counter"
-  | "impact" | "direct" | "damage" | "bigDamage" | "heal"
+  | "slash" | "impact" | "block" | "direct" | "damage" | "bigDamage" | "heal"
   | "myTurn" | "oppTurn" | "battle" | "negated" | "chance" | "win" | "lose";
 
 /**
@@ -17,6 +19,10 @@ export type Sfx =
  */
 const FILES: Record<string, { from: number; peak: number; max?: number }> = {
   draw: { from: 0.11, peak: 0.17 },
+  slash: { from: 0.05, peak: 0.22, max: 0.6 },
+  block: { from: 0.07, peak: 0.99, max: 0.9 },
+  destroy: { from: 0.04, peak: 1.44 },
+  damage: { from: 0, peak: 1.4 },
 };
 const buffers = new Map<string, AudioBuffer>();
 let loading = false;
@@ -228,7 +234,8 @@ export function sfx(name: Sfx) {
       noise(c, { type: "bandpass", f0: 2200, f1: 1000, q: 1.2, at: 0.06, dur: 0.05, vol: 0.55, attack: 0.002 });
       noise(c, { type: "bandpass", f0: 700, f1: 300, q: 1, at: 0.06, dur: 0.09, vol: 0.45, attack: 0.003 });
       break;
-    case "destroy": // éclatement
+    case "destroy": // éclatement : l'enregistrement (verre brisé), sinon le son synthétisé
+      if (file(c, "destroy")) break;
       noise(c, { type: "highpass", f0: 2500, f1: 700, dur: 0.35, vol: 0.45 });
       noise(c, { type: "bandpass", f0: 400, f1: 120, q: 0.8, dur: 0.3, vol: 0.4 });
       tone(c, { type: "sawtooth", f0: 220, f1: 55, dur: 0.3, vol: 0.12 });
@@ -294,6 +301,12 @@ export function sfx(name: Sfx) {
       notes(c, [659, 988, 1319, 1760], 0.055, { dur: 0.4, vol: 0.13 });
       noise(c, { type: "highpass", f0: 5000, dur: 0.3, vol: 0.06, attack: 0.05 });
       break;
+    case "slash": // élan de l'attaque (le coup lui-même, pas ses conséquences) : seulement l'enregistrement
+      file(c, "slash");
+      break;
+    case "block": // coup arrêté par un monstre en défense qui tient : l'enregistrement, sinon l'impact synthétisé
+      if (file(c, "block")) break;
+    // fallthrough
     case "impact":
       tone(c, { type: "sine", f0: 160, f1: 40, dur: 0.3, vol: 0.6 });
       noise(c, { type: "lowpass", f0: 3000, f1: 300, dur: 0.22, vol: 0.55 });
@@ -303,7 +316,8 @@ export function sfx(name: Sfx) {
       tone(c, { type: "sine", f0: 120, f1: 35, dur: 0.4, vol: 0.6 });
       noise(c, { type: "lowpass", f0: 2000, f1: 200, dur: 0.3, vol: 0.5 });
       break;
-    case "damage": // perte de LP : coup sourd et saturé, comme un coup encaissé
+    case "damage": // perte de LP : l'enregistrement, sinon un coup sourd et saturé, comme un coup encaissé
+      if (file(c, "damage")) break;
       noise(c, { type: "bandpass", f0: 2600, f1: 900, q: 1.1, dur: 0.04, vol: 0.7, attack: 0.001 }); // claquement d'attaque
       tone(c, { type: "sine", f0: 170, f1: 38, dur: 0.38, vol: 0.9, attack: 0.002 }); // coup dans la poitrine
       tone(c, { type: "sawtooth", f0: 110, f1: 42, dur: 0.32, vol: 0.32, attack: 0.002, drive: 6, lp: 1400 }); // grain écrasé
@@ -311,6 +325,10 @@ export function sfx(name: Sfx) {
       noise(c, { type: "lowpass", f0: 3500, f1: 180, dur: 0.24, vol: 0.6, attack: 0.001 });
       break;
     case "bigDamage": // grosse perte de LP : même coup, plus lourd, avec une secousse et un grondement
+      if (file(c, "damage", 1.1, 0, 0.85)) { // l'enregistrement, ralenti (plus grave) et suivi d'un grondement
+        noise(c, { type: "lowpass", f0: 400, f1: 60, at: 0.1, dur: 0.9, vol: 0.4, attack: 0.04 });
+        break;
+      }
       noise(c, { type: "bandpass", f0: 3000, f1: 700, q: 1, dur: 0.06, vol: 0.8, attack: 0.001 });
       tone(c, { type: "sine", f0: 160, f1: 28, dur: 0.7, vol: 1, attack: 0.002 });
       tone(c, { type: "sawtooth", f0: 100, f1: 32, dur: 0.6, vol: 0.38, attack: 0.002, drive: 9, lp: 1200 });
@@ -357,6 +375,20 @@ const MOVE_SFX: Record<string, Sfx> = {
   destroy: "destroy", spent: "slide", tribute: "tribute", fusion: "material", synchro: "material", link: "material", material: "material", banish: "banish",
 };
 
+/**
+ * Sans animations : la cible d'une attaque a-t-elle tenu ? Ni elle ni l'attaquant ne sont détruits par ce
+ * combat, ce qui est le cas d'un monstre en défense plus solide que l'attaque.
+ */
+function holds(events: { kind: string; [k: string]: unknown }[], attack: { [k: string]: unknown }): boolean {
+  const id = (r: unknown) => { const f = r as { controller: number; location: number; sequence: number }; return `${f.controller}-${f.location}-${f.sequence}`; };
+  for (let i = events.indexOf(attack as never) + 1; i < events.length; i++) {
+    const e = events[i]!;
+    if (e.kind === "attack" || e.kind === "turn" || e.kind === "phase") break;
+    if (e.kind === "move" && e.cause === "destroy" && (id(e.from) === id(attack.from) || id(e.from) === id(attack.to))) return false;
+  }
+  return true;
+}
+
 /** Écart entre deux cartes piochées d'affilée (ms), pour que chaque son de pioche s'entende. */
 export const DRAW_STEP = 170;
 
@@ -389,7 +421,10 @@ export function sfxForEvents(events: { kind: string; [k: string]: unknown }[], m
     else if (k === "pileSwap") once("slide");
     else if (k === "counter") once("counter");
     else if (k === "negated") once("negated");
-    else if (k === "attack") once(e.to ? "impact" : "direct", 250);
+    else if (k === "attack") {
+      once("slash");
+      once(e.to ? (holds(events, e) ? "block" : "impact") : "direct", 250);
+    }
     else if (k === "move") once(MOVE_SFX[e.cause as string] ?? "place", 60);
     else if (k === "lp") once((e.delta as number) < 0 ? ((e.delta as number) <= -2000 ? "bigDamage" : "damage") : "heal", 120);
     else if (k === "coin" || k === "dice") once("chance");
