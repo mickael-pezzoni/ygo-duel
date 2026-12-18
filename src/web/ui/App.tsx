@@ -30,6 +30,7 @@ import { cardName, describeEffect, HINT_ATTACK_TARGET, hintText, yesNoText, type
 import { loadSavedDuel, useDuel } from "./useDuel.ts";
 import { useAccount } from "./account.ts";
 import { AccountButton, AccountPill } from "./AccountPanel.tsx";
+import { VsStage } from "./VsStage.tsx";
 import { DeckBuilder } from "./DeckBuilder.tsx";
 import { OnlineLobby, PartyScreen, useInviteCount } from "./Online.tsx";
 import { Home } from "./Home.tsx";
@@ -516,17 +517,11 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
   );
 
   return (
-    <div className="setup">
-      <div className="setup__title">
-        <small>Contre l'IA</small>
-        <h2>Choisissez vos armes</h2>
-      </div>
-      <AccountPill />
-      <div className="vs">
-        <DeckPicker side="me" label="Vous" value={myDeck} all={all} options={deckOptions} onChange={setMyDeck} />
-        <div className="vs__mid"><span>VS</span></div>
-        <DeckPicker side="ai" label="L'IA" value={oppDeck} all={all} options={deckOptions} onChange={setOppDeck} />
-      </div>
+    <div className="setup setup--stage">
+      <VsStage
+        me={{ label: "Vous", deck: all.find((d) => d.id === myDeck), pick: { all, options: deckOptions, onChange: setMyDeck } }}
+        opp={{ label: "L'IA", deck: all.find((d) => d.id === oppDeck), pick: { all, options: deckOptions, onChange: setOppDeck } }}
+        top={<div className="vstage__top"><p className="home__eyebrow">Contre l'IA</p><AccountPill /></div>}>
       <div className="setup__options">
         <Segmented<"yes" | "no" | "random"> label="Qui commence ?" value={first} onChange={setFirst}
           options={[["random", "Pile ou face"], ["yes", "Moi d'abord"], ["no", "L'IA d'abord"]]} />
@@ -554,6 +549,7 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
           Projet de fan non officiel, sans lien avec Konami
         </span>
       </p>
+      </VsStage>
     </div>
   );
 }
