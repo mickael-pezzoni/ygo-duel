@@ -767,3 +767,81 @@
   .tpath__card { width: 70px; height: 102px; }
   .tpath__go { grid-column: 1 / -1; }
 }
+
+/* ---------- Légendes (duellistes de l'animé) : affiches des séries, puis un duelliste en grand ---------- */
+.legends { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 22px; padding: 30px 40px 32px; box-sizing: border-box; overflow: auto; }
+.legends__head { display: flex; flex-direction: column; gap: 4px; }
+.legends .home__title { font-size: clamp(30px, 4vw, 40px); }
+.lposters { flex: 1; min-height: 420px; display: flex; gap: 0; }
+.lposter {
+  --cut: 26px; position: relative; flex: 1; min-width: 0; margin-right: -14px; padding: 0; border: 0; overflow: hidden; cursor: pointer;
+  clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); background: var(--surface); color: inherit; text-align: left;
+  transition: flex-grow .35s ease;
+}
+.lposter:last-child { margin-right: 0; }
+.lposter__art {
+  position: absolute; inset: 0; background: var(--art) center 30% / cover no-repeat, linear-gradient(160deg, var(--surface-2), var(--ink));
+  filter: saturate(.5) brightness(.55); transition: filter .3s;
+}
+.lposter::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(var(--ink-rgb), .96) 90%); pointer-events: none; }
+.lposter::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--c); z-index: 2; }
+.lposter__text { position: absolute; left: 38px; right: 30px; bottom: 30px; z-index: 2; display: flex; flex-direction: column; gap: 8px; }
+.lposter__text b { font-family: var(--display); font-weight: 900; font-size: 26px; line-height: 1; color: #f4ecd8; letter-spacing: .03em; }
+.lposter__text small { font-size: 13px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--c); }
+.lposter__more { display: none; flex-direction: column; align-items: flex-start; gap: 16px; margin-top: 4px; }
+.lposter__blurb { color: #e3dbcc; font-size: 16px; line-height: 1.4; max-width: 420px; }
+.lposter.is-soon { cursor: default; }
+.lposter.is-soon .lposter__art { filter: saturate(.25) brightness(.35); }
+/* La série ouverte : la première au repos, celle survolée ensuite (les séries à venir ne s'ouvrent pas). */
+.lposter:not(.is-soon):first-child, .lposters:hover .lposter:not(.is-soon):hover, .lposter:not(.is-soon):focus-visible { flex-grow: 2.4; }
+.lposters:hover .lposter:not(.is-soon):not(:hover) { flex-grow: 1; }
+.lposter:not(.is-soon):first-child .lposter__art, .lposter:not(.is-soon):hover .lposter__art { filter: none; }
+.lposter:not(.is-soon):first-child .lposter__more { display: flex; }
+.lposter:not(.is-soon):first-child .lposter__text b { font-size: 42px; }
+
+.lseries { position: relative; flex: 1; min-height: 560px; overflow: hidden; display: flex; flex-direction: column; padding: 28px 56px 30px; box-sizing: border-box; }
+.lseries__art {
+  position: absolute; top: 0; right: 0; bottom: 0; width: min(1000px, 72%); background: var(--art) center / cover no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.15) 15%, rgba(0,0,0,.6) 35%, #000 55%), linear-gradient(0deg, transparent 0, #000 25%);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0, rgba(0,0,0,.15) 15%, rgba(0,0,0,.6) 35%, #000 55%), linear-gradient(0deg, transparent 0, #000 25%);
+  mask-composite: intersect; animation: lseries-in .4s ease backwards;
+}
+@keyframes lseries-in { from { opacity: 0; } }
+.lseries__back {
+  position: relative; z-index: 2; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 0; border: 0; background: none;
+  color: var(--soft); font: inherit; font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; cursor: pointer;
+}
+.lseries__back:hover { color: #fff; }
+.lseries__hero { position: relative; z-index: 2; margin: auto 0; max-width: 560px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px 0; }
+.lseries .home__eyebrow { color: var(--c); }
+.lseries__name { margin: 0; font-family: var(--display); font-weight: 900; font-size: clamp(44px, 6vw, 76px); line-height: .98; color: #f4ecd8; text-shadow: 0 4px 30px rgba(0,0,0,.6); }
+.lseries__blurb { margin: 4px 0 0; font-size: 19px; line-height: 1.4; color: #d9d1e6; max-width: 470px; }
+.lseries__src { margin: 0 0 14px; font-size: 14px; color: var(--soft); }
+.lseries__cta { display: flex; flex-wrap: wrap; gap: 12px; }
+.lroster { position: relative; z-index: 2; display: flex; flex-wrap: wrap; gap: 22px; }
+.lroster__who { width: 92px; padding: 6px 0 0; border: 0; background: none; color: var(--soft); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
+.lroster__gem { width: 74px; height: 74px; transform: rotate(45deg); overflow: hidden; border: 2px solid var(--edge-2); background: var(--surface); transition: border-color .15s, box-shadow .15s; }
+.lroster__gem span { display: block; width: 106px; height: 106px; margin: -16px; transform: rotate(-45deg); background: var(--art) center / cover no-repeat; }
+.lroster__who small { margin-top: 16px; font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+.lroster__who:hover .lroster__gem { border-color: var(--c); }
+.lroster__who.is-on { color: #fff; }
+.lroster__who.is-on .lroster__gem { border-color: var(--c); box-shadow: 0 0 22px var(--c); }
+
+@media (max-width: 760px) {
+  .legends { padding: 20px 16px 24px; }
+  .lposters { flex-direction: column; gap: 10px; min-height: 0; }
+  .lposter { --cut: 0px; margin-right: 0; flex: none; height: 110px; }
+  .lposter:not(.is-soon):first-child { height: 300px; }
+  .lposter:not(.is-soon):first-child .lposter__text b { font-size: 32px; }
+  .lposter::after { background: linear-gradient(180deg, rgba(var(--ink-rgb), .15) 0, rgba(var(--ink-rgb), .92) 75%); }
+  .lposter__text { left: 20px; bottom: 18px; }
+  .lseries { padding: 18px 18px 24px; }
+  .lseries__art { width: 100%; opacity: .3; }
+  .lroster { gap: 6px; justify-content: space-between; flex-wrap: nowrap; }
+  .lroster__who { width: 72px; }
+  .lroster__gem { width: 54px; height: 54px; }
+  .lroster__gem span { width: 78px; height: 78px; margin: -12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lposter, .lseries__art { transition: none; animation: none; }
+}

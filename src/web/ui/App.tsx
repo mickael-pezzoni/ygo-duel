@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, History as HistoryIcon, House, ChevronRight, Eye, Flag, Gauge, Globe, GraduationCap, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Bell, BellOff, Palette, MonitorCog, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, Crown, History as HistoryIcon, House, ChevronRight, Eye, Flag, Gauge, Globe, GraduationCap, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Bell, BellOff, Palette, MonitorCog, X } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgPosition, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -34,6 +34,8 @@ import { DeckBuilder } from "./DeckBuilder.tsx";
 import { OnlineLobby, PartyScreen, useInviteCount } from "./Online.tsx";
 import { Home } from "./Home.tsx";
 import { HistoryPage } from "./History.tsx";
+import { LegendsPage } from "./Legends.tsx";
+import { LEGEND_DECKS } from "../legends.ts";
 import { ReplayScreen } from "./Replay.tsx";
 import { WatchScreen } from "./Watch.tsx";
 import { ThemePicker } from "./ThemePicker.tsx";
@@ -79,7 +81,7 @@ export function App() {
   const [gfx, setGfx] = useState(() => quality().id);
   const [route, navigate] = useRoute();
   const view = route.page === "home" ? "home" : route.page === "decks" ? "decks" : route.page === "online" || route.page === "party" || route.page === "watch" ? "online"
-    : route.page === "history" || route.page === "replay" ? "history" : route.page === "tutorial" ? (route.lesson ? "play" : "tutorial") : "play";
+    : route.page === "history" || route.page === "replay" ? "history" : route.page === "tutorial" ? (route.lesson ? "play" : "tutorial") : route.page === "legends" ? "legends" : "play";
   const inDuel = state.status === "playing" || state.status === "ended";
   const onlineDuel = state.online && inDuel;
   /** Le plateau est affiché (contre l'IA, ou en ligne dans la page de la partie). */
@@ -173,6 +175,7 @@ export function App() {
                 {invites > 0 && <span className="account__badge tabs__badge">{invites}</span>}
               </button>
               <button className={view === "tutorial" ? "is-current" : ""} title="Tutoriel" onClick={() => navigate({ page: "tutorial" })}><GraduationCap {...ICON} />Tutoriel</button>
+              <button className={view === "legends" ? "is-current" : ""} title="Les duellistes de l'animé et leurs decks" onClick={() => navigate({ page: "legends", series: null })}><Crown {...ICON} />Légendes</button>
               <button className={view === "decks" ? "is-current" : ""} title="Mes decks" onClick={() => navigate({ page: "decks", deckId: null })}><Layers {...ICON} />Mes decks</button>
               {account.status === "user" && (
                 <button className={view === "history" ? "is-current" : ""} title="Historique des parties" onClick={() => navigate({ page: "history" })}><HistoryIcon {...ICON} />Historique</button>
@@ -276,6 +279,14 @@ export function App() {
         />
       )}
       {route.page === "history" && state.status !== "loading" && <HistoryPage navigate={navigate} />}
+      {route.page === "legends" && state.status !== "loading" && state.status !== "error" && (
+        <LegendsPage series={route.series} navigate={navigate} onChoose={(myDeck, oppDeck) => {
+          // Decks des duellistes choisis à l'écran « Contre l'IA » (on peut encore les changer, et choisir qui commence).
+          saveSetupPrefs({ ...setupPrefs(LEGEND_DECKS, LEGEND_DECKS, [], (_m, c) => c), myDeck, oppDeck });
+          if (state.status === "ended" && !state.online) toSetup();
+          else navigate({ page: state.status === "playing" && !state.online ? "duel" : "setup" });
+        }} />
+      )}
       {route.page === "tutorial" && !route.lesson && state.status !== "loading" && state.status !== "error" && <TutorialPage onPlay={(l, at) => launchLesson(l, false, at)} />}
       {route.page === "replay" && <ReplayScreen key={route.token ?? route.id} id={route.id} token={route.token} navigate={navigate} />}
       {route.page === "watch" && <WatchScreen key={route.code} code={route.code} navigate={navigate} />}
@@ -401,7 +412,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 export interface SetupPrefs { myDeck: string; oppDeck: string; first: "yes" | "no" | "random"; ai: PlayerKind; /** Chrono par tour, en secondes (0 : sans). */ timer: number }
 const SETUP_KEY = "ygo.setup";
 
-function saveSetupPrefs(p: SetupPrefs) {
+export function saveSetupPrefs(p: SetupPrefs) {
   try { localStorage.setItem(SETUP_KEY, JSON.stringify(p)); } catch { /* stockage indisponible */ }
 }
 
@@ -412,11 +423,15 @@ export function useSetupDecks(examples: DeckInfo[]) {
   // Exemples rangés par format (Libre, puis Edison, GOAT…), comme dans la liste.
   const fmtRank = (d: DeckInfo) => FORMATS.findIndex((f) => f.id === formatInfo(d.format).id);
   const builtIn = [...examples].sort((a, b) => fmtRank(a) - fmtRank(b));
-  const all = [...builtIn, ...custom];
+  // Decks des duellistes de l'animé (page Légendes), après les exemples.
+  const all = [...builtIn, ...LEGEND_DECKS, ...custom];
+  const isLegend = (id: string) => LEGEND_DECKS.some((d) => d.id === id);
   const formatOf = (id: string) => formatInfo(all.find((x) => x.id === id)?.format).id;
   /** Deck de l'IA dans le format du vôtre : l'actuel s'il convient, sinon un exemple de ce format, sinon un de vos decks. */
   const aiDeckFor = (mine: string, current: string) => {
     const f = formatOf(mine);
+    // Un duelliste de l'animé affronte volontiers un autre duelliste.
+    if (isLegend(mine) && isLegend(current) && current !== mine) return current;
     if (formatOf(current) === f) return current;
     const same = (d: DeckInfo) => formatInfo(d.format).id === f && d.id !== mine;
     return builtIn.find(same)?.id ?? custom.find(same)?.id ?? current;
@@ -482,6 +497,9 @@ function Setup({ decks: examples, loadMs, error, onStart, onManageDecks }: {
           </optgroup>
         );
       })}
+      <optgroup label="Légendes">
+        {LEGEND_DECKS.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length})</option>)}
+      </optgroup>
       {custom.length > 0 && (
         <optgroup label="Mes decks">
           {custom.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.main.length})</option>)}
