@@ -17,7 +17,9 @@ export function cardTip(type: number, level: number): { label: string; text: str
   if (type & OcgType.PENDULUM && kind !== "spell" && kind !== "trap") return { label: "Monstre Pendule", text: "Il se pose aussi comme une Magie, à un bord du Terrain. Avec deux Échelles posées, vous Invoquez plusieurs monstres d'un coup." };
   switch (kind) {
     case "normal": return { label: "Monstre Normal", text: `Pas d'effet : il compte sur son ATK et sa DEF. ${summonRule(level)}` };
-    case "effect": return { label: "Monstre à Effet", text: `Lisez son texte : il fait plus qu'attaquer. ${summonRule(level)}` };
+    case "effect":
+      if (type & OcgType.FLIP) return { label: "Monstre Flip", text: `Posez-le face verso : son effet se déclenche quand il est retourné face recto, s'il est attaqué ou si vous le retournez à un tour suivant. ${summonRule(level)}` };
+      return { label: "Monstre à Effet", text: `Lisez son texte : il fait plus qu'attaquer. ${summonRule(level)}` };
     case "ritual": return { label: "Monstre Rituel", text: "Il s'Invoque avec sa Magie Rituelle, en sacrifiant des monstres dont les Niveaux font au moins le sien." };
     case "fusion": return { label: "Monstre Fusion", text: "Il attend dans l'Extra Deck. Fusionnez les monstres écrits en haut de son texte, avec « Polymérisation » par exemple." };
     case "synchro": return { label: "Monstre Synchro", text: "Il attend dans l'Extra Deck. Envoyez au Cimetière 1 Syntoniseur et d'autres monstres dont les Niveaux font exactement le sien." };
