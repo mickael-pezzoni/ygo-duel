@@ -1188,7 +1188,10 @@ function chainClear(s?: BoardScene) {
   void all;
 }
 
-/** Numéros de chaîne posés sur les cartes activées, jusqu'à la fin de la chaîne. */
+/**
+ * Numéros de chaîne posés sur les cartes activées, jusqu'à la fin de la chaîne.
+ * Seul, un maillon n'a pas besoin de numéro : le « 1 » n'apparaît qu'à l'arrivée du maillon 2.
+ */
 const chainBadges = new Map<number, Container>();
 function chainBadge(s: BoardScene, chain: number, at: Pt) {
   const size = Math.max(22, s.layout!.cw * 0.36);
@@ -1199,9 +1202,16 @@ function chainBadge(s: BoardScene, chain: number, at: Pt) {
   c.addChild(bg, txt);
   c.position.set(at.x, at.y);
   s.topLayer.addChild(c);
-  void animate(s, 250, (k) => { c.scale.set(2.2 - 1.2 * k); c.alpha = k; }, EASE.out);
   chainBadges.get(chain)?.destroy({ children: true });
   chainBadges.set(chain, c);
+  if (chain === 1) { c.visible = false; return; }
+  popBadge(s, c);
+  const first = chainBadges.get(1);
+  if (chain === 2 && first && !first.destroyed && !first.visible) popBadge(s, first);
+}
+function popBadge(s: BoardScene, c: Container) {
+  c.visible = true;
+  void animate(s, 250, (k) => { c.scale.set(2.2 - 1.2 * k); c.alpha = k; }, EASE.out);
 }
 
 /** Attaque : flèche de visée, élan, charge, impact (étincelles, secousse), retour. */
@@ -1715,6 +1725,7 @@ export async function playFx(events: readonly FxEvent[], ctx: FxContext): Promis
             const [bg, txt] = b.children as [Graphics, Text];
             bg.clear().circle(0, 0, b.width / 2 / b.scale.x).fill(0x3a0d0d).stroke({ width: 2.5, color: 0xff4d3d });
             txt.text = "✕";
+            b.visible = true;
             txt.style.fill = 0xff6a5a;
             emit(s, { x: b.x, y: b.y }, { color: 0xff4d3d, n: 12, speed: 3 });
           }
