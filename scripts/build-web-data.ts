@@ -30,13 +30,18 @@ await mkdir(OUT, { recursive: true });
 
 // Decks
 const deckFiles = (await readdir(join(ROOT, "decks"))).filter((f) => f.endsWith(".ydk")).sort();
-// En-têtes facultatifs du fichier : « #name Nom affiché » et « #format edison » (format du deck).
+// En-têtes facultatifs du fichier : « #name Nom affiché », « #format edison » (format du deck)
+// et « #ignorebanlist » (format gardé mais sans banlist : Starter Decks d'origine, cartes interdites depuis).
 const decks = await Promise.all(deckFiles.map(async (f) => {
   const text = await readFile(join(ROOT, "decks", f), "utf8");
   const header = (key: string) => new RegExp(`^#${key} (.+)$`, "m").exec(text)?.[1]?.trim();
   const id = basename(f, ".ydk");
   const format = header("format");
-  return { id, name: header("name") ?? id.charAt(0).toUpperCase() + id.slice(1), ...(format ? { format } : {}), ...parseYdk(text) };
+  const ignoreBanlist = /^#ignorebanlist\s*$/m.test(text);
+  return {
+    id, name: header("name") ?? id.charAt(0).toUpperCase() + id.slice(1),
+    ...(format ? { format } : {}), ...(ignoreBanlist ? { ignoreBanlist } : {}), ...parseYdk(text),
+  };
 }));
 
 // Scripts : tous ceux de la racine (constant, utility, proc_*…) + ceux des cartes utilisées.

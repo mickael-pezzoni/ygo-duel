@@ -14,7 +14,7 @@ import { createRng } from "../players/rng.ts";
 
 export const ROOT = join(import.meta.dirname, "../..");
 export const DATA = join(ROOT, "data");
-export const DEFAULT_DECKS = [join(ROOT, "decks/dragons.ydk"), join(ROOT, "decks/elfes.ydk")] as const;
+export const DEFAULT_DECKS = [join(ROOT, "decks/yuya-2016.ydk"), join(ROOT, "decks/link-strike-2017.ydk")] as const;
 
 export interface Resources {
   cards: CardDatabase;
