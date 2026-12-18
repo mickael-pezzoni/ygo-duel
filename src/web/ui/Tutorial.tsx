@@ -27,11 +27,13 @@ export function markLessonDone(id: string) {
 /** Le duel guidé : un seul duel complet, découpé en chapitres (mis en avant en haut de la page). */
 export const GUIDE = LESSONS.find((l) => l.group === "guide")!;
 
-export interface Chapter { n: number; name: string; start: number; summary: string; cover: number }
-/** Chapitres d'une leçon (duel guidé) : nom, index de la première étape, tuile. */
+export interface Chapter { n: number; name: string; start: number; end: number; summary: string; cover: number }
+/** Chapitres d'une leçon (duel guidé) : nom, étapes [start, end), tuile. La fin du duel (epilogue) n'en est pas un. */
 export function chapters(lesson: Lesson): Chapter[] {
-  return (lesson.steps ?? []).flatMap((st, i) => (st.chapter ? [{ name: st.chapter, start: i, summary: st.chapterSummary ?? "", cover: st.chapterCover ?? lesson.cover }] : []))
-    .map((c, i) => ({ ...c, n: i + 1 }));
+  const steps = lesson.steps ?? [];
+  const outro = steps.findIndex((st) => st.epilogue);
+  const list = steps.flatMap((st, i) => (st.chapter ? [{ name: st.chapter, start: i, summary: st.chapterSummary ?? "", cover: st.chapterCover ?? lesson.cover }] : []));
+  return list.map((c, i) => ({ ...c, n: i + 1, end: list[i + 1]?.start ?? (outro >= 0 ? outro : steps.length) }));
 }
 /** Chapitre fait (clé dans les leçons terminées). */
 export const chapterKey = (n: number) => `${GUIDE.id}#${n}`;
@@ -77,7 +79,7 @@ export function TutorialPage({ onPlay }: { onPlay(lesson: Lesson, atStep?: numbe
         </button>
       </section>
 
-      <h3 className="tuto__h">Les chapitres du duel guidé <span>{doneCount} / {chaps.length} terminés</span></h3>
+      <h3 className="tuto__h">Les bases <span>Les chapitres du duel guidé · {doneCount} / {chaps.length} terminés</span></h3>
       <div className="tuto__lessons">
         {chaps.map((c) => (
           <button key={c.name} className={`tlesson ${isDone(c) ? "is-done" : ""} ${next === c ? "is-next" : ""}`} onClick={() => onPlay(GUIDE, c.start)}>

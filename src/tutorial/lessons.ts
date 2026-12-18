@@ -39,6 +39,8 @@ export interface LessonStep {
   /** Tuile du chapitre dans le tutoriel : de quoi il parle (en général) et sa carte. */
   chapterSummary?: string;
   chapterCover?: number;
+  /** Duel guidé : les chapitres sont finis, cette étape ouvre la fin du duel (son nom, dans la bulle). */
+  epilogue?: string;
 }
 
 /**
@@ -132,7 +134,8 @@ const C = {
   stargazer: 94415058,
   timegazer: 20409757,
   linkSpider: 98978921,
-  samurai: 40509732, // Destructeur Samouraï, Synchro niv. 7, 2600 ATK
+  raigeki: 12580477, // Raigeki : détruit tous les monstres adverses
+  sevenTools: 3819470, // Sept Outils du Bandit (annule l'activation d'un Piège)
 } as const;
 
 /** Cartes de remplissage du Deck (pour ne pas le vider pendant la leçon). */
@@ -847,34 +850,32 @@ export const LESSONS: Lesson[] = [
     id: "duel-guide",
     group: "guide",
     title: "Le duel guidé",
-    summary: "Un vrai duel du début à la fin, chapitre par chapitre : poser, répondre, sacrifier, enchaîner, fusionner, synchroniser… et gagner.",
-    cover: C.gaiaDragon,
+    summary: "Un vrai duel du début à la fin, en cinq chapitres : le plateau, les Invocations, le combat, les Magies et Pièges, les chaînes… jusqu'à la victoire.",
+    cover: C.skull,
     goal: "win",
     seed: 7,
     setup: {
       goFirst: true,
       lp: [8000, 8000],
       me: {
-        // Pioches : tour 3, Pot de Cupidité (2 cartes), tour 5, tour 7.
-        deck: [C.solemn, C.poly, C.gaia, C.curse, C.tuneWarrior, ...FILLER],
-        extra: [C.gaiaDragon, C.samurai],
-        hand: [C.ox, C.cylinder, C.skull, C.pot, C.elf],
+        // Pioches : tour 3, Pot de Cupidité (2 cartes), tour 5.
+        deck: [C.elf, C.cylinder, C.solemn, C.raigeki, ...FILLER],
+        hand: [C.ox, C.skull, C.pot, C.celtic, C.elf],
       },
-      opp: { deck: FILLER, hand: [C.laJinn, C.darkHole, C.elf, C.celtic, C.ox] },
+      opp: { deck: FILLER, hand: [C.laJinn, C.sevenTools, C.ox, C.axe, C.celtic] },
       opponent: {
         turns: {
-          2: { summon: [C.laJinn], attack: true },
-          4: { activate: [C.darkHole], set: [C.elf] },
-          6: { summon: [C.celtic] },
+          2: { summon: [C.laJinn], set: [C.sevenTools] },
+          4: { summon: [C.ox], activate: [C.axe, C.sevenTools], pick: [C.ox], attack: true },
         },
       },
     },
     steps: [
-      // ---------- Chapitre 1 : le plateau (tour 1, à vous) ----------
+      // ---------- Chapitre 1 : le plateau (tour 1) ----------
       {
         chapter: "Le plateau",
-        chapterSummary: "Le terrain, les Life Points et les phases d'un tour. On Invoque son premier monstre et on pose un Piège face verso.",
-        chapterCover: C.ox,
+        chapterSummary: "Où vont les cartes, les Life Points qu'il faut faire tomber à 0, et les phases qui rythment chaque tour.",
+        chapterCover: C.celtic,
         title: "Votre premier duel",
         text: "Ce duel se joue en entier, chapitre par chapitre. En bas, **votre terrain** : les monstres devant, les Magies et Pièges derrière. En haut, celui de l'**adversaire**.",
         focus: "field",
@@ -889,47 +890,28 @@ export const LESSONS: Lesson[] = [
         text: "Chaque tour suit les mêmes phases : **Draw** (piocher), **Standby**, **Main 1** (jouer ses cartes), **Battle** (attaquer), **Main 2**, puis **Fin**. Vous commencez : au tout premier tour, on ne pioche pas.",
         focus: "phases",
       },
+      // ---------- Chapitre 2 : les Invocations (tours 1 et 3) ----------
       {
+        chapter: "Les Invocations",
+        chapterSummary: "Mettre un monstre sur le Terrain : en Attaque ou face verso en Défense, une Invocation Normale par tour, et le Sacrifice pour les plus forts.",
+        chapterCover: C.skull,
         title: "Invoquez un monstre",
-        text: "**Bœuf de Combat** est de Niveau 4 : il s'Invoque sans rien sacrifier. Vous avez droit à **une Invocation Normale par tour**. Cliquez sur la carte puis **Invoquer**.",
+        text: "**Bœuf de Combat** est de Niveau 4 : il s'Invoque sans condition. Vous avez droit à **une Invocation Normale par tour**. Cliquez sur la carte puis **Invoquer**.",
         expect: { summon: C.ox },
       },
       {
-        title: "Posez un Piège",
-        text: "Un **Piège** se pose **face verso** et attend le bon moment, même pendant le tour adverse. Posez **Cylindre Magique** : il pourra renvoyer une attaque.",
-        expect: { set: C.cylinder },
+        title: "Attaque ou Défense",
+        text: "**Invoqué**, un monstre arrive **face recto en Attaque** (carte droite) : il peut attaquer. **Posé**, il arrive **face verso en Défense** (carte couchée) : il protège sans montrer ce qu'il est.",
+        focus: "field",
       },
       {
         title: "Finissez votre tour",
-        text: "Celui qui commence **ne peut pas attaquer** à son premier tour. Finissez-le : cliquez sur **EP**.",
+        text: "Celui qui commence **ne peut pas attaquer** à son premier tour. Cliquez sur **EP** : à l'adversaire.",
         expect: { phase: "ep" },
-      },
-      // ---------- Chapitre 2 : répondre (tour 2, adverse) ----------
-      {
-        chapter: "Répondre",
-        chapterSummary: "Un Piège posé attend le tour adverse : quand l'adversaire attaque, il se déclenche et retourne la situation.",
-        chapterCover: C.cylinder,
-        title: "L'adversaire attaque !",
-        text: "Il Invoque **La Jinn** (1800 ATK) et attaque votre Bœuf (1700). C'est le moment : activez **Cylindre Magique**. L'attaque est annulée et l'adversaire prend ses propres 1800 points.",
-        expect: { activate: C.cylinder },
-      },
-      // ---------- Chapitre 3 : Magie et Invocation Sacrifice (tour 3, à vous) ----------
-      {
-        chapter: "Sacrifice",
-        chapterSummary: "Une Magie pour piocher, puis un monstre fort (Niveau 5 et plus) qu'on Invoque en sacrifiant un des siens. Et on attaque.",
-        chapterCover: C.skull,
-        title: "Bien renvoyé !",
-        text: "L'adversaire est tombé à **6200 LP**. C'est votre tour : vous avez pioché **Jugement Solennel**.",
-        focus: "lp",
-      },
-      {
-        title: "Une Magie",
-        text: "**Pot de Cupidité** est une **Magie Normale** : elle s'applique une fois, puis part au Cimetière. Activez-la pour piocher 2 cartes.",
-        expect: { activate: C.pot },
       },
       {
         title: "Un monstre plus fort",
-        text: "**Crâne Invoqué** est de Niveau 6. À partir du Niveau 5, il faut **sacrifier** un de ses monstres (deux à partir du Niveau 7). Invoquez-le.",
+        text: "L'adversaire a Invoqué **La Jinn** (1800 ATK) et posé une carte. Vous avez pioché. **Crâne Invoqué** est de Niveau 6 : à partir du Niveau 5, il faut **sacrifier** un de ses monstres (deux à partir du Niveau 7). Invoquez-le.",
         expect: { summon: C.skull },
       },
       {
@@ -937,29 +919,47 @@ export const LESSONS: Lesson[] = [
         text: "Sacrifiez **Bœuf de Combat** : il part au Cimetière et laisse sa place au Crâne (2500 ATK).",
         expect: { pick: C.ox },
       },
+      // ---------- Chapitre 3 : le combat (tour 3) ----------
       {
-        title: "À l'attaque",
-        text: "Passez en **Battle Phase** : cliquez sur **BP**.",
+        chapter: "Le combat",
+        chapterSummary: "Attaquer, comparer les ATK et la DEF, détruire un monstre, infliger des dégâts aux Life Points, attaquer directement.",
+        chapterCover: C.laJinn,
+        title: "La Battle Phase",
+        text: "On attaque pendant la **Battle Phase** : cliquez sur **BP**.",
         expect: { phase: "bp" },
       },
       {
         title: "Attaquez",
-        text: "Cliquez sur **Crâne Invoqué**, puis **Attaquer**.",
+        text: "Chaque monstre en Attaque peut attaquer une fois par tour. Cliquez sur **Crâne Invoqué**, puis **Attaquer**.",
         expect: { attack: C.skull },
       },
       {
-        title: "Choisissez la cible",
-        text: "Visez **La Jinn** : 2500 contre 1800 ATK. Elle est détruite et l'adversaire perd la différence, **700 LP**.",
+        title: "ATK contre ATK",
+        text: "Visez **La Jinn** : 2500 contre 1800 ATK. Le plus faible est **détruit** et son joueur perd la **différence** en LP, ici 700. Contre un monstre en **Défense**, on compare à sa **DEF** : il peut être détruit, mais sans perte de LP.",
         expect: { pick: C.laJinn },
       },
+      // ---------- Chapitre 4 : Magies et Pièges (tours 3 et 4) ----------
       {
+        chapter: "Magies et Pièges",
+        chapterSummary: "Les deux autres sortes de cartes : une Magie s'utilise pendant votre tour, un Piège se pose et surprend l'adversaire pendant le sien.",
+        chapterCover: C.cylinder,
         title: "La Main Phase 2",
-        text: "Après la bataille, la **Main Phase 2** permet encore de poser des cartes. Cliquez sur **M2**.",
+        text: "Après la bataille, la **Main Phase 2** permet encore de jouer des cartes. Cliquez sur **M2**.",
         expect: { phase: "m2" },
       },
       {
-        title: "Un Contre-Piège",
-        text: "Posez **Jugement Solennel**. C'est un **Contre-Piège** : il annule une carte adverse au moment où elle s'active.",
+        title: "Une Magie",
+        text: "Les **Magies** (cadre vert) s'utilisent pendant **votre** tour. **Pot de Cupidité** vous fait piocher 2 cartes, puis part au Cimetière. Activez-la.",
+        expect: { activate: C.pot },
+      },
+      {
+        title: "Un Piège",
+        text: "Les **Pièges** (cadre rose) se **posent** face verso, puis s'activent plus tard, même pendant le tour adverse. Posez **Cylindre Magique** : il renvoie une attaque.",
+        expect: { set: C.cylinder },
+      },
+      {
+        title: "Un second Piège",
+        text: "Posez aussi **Jugement Solennel** : il annule une carte au moment où elle s'active.",
         expect: { set: C.solemn },
       },
       {
@@ -967,127 +967,51 @@ export const LESSONS: Lesson[] = [
         text: "Cliquez sur **EP** : à l'adversaire.",
         expect: { phase: "ep" },
       },
-      // ---------- Chapitre 4 : les chaînes (tour 4, adverse) ----------
       {
-        chapter: "Chaînes",
+        title: "Il attaque !",
+        text: "L'adversaire a équipé son Bœuf de **Hache du Désespoir** (une Magie d'Équipement : +1000 ATK) et attaque votre Crâne avec **2700 ATK**. Activez **Cylindre Magique** : l'attaque est annulée et l'adversaire prend ses propres 2700 points.",
+        expect: { activate: C.cylinder },
+      },
+      // ---------- Chapitre 5 : les chaînes (tours 4 et 5) ----------
+      {
+        chapter: "Les chaînes",
         chapterSummary: "Quand les joueurs se répondent, les cartes s'empilent et la dernière jouée s'applique en premier. C'est ainsi qu'on contre une carte.",
         chapterCover: C.solemn,
-        title: "Trou Noir !",
-        text: "L'adversaire active **Trou Noir** : il détruirait tous les monstres. C'est le **maillon 1** d'une **chaîne**. Répondez avec **Jugement Solennel** : il devient le **maillon 2**.",
+        title: "L'adversaire répond",
+        text: "Votre Cylindre est le **maillon 1** d'une **chaîne** : avant qu'il s'applique, chacun peut y répondre. L'adversaire répond avec **Sept Outils du Bandit**, qui l'annulerait : **maillon 2**. Répondez à votre tour avec **Jugement Solennel** : **maillon 3**.",
         expect: { activate: C.solemn },
       },
       {
         title: "La chaîne se résout à l'envers",
-        text: "Le dernier maillon s'applique en premier : Jugement Solennel a annulé Trou Noir, votre Crâne est toujours là. Il a coûté **la moitié de vos LP**. L'adversaire a ensuite posé un monstre **face verso**.",
-        focus: "field",
+        text: "Le **dernier** maillon s'applique en **premier** : Jugement Solennel annule Sept Outils, puis votre Cylindre s'applique et renvoie les 2700 points. Résultat : l'adversaire n'a plus que **3600 LP**.",
+        focus: "lp",
       },
-      // ---------- Chapitre 5 : Fusion (tour 5, à vous) ----------
+      // ---------- Fin du duel (tour 5) ----------
       {
-        chapter: "Fusion",
-        chapterSummary: "Fusionner deux monstres en un plus fort, attaquer un monstre caché face verso, puis poser le sien en Défense.",
-        chapterCover: C.gaiaDragon,
-        title: "Polymérisation",
-        text: "Les monstres **Fusion** (cadre violet) attendent dans votre **Extra Deck**. **Polymérisation** en fait venir un en fusionnant ses matériels. Activez-la.",
-        expect: { activate: C.poly },
+        epilogue: "Le coup final",
+        title: "Le coup final",
+        text: "Vous avez pioché **Raigeki** : une Magie qui détruit tous les monstres de l'adversaire. Activez-la pour ouvrir la voie.",
+        expect: { activate: C.raigeki },
       },
       {
-        title: "Le monstre Fusion",
-        text: "Choisissez **Gaïa le Dragon Champion**. Son texte indique ses matériels : Gaïa le Chevalier Implacable + Malédiction du Dragon.",
-        expect: { pick: C.gaiaDragon },
+        title: "Un second attaquant",
+        text: "Invoquez **Gardien Celte** : vous n'avez pas encore utilisé votre Invocation Normale ce tour-ci.",
+        expect: { summon: C.celtic },
       },
       {
-        title: "Premier matériel",
-        text: "Prenez **Malédiction du Dragon**, que vous venez de piocher.",
-        expect: { pick: C.curse },
-      },
-      {
-        title: "Second matériel",
-        text: "Puis **Gaïa le Chevalier Implacable**. Les deux partent au Cimetière.",
-        expect: { pick: C.gaia },
-      },
-      {
-        title: "À l'attaque",
-        text: "Gaïa le Dragon Champion est là, avec **2600 ATK**. Passez en **BP**.",
+        title: "En route pour la victoire",
+        text: "Passez en **BP**.",
         expect: { phase: "bp" },
-      },
-      {
-        title: "Un monstre caché",
-        text: "Attaquez avec **Gaïa le Dragon Champion**. Le monstre adverse est face verso : on ne sait pas ce que c'est avant de l'attaquer.",
-        expect: { attack: C.gaiaDragon },
-      },
-      {
-        title: "Visez-le",
-        text: "Il est en **Défense** : on compare votre ATK à sa **DEF**. S'il est détruit, l'adversaire ne perd **pas** de LP.",
-        expect: { pick: C.elf },
       },
       {
         title: "Attaque directe",
-        text: "Plus aucun monstre en face : attaquez avec **Crâne Invoqué**. Sans monstre pour bloquer, l'adversaire prend **2500** points.",
+        text: "Sans monstre pour bloquer, une attaque touche directement les LP. Attaquez avec **Crâne Invoqué** : 2500 points.",
         expect: { attack: C.skull },
       },
       {
-        title: "Main Phase 2",
-        text: "Cliquez sur **M2** : il vous reste votre Invocation Normale du tour.",
-        expect: { phase: "m2" },
-      },
-      {
-        title: "Poser un monstre",
-        text: "Posez l'**Elfe Mystique** : face verso, en **Défense**. Elle protège sans se montrer.",
-        expect: { set: C.elf },
-      },
-      {
-        title: "Fin du tour",
-        text: "Cliquez sur **EP**.",
-        expect: { phase: "ep" },
-      },
-      // ---------- Chapitre 6 : Synchro (tour 7, à vous) ----------
-      {
-        chapter: "Synchro",
-        chapterSummary: "Retourner un monstre posé, Invoquer un Synchro grâce à un Syntoniseur, et porter le coup final.",
-        chapterCover: C.samurai,
-        title: "Retournez l'Elfe",
-        text: "Un monstre posé à un tour précédent peut être **retourné** face recto : c'est l'**Invocation Flip**. Cliquez sur votre Elfe, puis **Retourner**.",
-        expect: { position: C.elf },
-      },
-      {
-        title: "Un Syntoniseur",
-        text: "Vous avez pioché **Guerrier Syntoniseur**, un **Syntoniseur** (Niveau 3). Invoquez-le.",
-        expect: { summon: C.tuneWarrior },
-      },
-      {
-        title: "L'Invocation Synchro",
-        text: "Un Syntoniseur + d'autres monstres dont les Niveaux font **exactement** celui du Synchro : 3 + 4 = **7**. Le bouton de **Destructeur Samouraï** (Niveau 7) est apparu sous les phases : cliquez dessus.",
-        expect: { special: C.samurai },
-      },
-      {
-        title: "Les matériels",
-        text: "Choisissez **Guerrier Syntoniseur**…",
-        expect: { pick: C.tuneWarrior },
-      },
-      {
-        title: "Les matériels",
-        text: "… puis l'**Elfe Mystique**. Les deux partent au Cimetière.",
-        expect: { pick: C.elf },
-      },
-      {
-        title: "La dernière bataille",
-        text: "L'adversaire n'a plus que **3000 LP** et un Gardien Celte (1400 ATK). Passez en **BP**.",
-        expect: { phase: "bp" },
-      },
-      {
-        title: "Ouvrez la voie",
-        text: "Attaquez avec **Gaïa le Dragon Champion**…",
-        expect: { attack: C.gaiaDragon },
-      },
-      {
-        title: "Ouvrez la voie",
-        text: "… sur **Gardien Celte** : 2600 contre 1400, l'adversaire tombe à **1800 LP**.",
-        expect: { pick: C.celtic },
-      },
-      {
-        title: "Le coup final",
-        text: "La voie est libre : attaquez directement avec **Destructeur Samouraï** (2600 ATK) pour gagner le duel !",
-        expect: { attack: C.samurai },
+        title: "Le coup de grâce",
+        text: "Il reste 1100 LP à l'adversaire : attaquez avec **Gardien Celte** pour gagner le duel !",
+        expect: { attack: C.celtic },
       },
     ],
   },

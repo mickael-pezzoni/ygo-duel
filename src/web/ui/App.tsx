@@ -141,7 +141,7 @@ export function App() {
     const seed = lesson.seed ?? Math.floor(Math.random() * 2 ** 31);
     const moves = atStep > 0 && lesson.group === "guide" ? (guideReplay.responses as unknown as DuelResponse[]).slice(0, (guideReplay.at as Record<string, number>)[atStep] ?? 0) : undefined;
     lessonLaunch.current++;
-    saveStep(seed, moves?.length ? atStep : 0);
+    saveStep(seed, moves ? atStep : 0);
     start({ myDeck: deck, oppDeck: deck, goFirst: !!lesson.setup?.goFirst, ai: "heuristic", seed, aiDelay: SPEEDS[speed]!.delay, tutorial: lesson.id }, moves);
     navigate({ page: "tutorial", lesson: lesson.id }, { replace });
   }
@@ -651,7 +651,7 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
     if (!lesson) return;
     saveStep(lesson.seed, stepIdx);
     // Duel guidé : chaque chapitre passé compte comme fait (sa tuile dans le tutoriel).
-    chapters(lesson.lesson).forEach((c, i, all) => { if (stepIdx >= (all[i + 1]?.start ?? Infinity)) markLessonDone(chapterKey(c.n)); });
+    chapters(lesson.lesson).forEach((c) => { if (stepIdx >= c.end) markLessonDone(chapterKey(c.n)); });
   }, [stepIdx]); // eslint-disable-line react-hooks/exhaustive-deps
   const [wrong, setWrong] = useState(0);
   const steps = lesson?.lesson.steps ?? [];
@@ -672,10 +672,11 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
     : stepIdx >= steps.length);
   // Duel guidé : chapitre en cours (carte des chapitres, bulle) et « Chapitre réussi ! » quand on passe au suivant.
   const chapterList = useMemo(() => (lesson ? chapters(lesson.lesson) : []), [lesson?.lesson]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chapterIdx = chapterList.reduce((cur, c, i) => (stepIdx >= c.start ? i : cur), -1);
-  const chapter = chapterIdx >= 0
-    ? { n: chapterIdx + 1, name: chapterList[chapterIdx]!.name, start: chapterList[chapterIdx]!.start, end: chapterList[chapterIdx + 1]?.start ?? steps.length }
-    : null;
+  // Après le dernier chapitre (fin du duel) : chapterIdx = nombre de chapitres, tous faits.
+  const chapterIdx = chapterList.length && stepIdx >= chapterList[chapterList.length - 1]!.end
+    ? chapterList.length : chapterList.reduce((cur, c, i) => (stepIdx >= c.start ? i : cur), -1);
+  const chapter = chapterList[chapterIdx] ?? null;
+  const epilogue = chapterList.length && chapterIdx === chapterList.length ? steps.slice(0, stepIdx + 1).reverse().find((st) => st.epilogue)?.epilogue : undefined;
   const [chapterDone, setChapterDone] = useState<number | null>(null);
   const lastChapter = useRef(chapterIdx);
   useEffect(() => {
@@ -1128,8 +1129,9 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
           onDuel={lesson.lesson.group === "guide" ? lesson.onDuel : undefined} onRetry={lesson.onRetry} onMenu={lesson.onMenu} />;
       })()}
       {lesson && !lessonFinished && step && (explaining || coaching || blocked) && (
-        <CoachBubble lesson={chapter ? `Chapitre ${chapter.n} · ${chapter.name}` : lesson.lesson.title}
-          step={chapter ? stepIdx - chapter.start : stepIdx} total={chapter ? chapter.end - chapter.start : steps.length} title={step.title} text={step.text} wrong={wrong}
+        <CoachBubble lesson={chapter ? `Chapitre ${chapter.n} · ${chapter.name}` : epilogue ?? lesson.lesson.title}
+          step={chapter ? stepIdx - chapter.start : epilogue ? stepIdx - chapterList[chapterList.length - 1]!.end : stepIdx}
+          total={chapter ? chapter.end - chapter.start : epilogue ? steps.length - chapterList[chapterList.length - 1]!.end : steps.length} title={step.title} text={step.text} wrong={wrong}
           dim={openMenu === null}
           anchors={(coaching?.focus ?? []).filter((c) => onBoard(c.location)).map((c) => `[data-ref="${c.controller}-${c.location}-${c.sequence}"]`)}
           targets={[
