@@ -2,7 +2,8 @@
  * Bulle d'aide du tutoriel, posée sur le plateau : le reste s'assombrit, l'élément à utiliser
  * (carte, bouton de phase…) est cerclé d'or et la bulle dit quoi faire.
  */
-import { ArrowRight, GraduationCap, RotateCcw, X } from "lucide-react";
+import { ArrowRight, RotateCcw, X } from "lucide-react";
+import { Lueur } from "./Lueur.tsx";
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /** **gras** → <b>. */
@@ -187,7 +188,8 @@ export function CoachBubble({ lesson, step, total, title, text, targets, anchors
       )}
       {dim && <div ref={bubble} key={wrong} className={`coach__bubble ${wrong ? "coach__bubble--wrong" : ""} ${arrow ? `coach__bubble--${arrow}` : ""}`}
         style={{ left, top, "--arrow-x": `${arrowX}px` } as React.CSSProperties}>
-        <div className="coach__eyebrow"><GraduationCap size={13} aria-hidden />{lesson}</div>
+        <Lueur className="coach__lueur" mood={wrong ? "oups" : "content"} />
+        <div className="coach__eyebrow">{lesson}</div>
         <h4>{title}</h4>
         <p>{rich(text)}</p>
         <div className="coach__foot">
@@ -211,7 +213,7 @@ export function LessonDone({ title, next, step, onNext, onDuel, onRetry, onMenu 
   if (onDuel) return (
     <div className="overlay">
       <div className="overlay__box result result--win lessondone">
-        <GraduationCap size={34} aria-hidden className="lessondone__icon" />
+        <Lueur size={78} mood="fier" className="lessondone__icon" />
         <h2>Vous êtes prêt !</h2>
         <p>Vous avez fait tout le parcours. Place à un vrai duel contre l'IA, pour tout mettre en pratique.</p>
         <div className="prompt__buttons">
@@ -224,7 +226,7 @@ export function LessonDone({ title, next, step, onNext, onDuel, onRetry, onMenu 
   return (
     <div className="overlay">
       <div className="overlay__box result result--win lessondone">
-        <GraduationCap size={34} aria-hidden className="lessondone__icon" />
+        <Lueur size={78} mood="fier" className="lessondone__icon" />
         <h2>Leçon terminée !</h2>
         <p>« {title} » : c'est acquis.</p>
         {step && <p className="lessondone__step">Parcours : étape {step.n} sur {step.total}

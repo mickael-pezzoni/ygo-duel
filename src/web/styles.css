@@ -2636,7 +2636,7 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 }
 @keyframes coach-pulse { 50% { filter: drop-shadow(0 0 14px rgba(217,173,85,.95)); stroke: #f0cd84; } }
 .coach__bubble {
-  position: absolute; width: min(380px, calc(100vw - 24px)); padding: 15px 18px 13px; border-radius: 14px; pointer-events: auto;
+  position: absolute; width: min(440px, calc(100vw - 24px)); padding: 15px 18px 13px; border-radius: 14px; pointer-events: auto;
   background: linear-gradient(180deg, #151b29, #0e1320); border: 1px solid rgba(217,173,85,.55); color: #e8e3d6;
   font: 14px/1.5 Inter, system-ui, sans-serif; box-shadow: 0 18px 40px rgba(0,0,0,.55); animation: coach-in .25s ease-out;
 }
@@ -2650,7 +2650,10 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 .coach__bubble--up::after { top: -9px; background: #151b29; border-left: 1px solid rgba(217,173,85,.55); border-top: 1px solid rgba(217,173,85,.55); }
 .coach__bubble:not(.coach__bubble--up):not(.coach__bubble--down)::after { display: none; }
 .coach__eyebrow { margin-bottom: 6px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #d9ad55; }
-.coach__eyebrow svg { vertical-align: -2px; margin-right: 6px; }
+/* Lueur, la mascotte, à gauche du texte de la bulle. */
+.coach__bubble { padding-left: 86px; min-height: 96px; }
+.coach__lueur { position: absolute; left: 14px; top: 14px; filter: drop-shadow(0 0 10px rgba(240,205,132,.35)); }
+.coach__bubble--wrong .coach__lueur { filter: drop-shadow(0 0 10px rgba(224,121,91,.45)); }
 .coach__bubble h4 { margin: 0 0 6px; font-family: "Cinzel Variable", "Cinzel", Georgia, serif; font-size: 18px; font-weight: 600; color: #f3e7c6; }
 .coach__bubble p { margin: 0 0 10px; color: #c9c3b5; }
 .coach__bubble b { color: #f3e7c6; }
@@ -2668,3 +2671,12 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 
 /* Tutoriel : carte mise en lumière par le plateau, le reste de l'interface s'efface aussi. */
 .app:has(.coach--spot) :is(.topbar, .lpcorner, .pxboard__phase, .jl__bar, .decisionbar) { filter: brightness(.38); transition: filter .2s; }
+
+/* Astuce de Lueur (la mascotte) en bas de la fiche de carte : comment se joue ce genre de carte. */
+.sheet__tip {
+  display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 7px 10px 7px 6px; border-radius: 10px;
+  background: rgba(240,205,132,.07); border: 1px solid rgba(240,205,132,.22);
+}
+.sheet__tip .lueur { flex: none; }
+.sheet__tip p { margin: 0; font-size: 12.5px; line-height: 1.4; color: #cfd5e0; }
+.sheet__tip b { color: #f0cd84; font-weight: 600; }

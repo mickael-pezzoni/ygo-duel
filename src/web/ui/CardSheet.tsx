@@ -6,6 +6,8 @@ import { OcgType } from "@n1xx1/ocgcore-wasm";
 import { useEffect, useRef } from "react";
 import { missingPictures, pictureUrl, usePictures } from "./pictures.ts";
 import { Pic } from "./Pic.tsx";
+import { Lueur } from "./Lueur.tsx";
+import { cardTip } from "./cardTips.ts";
 import { ATTRIBUTES, RACES, cardKind, isMonster, type CardIndex } from "./text.ts";
 
 const KIND_LABELS: Record<string, string> = {
@@ -70,6 +72,7 @@ export function CardSheet({ code, cards, compact, track }: { code: number | null
   const kindLabel = monster
     ? (kind === "normal" ? "Monstre Normal" : kind === "effect" ? "Monstre à Effet" : `Monstre ${KIND_LABELS[kind]}`)
     : `${KIND_LABELS[kind]}${spellTrapKind(t) ? ` · ${spellTrapKind(t)}` : ""}`;
+  const tip = cardTip(t, level);
   const extras = monster
     ? [race, t & OcgType.TUNER ? "Syntoniseur" : "", t & OcgType.FLIP ? "Flip" : "", kind !== "normal" && kind !== "effect" && t & OcgType.EFFECT ? "Effet" : ""].filter(Boolean)
     : [];
@@ -112,6 +115,12 @@ export function CardSheet({ code, cards, compact, track }: { code: number | null
             {kind === "link"
               ? <span className="sheet__stat sheet__stat--link"><small>LIEN</small><b>{level}</b></span>
               : <span className="sheet__stat sheet__stat--def"><small>DEF</small><b>{card.defense < 0 ? "?" : card.defense}</b></span>}
+          </div>
+        )}
+        {tip && (
+          <div className="sheet__tip">
+            <Lueur size={34} />
+            <p><b>{tip.label} :</b> {tip.text}</p>
           </div>
         )}
       </div>
