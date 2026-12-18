@@ -7,7 +7,7 @@ import type { DuelResponse } from "../../engine/DuelEngine.ts";
 import { lessonById, type Lesson } from "../../tutorial/lessons.ts";
 import { coach, isCommand } from "../../tutorial/coach.ts";
 import { CoachBubble, LessonDone } from "./Coach.tsx";
-import { TutorialPage, markLessonDone, nextLesson } from "./Tutorial.tsx";
+import { TutorialPage, inPath, markLessonDone, nextLesson, pathStep, setInPath } from "./Tutorial.tsx";
 import type { PlayerKind } from "../../players/createPlayer.ts";
 import type { BoardState, DeckInfo, LogEntry, SeenCard, StartOptions } from "../protocol.ts";
 import { LogPanel, type LogPick } from "./LogPanel.tsx";
@@ -236,7 +236,8 @@ export function App() {
       {view === "play" && inDuel && !state.online && (
         <Duel
           key={lessonNow ? `lesson-${currentOptions()?.seed}` : "duel"}
-          lesson={lessonNow && { lesson: lessonNow, onNext: launchLesson, onRetry: () => launchLesson(lessonNow), onMenu: toSetup }}
+          lesson={lessonNow && { lesson: lessonNow, onNext: launchLesson, onRetry: () => launchLesson(lessonNow), onMenu: toSetup,
+            onDuel: () => { setInPath(false); backToSetup(); navigate({ page: "setup" }); } }}
           manualZones={manualZones}
           state={state}
           respond={respond}
@@ -252,7 +253,7 @@ export function App() {
         />
       )}
       {route.page === "history" && state.status !== "loading" && <HistoryPage navigate={navigate} />}
-      {route.page === "tutorial" && state.status !== "loading" && state.status !== "error" && <TutorialPage onPlay={launchLesson} />}
+      {route.page === "tutorial" && state.status !== "loading" && state.status !== "error" && <TutorialPage onPlay={(l, path) => { setInPath(!!path); launchLesson(l); }} />}
       {route.page === "replay" && <ReplayScreen key={route.token ?? route.id} id={route.id} token={route.token} navigate={navigate} />}
       {route.page === "watch" && <WatchScreen key={route.code} code={route.code} navigate={navigate} />}
       {view !== "decks" && route.page !== "replay" && route.page !== "watch" && <CardZoom cards={state.cards} />}
@@ -562,7 +563,7 @@ export interface WatchDuel {
 
 export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup, manualZones, online, replay, watch, aiClock, lesson }: {
   /** Leçon du tutoriel : bulles d'aide, seuls les coups attendus sont permis. */
-  lesson?: { lesson: Lesson; onNext(lesson: Lesson): void; onMenu(): void; onRetry(): void };
+  lesson?: { lesson: Lesson; onNext(lesson: Lesson): void; onMenu(): void; onRetry(): void; onDuel(): void };
   online?: OnlineDuel;
   watch?: WatchDuel;
   /** Contre l'IA avec chrono : votre temps restant pour ce tour, et duel perdu au temps. */
@@ -1073,10 +1074,12 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
       {state.status === "ended" && watch?.result}
       {lesson && lessonFinished && doneShown && (() => {
         const next = nextLesson(lesson.lesson.id);
-        return <LessonDone title={lesson.lesson.title} next={next?.title} onNext={() => next && lesson.onNext(next)} onRetry={lesson.onRetry} onMenu={lesson.onMenu} />;
+        const path = inPath() ? pathStep(lesson.lesson.id) : null;
+        return <LessonDone title={lesson.lesson.title} next={next?.title} step={path} onNext={() => next && lesson.onNext(next)}
+          onDuel={path && !next ? lesson.onDuel : undefined} onRetry={lesson.onRetry} onMenu={lesson.onMenu} />;
       })()}
       {lesson && !lessonFinished && step && (explaining || coaching || blocked) && (
-        <CoachBubble lesson={lesson.lesson.title} step={stepIdx} total={steps.length} title={step.title} text={step.text} wrong={wrong}
+        <CoachBubble lesson={(() => { const p = inPath() ? pathStep(lesson.lesson.id) : null; return p ? `Étape ${p.n}/${p.total} · ${lesson.lesson.title}` : lesson.lesson.title; })()} step={stepIdx} total={steps.length} title={step.title} text={step.text} wrong={wrong}
           dim={openMenu === null}
           anchors={(coaching?.focus ?? []).filter((c) => onBoard(c.location)).map((c) => `[data-ref="${c.controller}-${c.location}-${c.sequence}"]`)}
           targets={[

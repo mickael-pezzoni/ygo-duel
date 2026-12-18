@@ -713,3 +713,32 @@
 .ttype__text small { font-size: 15px; }
 .ttype__text em { font-size: 13px; font-weight: 700; letter-spacing: .16em; }
 
+
+/* ---------- Parcours guidé : grande bannière au-dessus des leçons ---------- */
+.tpath {
+  --cut: 22px; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 22px 28px;
+  margin-top: 26px; padding: 22px 30px; color: #e8ecf3;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+  background: radial-gradient(ellipse 50% 120% at 8% 50%, rgba(var(--glow),.22), transparent 70%), linear-gradient(135deg, var(--surface-2), var(--surface) 70%);
+  box-shadow: inset 0 0 0 1px rgba(var(--glow),.5), inset 0 0 60px rgba(var(--glow),.1);
+}
+.tpath::before, .tpath::after { content: ""; position: absolute; width: 18px; height: 18px; border: solid var(--gold-hi); pointer-events: none; }
+.tpath::before { top: 7px; left: 7px; border-width: 2px 0 0 2px; }
+.tpath::after { bottom: 7px; right: 7px; border-width: 0 2px 2px 0; }
+.tpath__card { width: 96px; height: 140px; object-fit: cover; border-radius: 5px; box-shadow: 0 10px 24px rgba(0,0,0,.6), 0 0 0 1px rgba(var(--glow),.4); transform: rotate(-4deg); }
+.tpath__text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tpath__text b { font-size: 24px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #f4ecd8; }
+.tpath__text small { max-width: 70ch; font-size: 16px; color: var(--soft); }
+.tpath__text em { font-style: normal; font-weight: 700; color: var(--gold-hi); }
+.tpath__bar { display: block; height: 8px; margin-top: 6px; background: rgba(0,0,0,.35); box-shadow: inset 0 0 0 1px var(--edge, rgba(255,255,255,.12)); clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+.tpath__bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold-deep, #c9972f), var(--gold-hi, #f0cd84)); transition: width .4s; }
+.tpath__count { font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+.tpath__go { padding-inline: 28px; font-size: 18px; white-space: nowrap; }
+@media (max-width: 760px) {
+  .tpath { grid-template-columns: auto minmax(0, 1fr); padding: 18px; }
+  .tpath__card { width: 70px; height: 102px; }
+  .tpath__go { grid-column: 1 / -1; }
+}
+/* Fin de leçon pendant le parcours. */
+.lessondone__step { display: flex; flex-direction: column; gap: 6px; width: min(320px, 100%); margin: 4px auto 0; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--soft, #b9b2c8); }
+.lessondone__step .tpath__bar { margin-top: 0; }

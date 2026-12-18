@@ -204,17 +204,33 @@ export function CoachBubble({ lesson, step, total, title, text, targets, anchors
 }
 
 /** Fin de la leçon. */
-export function LessonDone({ title, next, onNext, onRetry, onMenu }: {
-  title: string; next?: string; onNext(): void; onRetry(): void; onMenu(): void;
+export function LessonDone({ title, next, step, onNext, onDuel, onRetry, onMenu }: {
+  title: string; next?: string; step?: { n: number; total: number } | null; onNext(): void; onDuel?(): void; onRetry(): void; onMenu(): void;
 }) {
+  // Dernière étape du parcours : le joueur est prêt pour un vrai duel.
+  if (onDuel) return (
+    <div className="overlay">
+      <div className="overlay__box result result--win lessondone">
+        <GraduationCap size={34} aria-hidden className="lessondone__icon" />
+        <h2>Vous êtes prêt !</h2>
+        <p>Vous avez fait tout le parcours. Place à un vrai duel contre l'IA, pour tout mettre en pratique.</p>
+        <div className="prompt__buttons">
+          <button className="btn btn--primary" onClick={onDuel}>Livrer un duel<ArrowRight size={14} aria-hidden /></button>
+          <button className="btn" onClick={onMenu}>Retour au tutoriel</button>
+        </div>
+      </div>
+    </div>
+  );
   return (
     <div className="overlay">
       <div className="overlay__box result result--win lessondone">
         <GraduationCap size={34} aria-hidden className="lessondone__icon" />
         <h2>Leçon terminée !</h2>
         <p>« {title} » : c'est acquis.</p>
+        {step && <p className="lessondone__step">Parcours : étape {step.n} sur {step.total}
+          <span className="tpath__bar" aria-hidden><i style={{ width: `${(step.n / step.total) * 100}%` }} /></span></p>}
         <div className="prompt__buttons">
-          {next && <button className="btn btn--primary" onClick={onNext}>Leçon suivante : {next}<ArrowRight size={14} aria-hidden /></button>}
+          {next && <button className="btn btn--primary" onClick={onNext}>{step ? "Étape suivante" : "Leçon suivante"} : {next}<ArrowRight size={14} aria-hidden /></button>}
           <button className="btn" onClick={onMenu}>Retour au tutoriel</button>
           <button className="btn" onClick={onRetry}><RotateCcw size={14} aria-hidden />Recommencer</button>
         </div>
