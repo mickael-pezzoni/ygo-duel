@@ -125,3 +125,31 @@ flowchart LR
   R -->|"cartes hors terrain<br/>(deck, cimetière…)"| D["Fenêtre de choix<br/>(PickModal)"]
   R -->|"option, position,<br/>déclaration…"| E["Panneau central<br/>(PromptPanel)"]
 ```
+
+## Fichiers principaux
+
+| Chemin | Rôle |
+|---|---|
+| `src/engine/DuelEngine.ts` | Interface `DuelEngine` (create / process / messages / respond / destroy) |
+| `src/engine/OcgcoreEngine.ts` | Implémentation sur ocgcore-wasm (sync) ; charge `constant.lua`/`utility.lua`, mélange les decks |
+| `src/players/Player.ts` | Interface `Player` (`respond(request, view) → response`, `observe?(message, view)`) |
+| `src/players/heuristic/` | `HeuristicPlayer` + `CardKnowledge` (catégories d'effets, sacrifices) |
+| `src/players/simulation/` | `SimulationPlayer` (prototype) + note de position |
+| `src/players/createPlayer.ts` | Fabrique `random` / `heuristic` / `simulation` |
+| `src/game/` | `runDuel` (boucle de duel, limite de tours, RETRY) et `DuelView` (LP, phase, terrain masqué) |
+| `src/game/DuelSession.ts` | Duel pas à pas (`advance` → demande ou fin, `respond`) ; `runDuel` est bâti dessus |
+| `src/game/redact.ts` | Masquage des messages pour un joueur (information cachée) |
+| `server/` | Serveur (routes web, comptes, parties en ligne) et ses adaptateurs Node / Cloudflare |
+| `src/web/online/` | Parties en ligne côté navigateur (connexion à la salle, amis) ; écrans dans `ui/Online.tsx` |
+| `src/web/` | Interface React (`ui/` : duel, éditeur de decks `DeckBuilder`), worker du duel (`worker/`), protocole worker ↔ interface |
+| `scripts/build-web-data.ts` | Prépare `public/data/` pour le navigateur |
+| `src/cli/setup.ts` | Chargement des ressources et configuration commune aux CLI |
+| `src/players/RandomPlayer.ts` | Réponses aléatoires légales pour tous les `SELECT_*` / `ANNOUNCE_*` |
+| `src/data/` | `CardDatabase` (sql.js), `ScriptStore` (Map), parseur `.ydk`, chargement disque (Node) |
+| `src/log/formatMessage.ts` | Mise en forme lisible des messages et des choix |
+| `src/main.ts` | Duel commenté en console |
+| `src/bench.ts` | Banc d'essai : N duels, taux de victoire par siège |
+| `decks/*.ydk` | Decks préréglés : vrais Starter Decks Konami, deux par époque de règles |
+
+Seuls `src/data/loadFromDisk.ts`, `src/engine/nodeCore.ts`, `src/cli/`, `src/main.ts`, `src/bench.ts`
+et `scripts/` dépendent de Node ; le moteur, les joueurs et la boucle de duel tournent tels quels dans le worker.
