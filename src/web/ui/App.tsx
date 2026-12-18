@@ -335,17 +335,17 @@ export function DeckPicker({ side, label, value, all, onChange, options }: {
       <div className="vs__pick">
         <button className="vs__arrow" onClick={() => step(-1)} aria-label="Deck précédent"><ChevronLeft size={20} aria-hidden /></button>
         <div className="vs__name">
-          <span>{deck?.name ?? "—"}</span>
+          <span title={deck?.name}>{deck?.name ?? "—"}</span>
           <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>{options}</select>
         </div>
         <button className="vs__arrow" onClick={() => step(1)} aria-label="Deck suivant"><ChevronRight size={20} aria-hidden /></button>
       </div>
-      {/* Détails discrets : le nombre de cartes en info-bulle, affiché seulement s'il pose problème. */}
+      {/* Détails discrets : le nombre de cartes en info-bulle, affiché seulement s'il pose problème.
+          La ligne garde toujours sa place, pour que le bloc ne change pas de hauteur d'un deck à l'autre. */}
       <div className="vs__counts" title={`${n} cartes · Extra ${deck?.extra.length ?? 0}`}>
-        {(n < 40 || n > 60) && <span className="warn">{n} cartes</span>}
+        {(n < 40 || n > 60) && <span className="warn" title="Un deck fait 40 à 60 cartes">{n} cartes (40 à 60 attendues)</span>}
         {deck?.format && <span className={`fmt fmt--${deck.format}`}>{formatInfo(deck.format).short}</span>}
       </div>
-      {(n < 40 || n > 60) && <small className="warn">Un deck fait 40 à 60 cartes</small>}
     </div>
   );
 }
