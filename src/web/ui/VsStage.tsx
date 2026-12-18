@@ -35,12 +35,13 @@ export function VsStage({ me, opp, top, children }: { me: StageSide; opp: StageS
       <div key={`r-${opp.deck?.id}`} className="vstage__art vstage__art--opp" style={{ "--art": art(opp.deck) } as CSSProperties} />
       <div className="vstage__bolt" />
       {top}
-      <div className="vstage__names">
+      <span className="vstage__vs">VS</span>
+      {/* En bas : le choix de chaque deck dans sa colonne, les réglages du duel au milieu. */}
+      <div className="vstage__bottom">
         <StageName side="me" {...me} />
-        <span className="vstage__vs">VS</span>
+        <div className="vstage__info">{children}</div>
         <StageName side="opp" {...opp} />
       </div>
-      <div className="vstage__info">{children}</div>
     </div>
   );
 }
