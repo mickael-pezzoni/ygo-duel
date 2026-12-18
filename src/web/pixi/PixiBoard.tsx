@@ -126,7 +126,7 @@ export function PixiBoard(props: BoardProps) {
   const hoverZone = (z: typeof zoneHover) => {
     window.clearTimeout(zoneTimer.current);
     if (!z) { setZoneHover(null); return; }
-    zoneTimer.current = window.setTimeout(() => setZoneHover(z), 350);
+    zoneTimer.current = window.setTimeout(() => setZoneHover(z), 300);
   };
   useEffect(() => () => window.clearTimeout(zoneTimer.current), []);
   const [hint, setHint] = useState<{ zone: string; label: string; other: string | null } | null>(null);
