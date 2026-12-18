@@ -238,6 +238,17 @@ function fxFor(msg: DuelMessage, me: number): FxEvent | null {
       return { kind: "negated", chain: msg.chain_size };
     case OcgMessageType.ATTACK:
       return { kind: "attack", from: ref(msg.card), to: msg.target ? ref(msg.target) : null };
+    case OcgMessageType.BATTLE: {
+      const t = msg.target;
+      if (!t || !t.location) return null; // attaque directe : rien à comparer
+      // ATK/DEF « ? » (-2) arrivent en entier non signé : ramenées à -1.
+      const stat = (v: number) => ((v | 0) < 0 ? -1 : v | 0);
+      const defense = (t.position & OcgPosition.DEFENSE) !== 0;
+      return {
+        kind: "battle", from: ref(msg.card), to: ref(t), atk: stat(msg.card.attack), value: stat(defense ? t.defense : t.attack), defense,
+        attackerDestroyed: msg.card.destroyed, targetDestroyed: t.destroyed,
+      };
+    }
     case OcgMessageType.DAMAGE:
     case OcgMessageType.PAY_LPCOST:
       return { kind: "lp", player: msg.player, delta: -msg.amount };
