@@ -1,5 +1,5 @@
 /** Application : écran de préparation, puis duel (plateau + panneau latéral). */
-import { ArrowRight, ChevronLeft, Crown, History as HistoryIcon, House, ChevronRight, Eye, Flag, Gauge, Globe, GraduationCap, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Bell, BellOff, Palette, MonitorCog, X } from "lucide-react";
+import { ArrowRight, Crown, History as HistoryIcon, House, Eye, Flag, Gauge, Globe, GraduationCap, Grid3x3, Image, ImageOff, Layers, Link2, LogOut, MessageCircle, Pin, PinOff, Puzzle, RotateCcw, SlidersHorizontal, Swords, TriangleAlert, Volume2, VolumeX, WifiOff, Bell, BellOff, Palette, MonitorCog, X } from "lucide-react";
 import { ActionLabel, ICON } from "./icons.tsx";
 import { OcgLocation, OcgMessageType, OcgPhase, OcgPosition, OcgResponseType, SelectBattleCMDAction, SelectIdleCMDAction, type SelectFieldPlace } from "@n1xx1/ocgcore-wasm";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -330,50 +330,11 @@ export function DeckFan({ deck }: { deck: DeckInfo | undefined }) {
   );
 }
 
-export function DeckPicker({ side, label, value, all, onChange, options }: {
-  side: "me" | "ai"; label: string; value: string; all: DeckInfo[]; options: ReactNode; onChange(id: string): void;
-}) {
-  const deck = all.find((d) => d.id === value);
-  /** Sens du dernier changement (animation d'arrivée du nouvel éventail). */
-  const [dir, setDir] = useState<1 | -1 | 0>(0);
-  const step = (k: 1 | -1) => {
-    const i = all.findIndex((d) => d.id === value);
-    setDir(k);
-    onChange(all[(i + k + all.length) % all.length]!.id);
-  };
-  const swipe = useSwipe(all.length > 1 ? step : null);
-  const n = deck?.main.length ?? 0;
-  return (
-    <div className={`vs__side vs__side--${side}`}>
-      <div className="vs__who">{label}</div>
-      <div className="vs__swipe" {...swipe.handlers} style={swipe.style}>
-        <div key={value} className={dir ? `vs__enter vs__enter--${dir > 0 ? "next" : "prev"}` : undefined}>
-          <DeckFan deck={deck} />
-        </div>
-      </div>
-      <div className="vs__pick">
-        <button className="vs__arrow" onClick={() => step(-1)} aria-label="Deck précédent"><ChevronLeft size={20} aria-hidden /></button>
-        <div className="vs__name">
-          <span title={deck?.name}>{deck?.name ?? "—"}</span>
-          <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>{options}</select>
-        </div>
-        <button className="vs__arrow" onClick={() => step(1)} aria-label="Deck suivant"><ChevronRight size={20} aria-hidden /></button>
-      </div>
-      {/* Détails discrets : le nombre de cartes en info-bulle, affiché seulement s'il pose problème.
-          La ligne garde toujours sa place, pour que le bloc ne change pas de hauteur d'un deck à l'autre. */}
-      <div className="vs__counts" title={`${n} cartes · Extra ${deck?.extra.length ?? 0}`}>
-        {(n < 40 || n > 60) && <span className="warn" title="Un deck fait 40 à 60 cartes">{n} cartes (40 à 60 attendues)</span>}
-        {deck?.format && <span className={`fmt fmt--${deck.format}`}>{formatInfo(deck.format).short}</span>}
-      </div>
-    </div>
-  );
-}
-
 /**
  * Glisser horizontal (doigt ou souris) : l'élément suit le geste, et au-delà de 50 px on passe au suivant
  * (vers la gauche) ou au précédent (vers la droite). Le défilement vertical de la page reste possible.
  */
-function useSwipe(onStep: ((k: 1 | -1) => void) | null) {
+export function useSwipe(onStep: ((k: 1 | -1) => void) | null) {
   const [dx, setDx] = useState(0);
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   const end = (e: React.PointerEvent) => {
