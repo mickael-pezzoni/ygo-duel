@@ -615,6 +615,13 @@
 }
 .tlesson__card { width: 112px; height: 164px; object-fit: cover; border-radius: 6px; box-shadow: 0 10px 24px rgba(0,0,0,.6); transform: rotate(-3deg); transition: transform .2s; }
 .tlesson:not(:disabled):hover .tlesson__card { transform: rotate(0) scale(1.04); }
+/* Deux cartes qui se chevauchent (Magies et Pièges) : la seconde glisse derrière, et s'écarte au survol. */
+.tlesson__stack { position: relative; display: grid; }
+.tlesson__stack > * { grid-area: 1 / 1; }
+.tlesson__card--back { transform: translateX(-14px) rotate(-9deg); filter: brightness(.85); }
+.tlesson__card--front { transform: translateX(30px) rotate(4deg); }
+.tlesson:not(:disabled):hover .tlesson__card--back { transform: translateX(-20px) rotate(-11deg); }
+.tlesson:not(:disabled):hover .tlesson__card--front { transform: translateX(36px) rotate(5deg) scale(1.04); }
 .tlesson__n {
   position: absolute; top: 12px; left: 12px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
   background: rgba(10,13,20,.85); border: 1px solid var(--edge-2); color: var(--soft); font-weight: 700;

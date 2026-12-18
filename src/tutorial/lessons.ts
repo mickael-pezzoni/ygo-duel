@@ -39,6 +39,8 @@ export interface LessonStep {
   /** Tuile du chapitre dans le tutoriel : de quoi il parle (en général) et sa carte. */
   chapterSummary?: string;
   chapterCover?: number;
+  /** Seconde carte, glissée derrière la première sur la tuile (ex. une Magie derrière un Piège). */
+  chapterCover2?: number;
   /** Duel guidé : les chapitres sont finis, cette étape ouvre la fin du duel (son nom, dans la bulle). */
   epilogue?: string;
 }
@@ -943,6 +945,7 @@ export const LESSONS: Lesson[] = [
         chapter: "Magies et Pièges",
         chapterSummary: "Les deux autres sortes de cartes : une Magie s'utilise pendant votre tour, un Piège se pose et surprend l'adversaire pendant le sien.",
         chapterCover: C.cylinder,
+        chapterCover2: C.pot,
         title: "La Main Phase 2",
         text: "Après la bataille, la **Main Phase 2** permet encore de jouer des cartes. Cliquez sur **M2**.",
         expect: { phase: "m2" },

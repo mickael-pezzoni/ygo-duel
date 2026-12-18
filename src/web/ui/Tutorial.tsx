@@ -27,12 +27,12 @@ export function markLessonDone(id: string) {
 /** Le duel guidé : un seul duel complet, découpé en chapitres (mis en avant en haut de la page). */
 export const GUIDE = LESSONS.find((l) => l.group === "guide")!;
 
-export interface Chapter { n: number; name: string; start: number; end: number; summary: string; cover: number }
+export interface Chapter { n: number; name: string; start: number; end: number; summary: string; cover: number; cover2?: number }
 /** Chapitres d'une leçon (duel guidé) : nom, étapes [start, end), tuile. La fin du duel (epilogue) n'en est pas un. */
 export function chapters(lesson: Lesson): Chapter[] {
   const steps = lesson.steps ?? [];
   const outro = steps.findIndex((st) => st.epilogue);
-  const list = steps.flatMap((st, i) => (st.chapter ? [{ name: st.chapter, start: i, summary: st.chapterSummary ?? "", cover: st.chapterCover ?? lesson.cover }] : []));
+  const list = steps.flatMap((st, i) => (st.chapter ? [{ name: st.chapter, start: i, summary: st.chapterSummary ?? "", cover: st.chapterCover ?? lesson.cover, cover2: st.chapterCover2 }] : []));
   return list.map((c, i) => ({ ...c, n: i + 1, end: list[i + 1]?.start ?? (outro >= 0 ? outro : steps.length) }));
 }
 /** Chapitre fait (clé dans les leçons terminées). */
@@ -84,7 +84,12 @@ export function TutorialPage({ onPlay }: { onPlay(lesson: Lesson, atStep?: numbe
         {chaps.map((c) => (
           <button key={c.name} className={`tlesson ${isDone(c) ? "is-done" : ""} ${next === c ? "is-next" : ""}`} onClick={() => onPlay(GUIDE, c.start)}>
             <span className="tlesson__art">
-              <img className="tlesson__card" src={pictureUrl(c.cover)} alt="" loading="lazy" />
+              {c.cover2 ? (
+                <span className="tlesson__stack">
+                  <img className="tlesson__card tlesson__card--back" src={pictureUrl(c.cover2)} alt="" loading="lazy" />
+                  <img className="tlesson__card tlesson__card--front" src={pictureUrl(c.cover)} alt="" loading="lazy" />
+                </span>
+              ) : <img className="tlesson__card" src={pictureUrl(c.cover)} alt="" loading="lazy" />}
               <span className="tlesson__n">{isDone(c) ? <Check size={15} aria-hidden /> : c.n}</span>
             </span>
             <span className="tlesson__text"><b>{c.name}</b><small>{c.summary}</small></span>
