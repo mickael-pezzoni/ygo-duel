@@ -754,7 +754,7 @@ export function Duel({ state, respond, onCoinDone, onReplay, onSetup, manualZone
     const over = (e: PointerEvent) => {
       const el = (e.target as HTMLElement | null)?.closest?.("[data-code], .jl__card");
       hoverAnchor.current = el ? el.getBoundingClientRect() : new DOMRect(e.clientX - 10, e.clientY - 10, 20, 20);
-      hoverInHand.current = !!el?.matches("[data-hand], .jl__card");
+      hoverInHand.current = !!el?.closest("[data-hand], .jl__card");
     };
     window.addEventListener("pointerover", over, { passive: true });
     return () => window.removeEventListener("pointerover", over);
