@@ -40,15 +40,17 @@ export function CardView({ card, cards, className = "", onClick, onHover }: Card
   const kind = cardKind(meta.type);
   const monster = isMonster(meta.type);
   // Stats courantes (moteur) si la carte est sur le terrain/en main, sinon celles de la base.
-  const atk = card.attack || card.defense || card.level ? card.attack : meta.attack;
-  const def = card.attack || card.defense || card.level ? card.defense : meta.defense;
+  const atk = (card.attack || card.defense || card.level ? card.attack : meta.attack) | 0;
+  const def = (card.attack || card.defense || card.level ? card.defense : meta.defense) | 0;
   const level = card.level || meta.level;
+  // ATK/DEF « ? » (Dieux Égyptiens…) : -2, que le moteur envoie en entier non signé (d'où les « | 0 »).
+  const stat = (v: number) => (v < 0 ? "?" : v);
 
   const statsBar = monster && (
     <div className="card__stats">
-      <span className={atk > meta.attack ? "up" : atk < meta.attack ? "down" : ""}>{atk}</span>
+      <span className={atk > (meta.attack | 0) ? "up" : atk < (meta.attack | 0) ? "down" : ""}>{stat(atk)}</span>
       <span className="sep">/</span>
-      <span className={def > meta.defense ? "up" : def < meta.defense ? "down" : ""}>{def}</span>
+      <span className={def > (meta.defense | 0) ? "up" : def < (meta.defense | 0) ? "down" : ""}>{stat(def)}</span>
     </div>
   );
   const materials = card.materials ?? [];

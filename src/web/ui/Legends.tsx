@@ -78,6 +78,8 @@ function SeriesScreen({ series, navigate, onChoose, onLegendDuel, cards, request
   const duels = LEGEND_DUELS.filter((d) => d.series === series.id);
   const [tab, setTab] = useState<"duelists" | "duels">("duelists");
   const [pickedId, setPicked] = useState(series.duelists[0]!.id);
+  /** Époque choisie du duelliste affiché (revient à la première quand on change de duelliste). */
+  const [eraIdx, setEra] = useState(0);
   const switcher = duels.length > 0 && (
     <div className="lseries__tabs" role="tablist">
       <button role="tab" aria-selected={tab === "duelists"} className={tab === "duelists" ? "is-on" : ""} onClick={() => setTab("duelists")}>Duellistes</button>
@@ -86,7 +88,10 @@ function SeriesScreen({ series, navigate, onChoose, onLegendDuel, cards, request
   );
   const back = <button className="lseries__back" onClick={() => navigate({ page: "legends", series: null })}><ArrowLeft {...ICON} />Séries</button>;
   if (tab === "duels") return <DuelsScreen series={series} duels={duels} top={<div className="lseries__top">{back}{switcher}</div>} onLegendDuel={onLegendDuel} />;
-  const who = series.duelists.find((d) => d.id === pickedId) ?? series.duelists[0]!;
+  const picked = series.duelists.find((d) => d.id === pickedId) ?? series.duelists[0]!;
+  const era = picked.eras[eraIdx] ?? picked.eras[0]!;
+  // Le duelliste tel qu'il est à l'époque choisie : son deck et sa source.
+  const who: Duelist = { ...picked, deck: era.deck, source: era.source };
   const rival = (d: Duelist) => duelistById(d.rival) ?? series.duelists.find((x) => x.id !== d.id) ?? d;
   return (
     <div className="lseries" style={{ "--c": series.color } as CSSProperties}>
@@ -96,6 +101,13 @@ function SeriesScreen({ series, navigate, onChoose, onLegendDuel, cards, request
         <p className="home__eyebrow">{series.name}</p>
         <h2 className="lseries__name">{who.name}</h2>
         <p className="lseries__blurb">{who.blurb}</p>
+        {picked.eras.length > 1 && (
+          <div className="lera" role="radiogroup" aria-label="Époque">
+            {picked.eras.map((e, k) => (
+              <button key={e.label} role="radio" aria-checked={e === era} className={e === era ? "is-on" : ""} onClick={() => setEra(k)}>{e.label}</button>
+            ))}
+          </div>
+        )}
         <p className="lseries__src">Deck de l'animé · {who.source} · {who.deck.main.length + who.deck.extra.length} cartes</p>
         <div className="lseries__cta">
           <button className="hbtn hbtn--gold" title={`Vous jouez ${who.name}, l'IA joue ${rival(who).name}`}
@@ -108,7 +120,7 @@ function SeriesScreen({ series, navigate, onChoose, onLegendDuel, cards, request
       </div>
       <div className="lroster" role="list">
         {series.duelists.map((d) => (
-          <button key={d.id} role="listitem" className={`lroster__who ${d.id === who.id ? "is-on" : ""}`} onClick={() => setPicked(d.id)} title={d.name}>
+          <button key={d.id} role="listitem" className={`lroster__who ${d.id === who.id ? "is-on" : ""}`} onClick={() => { setPicked(d.id); setEra(0); }} title={d.name}>
             <span className="lroster__card">{pictures ? <Pic src={pictureUrl(d.ace, "small")} alt="" /> : <span className="lroster__back" />}</span>
             <small>{d.short}</small>
           </button>
