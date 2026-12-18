@@ -77,7 +77,15 @@ interface Game {
 function endResume(g: Game) {
   if (!g.resuming) return;
   g.resuming = false;
-  g.fx = [];
+  // Les animations déjà vues sont sautées, mais une chaîne encore ouverte doit rester affichée.
+  const links: Extract<FxEvent, { kind: "chainRestore" }>["links"] = [];
+  for (const e of g.fx) {
+    if (e.kind === "activate") links.push({ chain: e.chain, code: e.code, player: e.player, at: e.at, negated: false });
+    else if (e.kind === "solving") { const i = links.findIndex((l) => l.chain === e.chain); if (i >= 0) links.splice(i, 1); }
+    else if (e.kind === "negated") { const l = links.find((x) => x.chain === e.chain); if (l) l.negated = true; }
+    else if (e.kind === "chainEnd" || e.kind === "turn") links.length = 0;
+  }
+  g.fx = links.length ? [{ kind: "chainRestore", links }] : [];
 }
 
 let resources: Resources | null = null;

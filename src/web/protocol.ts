@@ -132,6 +132,8 @@ export type FxEvent =
   | { kind: "solving"; chain: number }
   | { kind: "negated"; chain: number }
   | { kind: "chainEnd" }
+  /** Reprise d'un duel au milieu d'une chaîne : ses maillons encore ouverts, réaffichés sans animation. */
+  | { kind: "chainRestore"; links: { chain: number; code: number; player: number; at: FxRef; negated: boolean }[] }
   | { kind: "attack"; from: FxRef; to: FxRef | null }
   | { kind: "lp"; player: number; delta: number }
   | { kind: "coin"; player: number; results: boolean[] }
