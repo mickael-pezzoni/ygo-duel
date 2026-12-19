@@ -2310,7 +2310,7 @@ button.deckbox__meta { background: none; border: 0; padding: 2px 4px; font: inhe
 /* Piles dont des cartes peuvent agir (Invocation depuis l'Extra Deck…) : pastille « ★ N », menu au clic. */
 .pxhit--acts { cursor: pointer; }
 .pxpilebadge {
-  position: absolute; z-index: 3; transform: translate(-70%, -45%); pointer-events: none;
+  position: absolute; z-index: 3; transform: translate(-60%, -40%); pointer-events: none;
   display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px 2px 5px; border-radius: 999px;
   font: 700 11px/1.2 Inter, system-ui, sans-serif; color: #2a1a00; background: linear-gradient(#ffe08a, #e9b440);
   box-shadow: 0 0 0 2px #1a1206, 0 3px 10px rgba(255, 190, 60, .5);

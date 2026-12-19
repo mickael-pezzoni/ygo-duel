@@ -88,8 +88,8 @@ const PILES = [OcgLocation.DECK, OcgLocation.EXTRA, OcgLocation.GRAVE, OcgLocati
  * Carte du dessus des piles : un peu plus petite que la case et remontée juste assez pour laisser place à l'étiquette,
  * avec la même marge au-dessus de la carte qu'entre la carte et l'étiquette (la case fait 1,03 hauteur de carte).
  */
-const PILE_SCALE = 0.7;
-const PILE_LIFT = 0.06;
+export const PILE_SCALE = 0.7;
+export const PILE_LIFT = 0.06;
 const PILE_LABEL: Record<number, string> = {
   [OcgLocation.DECK]: "Deck", [OcgLocation.EXTRA]: "Extra", [OcgLocation.GRAVE]: "Cimetière", [OcgLocation.REMOVED]: "Bannies",
 };

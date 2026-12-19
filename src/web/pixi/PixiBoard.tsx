@@ -12,7 +12,7 @@ import { dropActions, dropChoice, type Action, type CardRef, type DropChoice } f
 import type { SeenCard } from "../protocol.ts";
 import { useTips, zoneTip } from "../ui/cardTips.ts";
 import { PileMenu } from "../ui/PileMenu.tsx";
-import { BoardScene, setCurrentScene, slotKey, type Layout, type Rect } from "./scene.ts";
+import { BoardScene, PILE_LIFT, PILE_SCALE, setCurrentScene, slotKey, type Layout, type Rect } from "./scene.ts";
 
 const rectStyle = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
 
@@ -32,6 +32,21 @@ function quadOf(layout: QuadLayout, key: string, r: Rect, card?: { defense: bool
   }
   return [[f.x, f.y], [f.x + f.w, f.y], [f.x + f.w, f.y + f.h], [f.x, f.y + f.h]]
     .map(([u, v]) => { const p = layout.project(u!, v!); return `${Math.round((p.x - r.x) * 10) / 10},${Math.round((p.y - r.y) * 10) / 10}`; }).join(" ");
+}
+/**
+ * Coin haut droit, à l'écran, de la carte du dessus d'une pile (relatif à sa case), comme la dessine la scène :
+ * réduite (PILE_SCALE), remontée (PILE_LIFT) et soulevée par l'épaisseur de la pile (voir CardNode.setStack).
+ */
+function pileCardCorner(layout: QuadLayout, key: string, r: Rect, count: number): [number, number] {
+  const f = layout.flatPiles.get(key);
+  if (!f) return [r.w, 0];
+  const cx = f.x + f.w / 2, cy = f.y + f.h / 2 - layout.ch * PILE_LIFT;
+  const c = layout.project(cx, cy);
+  const p = layout.project(cx + (layout.cw * PILE_SCALE) / 2, cy - (layout.ch * PILE_SCALE) / 2);
+  const layers = count <= 1 ? 0 : Math.min(14, Math.ceil(count / 3));
+  const k = Math.hypot(p.x - c.x, p.y - c.y) / Math.hypot((layout.cw * PILE_SCALE) / 2, (layout.ch * PILE_SCALE) / 2);
+  const rise = (layers * layout.ch * 0.016 * PILE_SCALE * k) / 2;
+  return [p.x - r.x, p.y - r.y - rise];
 }
 const parseKey = (key: string): CardRef => {
   const [controller, location, sequence] = key.split(":").map(Number) as [number, number, number];
@@ -358,7 +373,7 @@ export function PixiBoard(props: BoardProps) {
         const acts = props.pileActions?.get(key);
         const menuKey = `pile:${key}`;
         const quad = quadOf(layout, key, r);
-        const corner = quad?.split(" ")[1]?.split(",").map(Number) ?? [r.w, 0];
+        const corner = pileCardCorner(layout, key, r, count);
         const n = acts ? new Set(acts.map((a) => `${a.from?.sequence}`)).size : 0;
         const open = acts?.length && props.onPileMenu ? () => props.onPileMenu!(menuKey) : show;
         hits.push(
