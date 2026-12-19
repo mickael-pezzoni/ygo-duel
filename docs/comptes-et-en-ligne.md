@@ -11,6 +11,8 @@ navigateur sont ajoutés au compte.
   (5 essais, envois limités), puis cookie de session HttpOnly de 180 jours, prolongé quand le joueur revient.
   Codes et sessions sont gérés par [Better Auth](https://better-auth.com) (`server/auth.ts`, plugin emailOTP) ;
   sa clé de signature vient de `BETTER_AUTH_SECRET`, ou à défaut est tirée au hasard et gardée en base.
+- Demande de compte : depuis la fenêtre de connexion, on peut demander un compte ; les administrateurs sont prévenus
+  par e-mail et acceptent ou refusent la demande (« Joueurs et invitations »).
 - Comptes sur invitation : rôles `admin` et `user` ; seuls les administrateurs invitent (menu du compte →
   « Joueurs et invitations »), changent un rôle ou suppriment un compte. Les premiers administrateurs
   viennent de `ADMIN_EMAILS`.
@@ -27,6 +29,9 @@ Pas besoin de compte : sans compte, on choisit un pseudo (gardé dans le navigat
   On partage ensuite le lien `/partie/<CODE>` ou le code (« K7F-2QX ») ; chacun choisit son deck et clique « Prêt ! ».
 - Amis (comptes seulement) : ajout par pseudo, demandes à accepter, présence (en ligne depuis moins de 3 min),
   invitation à une partie en un clic.
+- Spectateurs : à la création, on choisit si la partie accepte des spectateurs (tous, amis seulement, aucun).
+  Les duels publics en cours sont listés dans « Parties publiques » (`/api/parties/live`) et on peut aller regarder
+  un ami en plein duel. Le spectateur voit le duel en direct, sans les cartes cachées (`ui/Watch.tsx`).
 - Pendant le duel : émotes, abandon, revanche (le perdant commence). Un joueur déconnecté a 60 s pour revenir ;
   ensuite l'adversaire peut réclamer la victoire.
 

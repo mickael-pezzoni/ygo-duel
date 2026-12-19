@@ -11,21 +11,23 @@ flowchart LR
       Board["Plateau de duel<br/>+ animations"]
       Builder["Éditeur de decks<br/>+ decks en ligne"]
       LS[("localStorage<br/>decks perso, réglages")]
+      Online["En ligne, historique,<br/>compte"]
     end
     subgraph Worker["Web Worker de duel"]
       Session["DuelSession<br/>(boucle du duel)"]
       Engine["Moteur ocgcore<br/>(WebAssembly)"]
-      AI["IA heuristique"]
+      AI["IA par simulation<br/>(+ heuristique)"]
       DB["CardDatabase<br/>(sql.js / SQLite WASM)"]
       Scripts["ScriptStore<br/>(scripts Lua)"]
     end
   end
 
-  subgraph Serveur["Serveur local Vite (Node)"]
+  subgraph Serveur["Serveur (Node : Vite ou Docker ; ou Cloudflare Workers)"]
     Static["Fichiers statiques<br/>public/data/*"]
     MwScripts["/data/scripts/…<br/>scripts à la demande"]
     MwPics["/data/pics/…<br/>images (cache disque)"]
     MwDecks["/api/decks<br/>/api/cardnames"]
+    Api["/api/auth, /api/me, /api/parties,<br/>/api/matches…<br/>comptes, en ligne, historique"]
   end
 
   subgraph Externe["Services externes"]
@@ -46,12 +48,13 @@ flowchart LR
   Builder -.->|"fetch"| MwDecks
   MwPics -->|"1er affichage seulement"| YPD
   MwDecks --> YPD
+  Online <-->|"fetch, WebSocket"| Api
   GH -->|"npm run fetch-data<br/>(une fois)"| Static
 ```
 
 Points clés :
 
-- **Tout le jeu tourne côté navigateur.** Le serveur ne fait que servir des fichiers et relayer des appels ; il ne connaît pas l'état du duel.
+- **Le duel tourne côté navigateur.** Le serveur sert les fichiers, relaie des appels vers YGOPRODeck, gère les comptes et l'historique, et relaie les coups des parties en ligne ; il ne calcule pas le duel lui-même (voir [comptes-et-en-ligne.md](comptes-et-en-ligne.md)).
 - **Le moteur de règles est celui d'EDOPro** (ocgcore, en C++ compilé en WebAssembly via le paquet `@n1xx1/ocgcore-wasm`). Il applique les règles officielles (Master Rule 5) et les effets des cartes à partir de leurs scripts Lua.
 - **Le worker isole le calcul** : le moteur et l'IA peuvent réfléchir sans figer l'affichage ni les animations.
 - **L'humain et l'IA sont interchangeables** : le moteur pose des « demandes » (choisir une carte, activer un effet…) ; c'est soit l'IA, soit l'interface qui répond. L'interface ne peut envoyer que des réponses que le moteur a proposées.
@@ -65,7 +68,7 @@ flowchart TB
   proto["src/web/protocol.ts<br/>messages UI ⇄ worker"]
   game["src/game<br/>DuelSession, DuelView, redact"]
   engine["src/engine<br/>DuelEngine, OcgcoreEngine"]
-  players["src/players<br/>HeuristicPlayer, RandomPlayer"]
+  players["src/players<br/>SimulationPlayer, HeuristicPlayer, RandomPlayer"]
   data["src/data<br/>CardDatabase, ScriptStore, ydk"]
   cli["src/main.ts, src/bench.ts<br/>duels en ligne de commande (Node)"]
 
@@ -134,7 +137,9 @@ flowchart LR
 | `src/engine/OcgcoreEngine.ts` | Implémentation sur ocgcore-wasm (sync) ; charge `constant.lua`/`utility.lua`, mélange les decks |
 | `src/players/Player.ts` | Interface `Player` (`respond(request, view) → response`, `observe?(message, view)`) |
 | `src/players/heuristic/` | `HeuristicPlayer` + `CardKnowledge` (catégories d'effets, sacrifices) |
-| `src/players/simulation/` | `SimulationPlayer` (prototype) + note de position |
+| `src/players/simulation/` | `SimulationPlayer` (IA du jeu) + note de position |
+| `src/learning/` | Note de position apprise (`LearnedEvaluator`, modèle `model.json`, entraînement `npm run selfplay`) |
+| `src/tutorial/` | Leçons et chapitres du tutoriel |
 | `src/players/createPlayer.ts` | Fabrique `random` / `heuristic` / `simulation` |
 | `src/game/` | `runDuel` (boucle de duel, limite de tours, RETRY) et `DuelView` (LP, phase, terrain masqué) |
 | `src/game/DuelSession.ts` | Duel pas à pas (`advance` → demande ou fin, `respond`) ; `runDuel` est bâti dessus |

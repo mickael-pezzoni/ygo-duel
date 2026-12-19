@@ -17,31 +17,36 @@ Remarques :
 - YGOPRODeck demande de **ne pas charger les images directement depuis leur serveur** : le serveur local télécharge chaque image une seule fois et la garde dans `data/pics/`.
 - Toutes les requêtes sortantes s'identifient avec l'en-tête `User-Agent: ygo-duel-local`. Aucune donnée personnelle n'est envoyée.
 
-## Pourquoi un relais par le serveur local
+## Pourquoi un relais par le serveur
 
 ```mermaid
 flowchart LR
-  B["Navigateur"] -->|"/api/decks<br/>/api/cardnames<br/>/data/pics/…"| V["Serveur Vite<br/>(vite.config.ts)"]
-  V -->|"User-Agent: ygo-duel-local"| Y["YGOPRODeck"]
-  V --- C[("Caches<br/>mémoire : decks 10 min, noms<br/>disque : data/pics/")]
+  B["Navigateur"] -->|"/api/decks<br/>/api/cardnames<br/>/data/pics/…"| V["Serveur<br/>(server/routes.ts)"]
+  V -->|"User-Agent: ygo-duel"| Y["YGOPRODeck"]
+  V --- C[("Caches<br/>mémoire : decks 10 min, noms<br/>images : disque (Node) ou R2 (Cloudflare)")]
 ```
 
 - Les sites de YGOPRODeck n'autorisent pas les appels directs depuis une page web (pas d'en-têtes CORS) : le serveur fait l'appel à la place du navigateur.
 - Le relais ne laisse passer que les paramètres attendus (nom, format, page ; liste d'identifiants numériques).
-- Conséquence : **la recherche de decks en ligne et le téléchargement des images ne marchent qu'avec le serveur local** (`npm run dev` ou `npm run preview`). Le duel lui-même fonctionne avec les fichiers déjà préparés.
+- Conséquence : **la recherche de decks en ligne et le téléchargement des images passent par le serveur**. Hors ligne, le duel contre l'IA fonctionne avec ce qui a déjà été chargé.
 
-## Points d'accès du serveur local
+## Points d'accès du serveur
 
-Définis dans `vite.config.ts` (plugins `cardScripts`, `cardPictures`, `onlineDecks`).
+Toutes les routes sont dans `server/` (assemblées par `server/app.ts`), les mêmes sous Node (`npm run dev`, Docker) et sous Cloudflare. En développement, Vite les branche par son plugin `ygo-api` (`vite.config.ts`).
 
 | Chemin | Réponse | Détail |
 |---|---|---|
 | `/data/cards.cdb`, `/data/scripts.json`, `/data/decks.json`, `/data/cards-fr.json` | Fichiers statiques | Préparés par `npm run build-web-data` dans `public/data/` |
-| `/data/scripts/<official\|pre-release>/c<code>.lua` | Script Lua | Lu dans `data/CardScripts/` ; pour les cartes des decks importés absentes de `scripts.json` |
-| `/data/pics/<small\|full>/<code>.jpg` | Image JPEG | Cache `data/pics/`, sinon téléchargée chez YGOPRODeck (4 téléchargements simultanés au plus) |
-| `/data/pics/full/back_high.jpg` | Dos de carte | Même mécanisme |
+| `/data/scripts/<official\|pre-release>/c<code>.lua` | Script Lua | Pour les cartes des decks importés absentes de `scripts.json` (`server/routes.ts`) |
+| `/data/pics/<small\|full\|cropped>/<code>.jpg` | Image JPEG | Copie gardée, sinon téléchargée chez YGOPRODeck ; `cropped` : illustration seule ; `back_high` : dos de carte |
+| `/data/sounds/<nom>.mp3` | Bruitage | Déposés à la main (jamais dans le dépôt) |
 | `/api/decks?name=&format=&offset=` | Liste JSON de decks | Relais vers YGOPRODeck, cache 10 minutes |
 | `/api/cardnames?ids=1,2,…` | `{ code: { name, nameEn, desc, kind } }` | Relais vers YGOPRODeck (anglais + français), 80 cartes max par appel |
+| `/api/format/<id>` | Banlist et cartes autorisées d'un format | Téléchargé puis gardé, rafraîchi après 7 jours |
+| `/api/auth/…`, `/api/me`, `/api/me/…`, `/api/admin/…` | Connexion par code, compte, decks du compte, administration | `server/accounts.ts`, `server/auth.ts` (Better Auth) |
+| `/api/parties…`, `/api/friends…`, `/api/invites/…` | Parties en ligne (création, liste, parties en direct, salle par WebSocket), amis, invitations | `server/parties.ts`, `server/party.ts` |
+| `/api/matches…`, `/api/replays/<jeton>` | Historique, replays, replay partagé (page `/r/<jeton>`) | `server/matches.ts` |
+| `/healthz` | `ok` | Santé du serveur (Docker) |
 
 ## Messages entre l'interface et le worker
 
@@ -78,6 +83,10 @@ sequenceDiagram
 | UI → Worker | `catalog` / `cardInfo` | Liste de toutes les cartes jouables / fiches complètes de cartes |
 | Worker → UI | `catalog` / `cards` | Réponses correspondantes |
 | Worker → UI | `startError` / `error` | Problème au lancement / erreur du moteur |
+| UI → Worker | `timeout` | Contre l'IA : chrono à zéro, le duel est perdu |
+| Worker → UI / UI → Worker | `move` / `remoteMove` | Partie en ligne : coup du joueur à transmettre / coup de l'adversaire reçu |
+| UI → Worker | `replayLoad` / `replaySeek` / `replayReveal` | Replay : charger une partie, aller à une étape, montrer les cartes cachées |
+| Worker → UI | `replayInfo` | Replay : étapes et journal complet |
 
 ## Bibliothèques principales
 
@@ -86,5 +95,7 @@ sequenceDiagram
 | `@n1xx1/ocgcore-wasm` | Moteur de règles ocgcore (EDOPro) en WebAssembly, avec ses types de messages et de réponses |
 | `sql.js` | SQLite compilé en WebAssembly : lecture de `cards.cdb` dans le worker |
 | `react`, `react-dom` | Interface |
-| `vite` | Serveur de développement, relais et build |
+| `vite` | Serveur de développement et build |
+| `better-auth` | Connexion par code e-mail et sessions des comptes |
+| `pixi.js` | Dessin du terrain |
 | `tsx` | Exécution des scripts TypeScript en Node (préparation des données, duels en ligne de commande) |
