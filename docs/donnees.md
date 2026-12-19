@@ -1,6 +1,6 @@
 # Données
 
-Aucune donnée de cartes n'est versionnée dans git : elles sont téléchargées puis préparées sur la machine. Il n'y a **pas de base de données serveur** : tout est en fichiers, lus par le navigateur.
+Aucune donnée de cartes n'est versionnée dans git : elles sont téléchargées puis préparées sur la machine. Les cartes sont des fichiers lus par le navigateur ; la base du serveur (SQLite sous Node, D1 sous Cloudflare) ne garde que les comptes, leurs decks, les parties en ligne et l'historique.
 
 ## Préparation
 
@@ -63,8 +63,12 @@ Dans le `localStorage` du navigateur (propre à chaque navigateur et à chaque a
 | `ygo.customDecks.v1` | Decks créés ou importés : nom, Main / Extra / Side, et cartes « à remplacer » des decks en ligne |
 | `ygo.animations` | Animations activées ou non |
 | `ygo.pictures` | Images des cartes affichées ou non |
+| `ygo.sounds`, `ygo.quality`, `ygo.terrain`, `ygo.uiTheme`… | Autres réglages (sons, qualité, terrain, thème) |
+| `ygo.duel.v1` | Duel en cours contre l'IA (reprise après rechargement de la page) |
+| `ygo.pseudo`, `ygo.partyTokens` | Pseudo et jetons des parties en ligne sans compte |
+| `ygo.tutoriel` | Progression du tutoriel |
 
-Vider les données du site efface donc les decks personnels : pensez à les **exporter en .ydk** pour les garder.
+Sans compte, vider les données du site efface les decks personnels : pensez à les **exporter en .ydk**, ou connectez-vous pour les garder sur le serveur.
 
 ## Format .ydk
 
