@@ -726,7 +726,7 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
   }, [allCommands, lesson, mine, blocked, coaching]);
   // Tutoriel : les cartes attendues brillent sur le plateau, au-dessus d'un voile sombre.
   const coachOn = !!lesson && openMenu === null && !lessonFinished;
-  const spotKey = coaching && coachOn ? coaching.focus.map(refKey).join("|") : "";
+  const spotKey = coaching && coachOn ? coaching.focus.map((c) => (onBoard(c.location) ? refKey(c) : `pile:${c.controller}-${c.location}`)).join("|") : "";
   const spotlight = useMemo(() => (spotKey ? new Set(spotKey.split("|")) : undefined), [spotKey]);
   // Changements de phase → piste des phases (à gauche) ; le reste reste dans le panneau.
   const { phaseActions, otherActions } = useMemo(() => {
@@ -739,6 +739,22 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
     }
     return { phaseActions, otherActions };
   }, [commands]);
+  // Actions des cartes des piles (Extra Deck, Cimetière, bannies, Deck) : menu ouvert depuis la pile elle-même.
+  // Le reste (rare : matériel Xyz…) garde son bouton à côté des phases.
+  const commandTime = request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD;
+  const { pileActions, looseActions } = useMemo(() => {
+    const pileActions = new Map<string, Action[]>();
+    const looseActions: Action[] = [];
+    if (!commandTime) return { pileActions, looseActions };
+    for (const a of otherActions) {
+      const f = a.from;
+      if (f && PILE_LOCATIONS.has(f.location)) {
+        const key = `${f.controller}-${f.location}`;
+        pileActions.set(key, [...(pileActions.get(key) ?? []), a]);
+      } else looseActions.push(a);
+    }
+    return { pileActions, looseActions };
+  }, [otherActions, commandTime]);
   /**
    * « M2 » depuis la Main Phase 1. Les règles interdisent d'aller directement en
    * Main Phase 2 : on entre réellement en Battle Phase (l'adversaire peut réagir
@@ -960,7 +976,7 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
   const unselect = request?.type === OcgMessageType.SELECT_UNSELECT_CARD ? request : null;
 
   return (
-    <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu") === null) setOpenMenu(null); }}
+    <div className="duel" onClick={(e) => { if ((e.target as HTMLElement).closest(".card, .menu, [data-pile]") === null) setOpenMenu(null); }}
       onContextMenu={(e) => {
         const target = e.target as HTMLElement;
         const onCardEl = target.closest(".card") !== null;
@@ -997,8 +1013,8 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
           }}
           onPile={(player, kind) => setPile({ player, kind })} onHover={setHover} onHoverCounters={setHoverCounters}
           onReady={() => setBoardReady(true)}
-          phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act}
-            extra={request?.type === OcgMessageType.SELECT_IDLECMD || request?.type === OcgMessageType.SELECT_BATTLECMD ? otherActions : []} />}
+          pileActions={pileActions} onPileMenu={(key) => setOpenMenu((m) => (m === key ? null : key))}
+          phaseBar={<PhaseTrack phase={board.phase} myTurn={myTurn} actions={phaseActions} onAction={act} extra={looseActions} />}
         />
         {decision && (
           <div className="boardprompt decisionbar" role="group" aria-label={decision.question}>
@@ -1120,9 +1136,14 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
           dim={openMenu === null}
           anchors={(coaching?.focus ?? []).filter((c) => onBoard(c.location)).map((c) => `[data-ref="${c.controller}-${c.location}-${c.sequence}"]`)}
           targets={[
-            // Carte de l'Extra Deck : son bouton « Invocation Spéciale : … » sous la piste des phases.
+            // Carte de l'Extra Deck : sa pile, puis, menu ouvert, son bouton « Invoquer ».
             ...(coaching?.focus ?? []).filter((c) => !onBoard(c.location) && request?.type === OcgMessageType.SELECT_IDLECMD)
-              .flatMap((c) => { const code = request?.type === OcgMessageType.SELECT_IDLECMD && request.special_summons.find((x) => x.location === c.location && x.sequence === c.sequence)?.code; return code ? [`.phasebar__extra [data-code="${code}"]`] : []; }),
+              .flatMap((c) => {
+                const code = request?.type === OcgMessageType.SELECT_IDLECMD && request.special_summons.find((x) => x.location === c.location && x.sequence === c.sequence)?.code;
+                if (!code) return [];
+                const pile = `${c.controller}-${c.location}`;
+                return [openMenu === `pile:${pile}` ? `.pxpilemenu [data-code="${code}"] .btn` : `[data-pile="${pile}"]`];
+              }),
             ...(coaching?.phase ? [`.phase[data-phase="${coaching.phase}"]`] : []),
             ...(coaching?.pass ? [".decisionbar__no, .boardprompt__finish"] : []),
             ...(step.focus && board ? focusSelectors(step.focus, board.me) : []),
@@ -1145,6 +1166,9 @@ export function Duel({ state, respond: rawRespond, onCoinDone, onReplay, onSetup
     </div>
   );
 }
+
+/** Piles du plateau où s'ouvre le menu des actions de leurs cartes. */
+const PILE_LOCATIONS = new Set<number>([OcgLocation.EXTRA, OcgLocation.GRAVE, OcgLocation.REMOVED, OcgLocation.DECK]);
 
 const PHASES: { ids: number[]; short: string; name: string; key?: PhaseKey }[] = [
   { ids: [OcgPhase.DRAW], short: "DP", name: "Draw" },
@@ -1175,7 +1199,7 @@ function phaseKey(a: Action): PhaseKey | null {
 function PhaseTrack({ phase, myTurn, actions, onAction, extra }: {
   phase: number; myTurn: boolean;
   actions: Partial<Record<PhaseKey, Action>>; onAction(a: Action): void;
-  /** Actions des cartes hors terrain (cimetière, bannies, Extra Deck…). */
+  /** Actions des cartes hors terrain qui n'ont pas de pile (les autres s'ouvrent depuis leur pile). */
   extra: Action[];
 }) {
   const current = PHASES.findIndex((p) => p.ids.includes(phase));

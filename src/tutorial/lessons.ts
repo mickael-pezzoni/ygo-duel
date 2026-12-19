@@ -813,7 +813,7 @@ export const LESSONS: Lesson[] = [
       },
       {
         title: "Invocation Lien",
-        text: "Dès que vous avez les matériels sur le Terrain, le jeu propose tout seul le bouton **Invocation Spéciale : Décodeur Bavard**, sous les phases. Cliquez dessus.",
+        text: "Dès que vous avez les matériels sur le Terrain, votre **Extra Deck** s'allume, avec une petite étoile : cliquez dessus, puis sur **Invoquer** à côté de **Décodeur Bavard**.",
         expect: { special: C.decode },
       },
       {
