@@ -389,7 +389,7 @@ export function PixiBoard(props: BoardProps) {
             )}
             {acts?.length && props.openMenu === menuKey ? (
               <PileMenu location={loc} actions={acts} count={count} cards={cards} align={r.x + r.w / 2 < layout.width / 2 ? "left" : "right"}
-                onAction={props.onAction} onHover={props.onHover} onShowAll={show} />
+                onAction={props.onAction} onHover={props.onHover} onShowAll={show && (() => { props.onPileMenu?.(menuKey); show(); })} />
             ) : null}
           </div>,
         );
