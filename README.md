@@ -3,6 +3,8 @@
 Jeu de duel Yu-Gi-Oh! qui se joue directement dans le navigateur, contre une IA ou contre un ami en ligne.
 Toutes les règles officielles sont appliquées automatiquement : il suffit de cliquer sur ses cartes.
 
+![Un duel contre l'IA](docs/captures/duel.jpg)
+
 ## Ce qu'on peut faire
 
 - **Jouer contre l'IA**, avec un deck préréglé ou le sien.
@@ -12,6 +14,10 @@ Toutes les règles officielles sont appliquées automatiquement : il suffit de c
 - **Apprendre** avec le tutoriel : des mini-duels guidés, des bases aux types de cartes.
 - **Découvrir les Légendes** : les decks des personnages de l'animé et leurs duels cultes.
 - **Revoir ses parties** (avec un compte) : historique, statistiques et replays à partager.
+
+| Accueil | Mes decks | Légendes |
+|---|---|---|
+| ![Accueil](docs/captures/home.jpg) | ![Mes decks](docs/captures/decks.jpg) | ![Légendes](docs/captures/legendes.jpg) |
 
 Le jeu s'installe aussi comme une application (ordinateur, tablette) et fonctionne contre l'IA hors ligne.
 Cartes en français pour la plupart (textes officiels), sinon en anglais.
