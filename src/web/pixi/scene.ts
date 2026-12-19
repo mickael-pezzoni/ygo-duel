@@ -84,6 +84,12 @@ const KIND_COLORS: Record<CardKind, number> = {
 };
 export const COLORS = { good: 0x44d17a, warn: 0xffc54d, accent: 0x4fb3ff, opp: 0xff6050, gold: 0xffd25e };
 const PILES = [OcgLocation.DECK, OcgLocation.EXTRA, OcgLocation.GRAVE, OcgLocation.REMOVED];
+/**
+ * Carte du dessus des piles : un peu plus petite que la case et remontée juste assez pour laisser place à l'étiquette,
+ * avec la même marge au-dessus de la carte qu'entre la carte et l'étiquette (la case fait 1,03 hauteur de carte).
+ */
+const PILE_SCALE = 0.7;
+const PILE_LIFT = 0.06;
 const PILE_LABEL: Record<number, string> = {
   [OcgLocation.DECK]: "Deck", [OcgLocation.EXTRA]: "Extra", [OcgLocation.GRAVE]: "Cimetière", [OcgLocation.REMOVED]: "Bannies",
 };
@@ -1165,7 +1171,7 @@ export class BoardScene {
         label?.set(`${PILE_LABEL[loc]} ${count}`);
         if (!count) continue;
         const top = loc === OcgLocation.GRAVE || loc === OcgLocation.REMOVED ? list!.at(-1)! : { code: 0, position: OcgPosition.FACEDOWN_ATTACK, attack: 0, defense: 0, level: 0 };
-        want.set(`pile:${key}`, { card: { ...top, position: top.code ? OcgPosition.FACEUP_ATTACK : OcgPosition.FACEDOWN_ATTACK }, rect, defense: false, scale: 0.8, z: 5, at: onTable(rect, -l.ch * (p === me ? 0.13 : 0.09)), count });
+        want.set(`pile:${key}`, { card: { ...top, position: top.code ? OcgPosition.FACEUP_ATTACK : OcgPosition.FACEDOWN_ATTACK }, rect, defense: false, scale: PILE_SCALE, z: 5, at: onTable(rect, -l.ch * PILE_LIFT), count });
       }
     }
     for (const [key, n] of this.nodes) {

@@ -4,12 +4,14 @@
  * l'appui long (fiche en grand) et les menus d'actions.
  */
 import { OcgLocation, OcgResponseType, SelectIdleCMDAction } from "@n1xx1/ocgcore-wasm";
+import { Star } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode } from "react";
 import { ActionLabel } from "../ui/icons.tsx";
 import type { BoardProps } from "../ui/Board.tsx";
 import { dropActions, dropChoice, type Action, type CardRef, type DropChoice } from "../ui/interaction.ts";
 import type { SeenCard } from "../protocol.ts";
 import { useTips, zoneTip } from "../ui/cardTips.ts";
+import { PileMenu } from "../ui/PileMenu.tsx";
 import { BoardScene, setCurrentScene, slotKey, type Layout, type Rect } from "./scene.ts";
 
 const rectStyle = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h });
@@ -97,8 +99,10 @@ export function PixiBoard(props: BoardProps) {
   const actionable = useMemo(() => {
     const s = new Set<string>();
     for (const [key, list] of props.actions) if (list.length) s.add(key);
+    // Pile dont une carte peut agir (Invocation depuis l'Extra Deck…) : sa carte du dessus brille comme une carte jouable.
+    for (const [key, list] of props.pileActions ?? []) if (list.length) s.add(`pile:${key}`);
     return s;
-  }, [props.actions]);
+  }, [props.actions, props.pileActions]);
 
   // Hauteur de la barre des phases, pour y poser les consignes de choix (elles ne cachent alors aucune carte).
   useLayoutEffect(() => {
@@ -348,12 +352,31 @@ export function PixiBoard(props: BoardProps) {
         if (!r) return;
         const top = list?.at(-1);
         const known = loc !== OcgLocation.EXTRA && top?.code && cards.has(top.code) ? top.code : 0;
-        const open = kind && count ? () => props.onPile(p, kind) : undefined;
+        const key = `${p}-${loc}`;
+        const show = kind && count ? () => props.onPile(p, kind) : undefined;
+        // Cartes de la pile qui peuvent agir : pastille « ★ N » (nombre de cartes) et menu au clic.
+        const acts = props.pileActions?.get(key);
+        const menuKey = `pile:${key}`;
+        const quad = quadOf(layout, key, r);
+        const corner = quad?.split(" ")[1]?.split(",").map(Number) ?? [r.w, 0];
+        const n = acts ? new Set(acts.map((a) => `${a.from?.sequence}`)).size : 0;
+        const open = acts?.length && props.onPileMenu ? () => props.onPileMenu!(menuKey) : show;
         hits.push(
-          <div key={`pile-${p}-${loc}`} data-pile={`${p}-${loc}`} data-quad={quadOf(layout, `${p}-${loc}`, r)} style={rectStyle(r)} className={`pxhit ${open ? "pxhit--open" : ""}`}
+          <div key={`pile-${key}`} data-pile={key} data-quad={quad} style={rectStyle(r)}
+            className={`pxhit ${open ? "pxhit--open" : ""} ${acts?.length ? "pxhit--acts" : ""} ${props.openMenu === menuKey ? "is-open" : ""}`}
             onClick={open} data-code={known || undefined}
-            onMouseEnter={() => { if (known) props.onHover(known); if (tipsEnabled) hoverZone({ key: `pile-${p}-${loc}`, r, location: loc, sequence: 0, mine: p === me }); }}
-            onMouseLeave={() => { if (known) props.onHover(null); hoverZone(null); }} />,
+            onMouseEnter={() => { if (known) props.onHover(known); if (tipsEnabled && !acts?.length) hoverZone({ key: `pile-${key}`, r, location: loc, sequence: 0, mine: p === me }); }}
+            onMouseLeave={() => { if (known) props.onHover(null); hoverZone(null); }}>
+            {n > 0 && (
+              <span className="pxpilebadge" style={{ left: corner[0], top: corner[1] }} title={`${n} carte${n > 1 ? "s" : ""} jouable${n > 1 ? "s" : ""}`}>
+                <Star size={11} fill="currentColor" strokeWidth={0} />{n}
+              </span>
+            )}
+            {acts?.length && props.openMenu === menuKey ? (
+              <PileMenu location={loc} actions={acts} count={count} cards={cards} align={r.x + r.w / 2 < layout.width / 2 ? "left" : "right"}
+                onAction={props.onAction} onHover={props.onHover} onShowAll={show} />
+            ) : null}
+          </div>,
         );
       };
       pile(OcgLocation.GRAVE, "grave", side.grave, side.grave.length);

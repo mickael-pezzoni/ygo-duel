@@ -33,6 +33,9 @@ export interface BoardProps {
   /** Carte de la main glissée sur l'une de nos zones : l'action choisie, la zone où la poser, et sa position s'il faut la choisir. */
   onDrop?(action: Action, place: CardRef, position?: number | null): void;
   onPile(player: 0 | 1, pile: PileKind): void;
+  /** Actions des cartes des piles (clé « joueur-location ») : la pile s'allume, un clic ouvre leur menu (clé openMenu « pile:… »). */
+  pileActions?: Map<string, Action[]>;
+  onPileMenu?(key: string): void;
   onHover(code: number | null): void;
   /** Compteurs de la carte du terrain survolée (pour la fiche de survol). */
   onHoverCounters?(counters: SeenCard["counters"] | null): void;

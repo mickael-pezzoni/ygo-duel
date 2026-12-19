@@ -29,6 +29,9 @@ export interface Action {
   pendulum?: boolean;
   /** Carte hors du terrain (Extra Deck…) que vise une action globale. */
   code?: number;
+  /** Carte hors du terrain : où elle est (sa pile), et l'action sans le nom de la carte (menu de la pile). */
+  from?: CardRef;
+  verb?: string;
 }
 
 export interface CardRef {
@@ -63,7 +66,10 @@ export function commandActions(req: SelectRequest, cards: CardIndex): CommandAct
       const key = refKey(card);
       byCard.set(key, [...(byCard.get(key) ?? []), action]);
     } else {
-      global.push({ ...action, label: `${action.label} : ${cardName(card.code, cards)}`, code: card.code });
+      global.push({
+        ...action, label: `${action.label} : ${cardName(card.code, cards)}`, code: card.code, verb: action.label,
+        from: { controller: card.controller, location: card.location, sequence: card.sequence },
+      });
     }
   };
   const activateLabel = (c: { code: number; description: bigint }) =>
